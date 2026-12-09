@@ -364,8 +364,14 @@ struct MovieSelectionFeature {
                 // The player's real length where it saved one, else the site's; a guess when neither is known.
                 let duration = state.durations[key] ?? state.nominalDuration ?? 45 * 60
                 state.positions[key] = PlayerFeature.watchedMark
+                // MyShows (with a token and the setting on): marked there as watched too.
+                let myShowsItem = state.details.map { MyShowsItem(details: $0, season: season, episode: episode, acting: acting) }
 
                 return .run { send in
+                    if let myShowsItem {
+                        Task.detached { await MyShowsScrobbler.shared.markWatched(myShowsItem) }
+                    }
+
                     try? await database.write { db in
                         try PlayerPosition
                             .upsert {

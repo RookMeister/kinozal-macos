@@ -74,6 +74,8 @@ struct SettingsView: View {
             PlayerSettings()
         case .downloads:
             DownloadsSettings()
+        case .myShows:
+            MyShowsSettings()
         case .updates:
             UpdatesSettings(updater: updater)
         case .data:

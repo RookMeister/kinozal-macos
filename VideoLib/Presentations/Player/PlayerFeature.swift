@@ -25,6 +25,8 @@ struct PlayerFeature {
         let siteSeries: Series?
         let hideMainWindow = Defaults[.hideMainWindow]
         let times: [Int]
+        /// The title as MyShows' scrobble describes it (names, year, IMDb); the episode is filled in per report.
+        let myShowsTitle: MyShowsItem
 
         var voiceActing: MovieVoiceActing
 
@@ -111,6 +113,7 @@ struct PlayerFeature {
             facts = Self.facts(details, isFilm: data.selectedEpisode == nil)
             episodeNames = Self.episodeNames(details.schedule)
             siteSeries = Defaults[.isLoggedIn] ? details.series : nil
+            myShowsTitle = MyShowsItem(details: details, season: nil, episode: nil, acting: nil)
             startsOver = data.startOver
             voiceActing = data.selectedActing
             seasons = data.seasons
@@ -129,6 +132,17 @@ struct PlayerFeature {
         /// «voice-over-season-episode»: what's on, for the site's reports and for the end of an episode.
         fileprivate var itemKey: String {
             "\(voiceActing.translatorId)-\(season?.seasonId ?? "")-\(episode?.episodeId ?? "")"
+        }
+
+        /// What's on, for MyShows.
+        var myShowsItem: MyShowsItem {
+            myShowsTitle.with(
+                season: isSeries ? season : nil,
+                episode: isSeries ? episode : nil,
+                episodeTitle: episodeTitle,
+                acting: voiceActing,
+                runtime: knownDuration.map { Int(($0 / 60).rounded()) }
+            )
         }
 
         /// The current episode's name from the schedule («Пилот»), when the site lists one.
@@ -1248,6 +1262,14 @@ struct PlayerFeature {
         let historyPosition = Double(position) >= state.duration - 90 ? Self.watchedMark : Double(position)
         let duration = state.duration
 
+        // MyShows: the credits count as the end there too. Its own task: a newer report cancelling this one must not
+        // cut a `/stop` short.
+        let percent = historyPosition == Self.watchedMark ? 100 : Double(position) / duration * 100
+        let myShowsItem = state.myShowsItem
+        let scrobble = Effect<Action>.run { _ in
+            Task.detached { await MyShowsScrobbler.shared.progress(myShowsItem, percent: percent) }
+        }
+
         let deliver: @Sendable () async -> Void = {
             await Self.saveHistory(historyPosition, duration: duration, voiceActing: voiceActing, season: season, episode: episode)
 
@@ -1257,11 +1279,14 @@ struct PlayerFeature {
         }
 
         if outlivesWindow {
-            return .run { _ in Task { await deliver() } }
+            return .merge(scrobble, .run { _ in Task { await deliver() } })
         }
 
-        return .run { _ in await deliver() }
-            .cancellable(id: CancelID.report(key), cancelInFlight: true)
+        return .merge(
+            scrobble,
+            .run { _ in await deliver() }
+                .cancellable(id: CancelID.report(key), cancelInFlight: true)
+        )
     }
 
     /// КиноЗал: no recommender to tell; the stretch played since the last start or resume is just forgotten.

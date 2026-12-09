@@ -5,6 +5,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case general
     case player
     case downloads
+    case myShows
     case updates
     case data
     case about
@@ -18,6 +19,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "Основное"
         case .player: "Плеер"
         case .downloads: "Загрузки"
+        case .myShows: "MyShows"
         case .updates: "Обновления"
         case .data: "Данные"
         case .about: "О программе"
@@ -30,6 +32,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "Адрес сайта, аккаунт и вид приложения"
         case .player: "Как открывается, выглядит и звучит видео"
         case .downloads: "Куда и сколько загружать одновременно"
+        case .myShows: "Автоотметки просмотренного на myshows.me"
         case .updates: "Новые версии приходят сами или по кнопке"
         case .data: "Кэш картинок, места просмотра и история"
         case .about: ""
@@ -41,6 +44,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: "gearshape.fill"
         case .player: "play.rectangle.fill"
         case .downloads: "arrow.down.circle.fill"
+        case .myShows: "checkmark.seal.fill"
         case .updates: "arrow.triangle.2.circlepath"
         case .data: "internaldrive.fill"
         case .about: "info.circle.fill"
