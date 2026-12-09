@@ -1,0 +1,82 @@
+<?xml version="1.0" standalone="yes"?>
+<!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+-->
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>КиноПохуй</title>
+        <item>
+            <title>2.1.2</title>
+            <pubDate>Wed, 04 Nov 2026 16:47:03 +0300</pubDate>
+            <link>https://github.com/SashaEee/kinopohuy-macos</link>
+            <sparkle:version>103</sparkle:version>
+            <sparkle:shortVersionString>2.1.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## КиноПохуй 2.1.2 — донат без регистрации
+
+- **Картой или по СБП.** В «Поддержать проект» появилась кнопка «Картой или СБП»: любой российской картой, через CloudTips, без аккаунта. Boosty остался, но он просит войти.
+- **Bybit и биткоин.** Перевод по UID внутри Bybit — мгновенно и без комиссии, UID копируется одной кнопкой. Для BTC в сети Bitcoin — адрес и QR-код.
+
+«Поддержать проект» — в меню «Справка» или в Настройках → «О программе». Донат — это спасибо, а не плата: все функции доступны всем.
+
+**Обновление.** Если стоит 2.1.1, 2.1.0 или 2.0.0, приложение предложит обновиться само. Новая установка: перетащите «КиноПохуй» в «Программы»; при первом запуске — Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».
+
+**Поддержать проект:** [картой или по СБП](https://pay.cloudtips.ru/p/PAGE_ID), [Boosty](https://boosty.to/USERNAME), USDT в сети TON, Bybit по UID или BTC — адреса в README и в приложении. Спасибо!
+]]></description>
+            <enclosure url="https://github.com/SashaEee/kinopohuy-macos/releases/download/v2.1.2/KinoPohuy-2.1.2.zip" length="35786799" type="application/octet-stream" sparkle:edSignature="v4RFUqyfIo6N2xGAw9rAoy+6GFmkTrVZPEgj7ypjUJTkN2gBT/JldFXOh99HaeuaqPmLrIDXQFt+nC4/OZcXBA=="/>
+        </item>
+        <item>
+            <title>2.1.1</title>
+            <pubDate>Tue, 03 Nov 2026 23:39:40 +0300</pubDate>
+            <link>https://github.com/SashaEee/kinopohuy-macos</link>
+            <sparkle:version>102</sparkle:version>
+            <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## КиноПохуй 2.1.1 — исправления
+
+- **«Вам подойдёт?» снова на странице тайтла.** В 2.1.0 эта строка не появлялась совсем. Теперь под «Ваша оценка» видно «Скорее зайдёт», «50 на 50» или «Скорее нет» и почему: «+ фантастика — в вашем вкусе · + Дени Вильнёв: вы смотрели 2 работы». Длинное пояснение переносится на вторую строку, а не обрывается.
+- **«Выбери за меня» не разъезжается.** Длинная причина совета обрезается многоточием, а кнопки «Понял так», «Своё» и варианты «Или» остаются на своих местах.
+
+**Обновление.** Если стоит 2.1.0 или 2.0.0, приложение предложит обновиться само. Новая установка: перетащите «КиноПохуй» в «Программы»; при первом запуске — Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».
+
+**Поддержать проект:** [Boosty](https://boosty.to/USERNAME) или USDT в сети TON — адрес в README и в приложении: Настройки → «О программе» → «Поддержать проект». Спасибо!
+]]></description>
+            <enclosure url="https://github.com/SashaEee/kinopohuy-macos/releases/download/v2.1.1/KinoPohuy-2.1.1.zip" length="35785195" type="application/octet-stream" sparkle:edSignature="Otk2U+qiDbev4a+LCM8FyN3nvbdv9ehgsB20WFiEG+E+1cujvcmsC/nB8zyy7Sqizoi8YK/0qsXf2i9DKh3pBA=="/>
+        </item>
+        <item>
+            <title>2.1.0</title>
+            <pubDate>Tue, 03 Nov 2026 22:51:42 +0300</pubDate>
+            <link>https://github.com/SashaEee/kinopohuy-macos</link>
+            <sparkle:version>101</sparkle:version>
+            <sparkle:shortVersionString>2.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## КиноПохуй 2.1.0 — рекомендации
+
+Главное в этой версии: приложение само подбирает, что посмотреть. Подбор считается на вашем Mac, никуда не отправляется и объясняет каждый свой совет.
+
+- **«Сегодня вечером».** Первые слайды заставки на главной подобраны под вас и под время: в будний вечер — что-то не длиннее двух часов, в пятницу — фильм на вечер, поздно ночью — серия. Под названием написано, почему именно это.
+- **Личные ряды:** «Для вас», «Потому что вы смотрите «…»», «Подборки для вас», «Можно начать». Один тайтл не повторяется на странице дважды, а ваши закладки живут в «Можно начать», не занимая место находок.
+- **Откуда советы.** Связи на сайте («Смотрите также», списки, подборки), любимые жанры, страны и люди, похожие по сюжету (описания сравнивает встроенная в macOS языковая модель) и то, что нравится зрителям с похожими вкусами. Фильмы, которых нет в рядах сайта, приложение находит само.
+- **«Выбери за меня» (⌘J).** Готовый вариант сразу и ещё два «Или». Можно сказать словами (⌘K): «лёгкое на полтора часа, смотрим вдвоём», «как «Мост», но покороче», «без ужасов». Кнопки «Полегче», «Покороче», «Поновее» поправят выбор, «Другое» покажет следующий.
+- **«Уточнить вкус».** Отметьте, что вам близко, оцените несколько своих фильмов одной клавишей и, если хотите, выберите, что хочется посмотреть. После каждого ответа видно, как меняются советы.
+- **Ваша оценка:** «Не моё», «Нравится», «Обожаю» на странице тайтла и правым кликом по постеру. Оценённый фильм считается просмотренным: уходит из «Продолжить просмотр» и отмечается просмотренным на сайте. Досмотренный в плеере — тоже.
+- **Оценки критиков:** Rotten Tomatoes и Metacritic на странице тайтла (из Викиданных). Строка «Вам подойдёт?» подскажет, совпадает ли тайтл с вашим вкусом.
+- **Импорт оценок** из IMDb и Letterboxd (CSV) — в Настройках → «Рекомендации».
+- **«Почему это?»** у каждого совета, с кнопками «Меньше такого» и «Не учитывать».
+- **«Досмотреть» по полочкам:** продолжить, можно начать, похоже, бросили, досмотрено. «Убрать из ряда» работает и на главной.
+- **Настройки → «Рекомендации»:** что показывать на заставке, «знакомое ↔ новое», что не советовать, сброс вкуса, экспорт.
+
+Чтобы советы были точнее, приложение в фоне читает страницы тайтлов на сайте под вашим аккаунтом — не больше 300 в день, по одной раз в несколько секунд. Сайт видит эти открытия так же, как если бы вы листали сами. Лимит меняется или выключается в Настройках → «Рекомендации».
+
+**Обновление.** Если стоит 2.0.0, приложение предложит обновиться само. Новая установка: перетащите «КиноПохуй» в «Программы»; при первом запуске — Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».
+
+**Поддержать проект:** [Boosty](https://boosty.to/USERNAME) или USDT в сети TON — адрес в README и в приложении: Настройки → «О программе» → «Поддержать проект». Спасибо!
+]]></description>
+            <enclosure url="https://github.com/SashaEee/kinopohuy-macos/releases/download/v2.1.0/KinoPohuy-2.1.0.zip" length="35784174" type="application/octet-stream" sparkle:edSignature="zEtfdlh6dR2wmiqrizNZd39dC6erbmKwqp5aISFQ8Q45O1UZFL2DxRFDUNc9790uwAEhdy1HvEq1rWo/SKLhCQ=="/>
+        </item>
+    </channel>
+</rss>
+<!-- sparkle-signatures:
+edSignature: P6oYpTHiQ9XCkneA9LAsM0jyHElbFlsaqsq9n3/WiCOi+xuX+yDBQftn7/02+jZJqKWXWCu0jkuuKsDfjBd+Cw==
+length: 10887
+-->
