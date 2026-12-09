@@ -10,12 +10,17 @@ struct WatchingLaterFeature {
         var movies: DataState<[MovieWatchLater]> = .idle
         /// The pills over the grid: everything, what's not finished, series or films.
         var filter: Filter = .all
-        /// The segment pill beside them («Продолжить», «Можно начать», «Похоже, бросили?», «Досмотрено»); nil: any.
+        /// The list pill beside them («Смотрю», «Буду смотреть», «Перестал смотреть», «Просмотрен»); nil: any.
         var segment: WatchingSegment?
-        /// Each title's segment, by its path (none: only under «Все»).
+        /// Each title's list, by its path.
         var segments: [String: WatchingSegment] = [:]
+        /// Titles put in a list by hand, by their number on the site.
+        var overrides = Defaults[.watchingOverrides]
         /// This Mac's history, for how far a film got and when it last played.
         var history = KPWatchHistory()
+        /// Series with an episode out past where you are (from the site's «Новые серии»), by their number on the site:
+        /// those go back to «Смотрю» even after a long pause.
+        var withNewEpisodes: Set<String> = []
 
         @Presents var alert: AlertState<Action.Alert>?
 
@@ -59,9 +64,14 @@ struct WatchingLaterFeature {
         case onAppear
         case reload
         case moviesLoaded(Result<[MovieWatchLater], any Error>)
+        case updatesLoaded([SeriesUpdateGroup])
         case filterSelected(Filter)
         /// A segment pill; the chosen one again clears it.
         case segmentSelected(WatchingSegment)
+        /// The sidebar's list («Смотрю», …), as it is.
+        case segmentSet(WatchingSegment?)
+        /// «Перенести в…»: by hand into a list; nil: sorted on its own again.
+        case moveTo(MovieWatchLater, WatchingSegment?)
         case historyChanged(KPWatchHistory)
         case switchWatched(MovieWatchLater)
         case watchedSwitched(MovieWatchLater, Result<Bool, any Error>)
@@ -75,6 +85,7 @@ struct WatchingLaterFeature {
     private enum CancelID { case load }
 
     @Dependency(\.getWatchingLaterMoviesUseCase) private var getWatchingLaterMoviesUseCase
+    @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
     @Dependency(\.switchWatchedItemUseCase) private var switchWatchedItemUseCase
     @Dependency(\.removeWatchingItemUseCase) private var removeWatchingItemUseCase
     @Dependency(\.defaultDatabase) private var database
@@ -98,6 +109,12 @@ struct WatchingLaterFeature {
                 state.movies = .loading
 
                 return load()
+
+            case let .updatesLoaded(groups):
+                state.withNewEpisodes = Self.seriesWithNewEpisodes(groups: groups, watchList: state.movies.data ?? [])
+                classify(&state)
+
+                return .none
 
             case let .moviesLoaded(.success(loaded)):
                 let movies = MovieWatchLater.keepingIds(loaded, from: state.movies.data ?? [])
@@ -130,6 +147,23 @@ struct WatchingLaterFeature {
 
             case let .segmentSelected(segment):
                 state.segment = state.segment == segment ? nil : segment
+
+                return .none
+
+            case let .segmentSet(segment):
+                state.segment = segment
+
+                return .none
+
+            case let .moveTo(movie, segment):
+                guard let id = movie.watchLaterId.id else { return .none }
+                if let segment {
+                    state.overrides[id] = WatchingOverride(segment: segment, date: now)
+                } else {
+                    state.overrides[id] = nil
+                }
+                Defaults[.watchingOverrides] = state.overrides
+                classify(&state)
 
                 return .none
 
@@ -208,7 +242,7 @@ struct WatchingLaterFeature {
         .ifLet(\.$alert, action: \.alert)
     }
 
-    /// Sorts the list into segments from the site's cards, this Mac's history and what was set aside.
+    /// Sorts the list into its lists from the site's cards, this Mac's history and what was moved by hand.
     private func classify(_ state: inout State) {
         let now = self.now
         var segments: [String: WatchingSegment] = [:]
@@ -230,9 +264,13 @@ struct WatchingLaterFeature {
                 season: place?.season,
                 episode: place?.episode,
                 filmFraction: filmFraction,
-                playedHere: (entry?.position ?? 0) >= 30
+                playedHere: (entry?.position ?? 0) >= 30,
+                hasNewEpisode: id.map(state.withNewEpisodes.contains) ?? false,
+                // The site offers nothing more («смотреть ещё N серий», «следующий сезон», «доступен N сезон»): every
+                // episode out is watched.
+                caughtUp: movie.isSeries && (movie.buttonText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
             )
-            segments[movie.watchLaterId] = WatchingSegment.classify(facts, now: now)
+            segments[movie.watchLaterId] = WatchingSegment.resolve(facts, override: id.flatMap { state.overrides[$0] }, now: now)
         }
         state.segments = segments
     }
@@ -242,7 +280,34 @@ struct WatchingLaterFeature {
             let result = await Result { try await getWatchingLaterMoviesUseCase() }
 
             await send(.moviesLoaded(result), animation: .easeInOut)
+
+            // Then the new episodes (a failure there changes nothing: the lists stay sorted by date alone).
+            if case .success = result, let groups = try? await getSeriesUpdatesUseCase() {
+                await send(.updatesLoaded(groups), animation: .easeInOut)
+            }
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
+    }
+
+    /// The series in the list with an episode out past where the site says you are. Matched by the series' number.
+    static func seriesWithNewEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater]) -> Set<String> {
+        var places: [String: (season: Int, episode: Int)] = [:]
+        for movie in watchList where !movie.watched {
+            guard let id = movie.watchLaterId.id, let place = movie.watchingEpisode else { continue }
+            places[id] = place
+        }
+        func number(_ text: String) -> Int? {
+            text.range(of: "\\d+", options: .regularExpression).flatMap { Int(text[$0]) }
+        }
+
+        var ids: Set<String> = []
+        for item in groups.flatMap(\.releasedEpisodes) {
+            guard let id = item.seriesId.id, let place = places[id],
+                  let season = number(item.season), let episode = number(item.releasedEpisode) else { continue }
+            if season > place.season || (season == place.season && episode > place.episode) {
+                ids.insert(id)
+            }
+        }
+        return ids
     }
 }

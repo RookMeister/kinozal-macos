@@ -18,6 +18,7 @@ protocol AccountRepository: Sendable {
     func removeWatchingItem(item: MovieWatchLater) async throws -> Bool
 
     func getSeriesUpdates() async throws -> [SeriesUpdateGroup]
+    func getProfile() async throws -> SiteProfile
 
     func getBookmarks() async throws -> [Bookmark]
 

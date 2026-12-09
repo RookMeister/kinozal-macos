@@ -57,7 +57,6 @@ struct OnboardingView: View {
             }
         }
         .clipped()
-        .environment(\.colorScheme, .dark)
         .interactiveDismissDisabled()
     }
 

@@ -2,48 +2,78 @@ import Foundation
 
 // «Досмотреть»'s segments (kept from the recommendations code when it was cut out of КиноЗал).
 
-/// «Досмотреть» isn't a dump of 300 titles: what's going on, what's waiting to start, what looks abandoned, and what's
-/// done (after Trakt's smart lists).
+import Defaults
+
+/// «Досмотреть» split like a watch list: watching, planned, dropped, done. Sorted on its own from the site's cards and
+/// this Mac's history; «Перенести в…» on a card puts it in a list by hand.
 enum WatchingSegment: String, CaseIterable, Sendable, Hashable, Identifiable {
-    case continueWatching
-    case canStart
-    case abandoned
+    case watching
+    case planned
+    case dropped
     case watched
 
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .continueWatching: "Продолжить"
-        case .canStart: "Можно начать"
-        case .abandoned: "Похоже, бросили?"
-        case .watched: "Досмотрено"
+        case .watching: "Смотрю"
+        case .planned: "Буду смотреть"
+        case .dropped: "Перестал смотреть"
+        case .watched: "Просмотрен"
         }
     }
 
-    /// Days of quiet after which a barely started title looks abandoned.
-    static let abandonedAfterDays = 60
-    /// Activity this recent keeps a title in «Продолжить».
-    static let recentDays = 30
+    var symbol: String {
+        switch self {
+        case .watching: "play.circle"
+        case .planned: "bookmark"
+        case .dropped: "pause.circle"
+        case .watched: "checkmark.circle"
+        }
+    }
 
-    /// Which segment a title of the list falls in; nil: only under «Все». Without a date the benefit of the doubt goes
-    /// to «Продолжить».
-    static func classify(_ facts: WatchingFacts, now: Date) -> WatchingSegment? {
+    /// Days of quiet after which a started title counts as dropped.
+    static let droppedAfterDays = 60
+
+    /// Which list a title falls in on its own. Without a date the benefit of the doubt goes to «Смотрю».
+    static func classify(_ facts: WatchingFacts, now: Date) -> WatchingSegment {
         if facts.watched { return .watched }
-        // On the site a film is in «Досмотреть» because it was played (its card shows the voice-over), but how far isn't
-        // known unless this Mac played it: recent ones are «Продолжить», older ones only under «Все».
-        if !facts.isSeries, facts.filmFraction == nil, !facts.playedHere {
-            guard let last = facts.lastActivity else { return .continueWatching }
-            return now.timeIntervalSince(last) / 86400 <= Double(recentDays) ? .continueWatching : nil
-        }
-        guard facts.isStarted else { return .canStart }
-        if facts.hasNewEpisode { return .continueWatching }
-        guard let last = facts.lastActivity else { return .continueWatching }
-        let days = now.timeIntervalSince(last) / 86400
-        if days <= Double(recentDays) { return .continueWatching }
-        if days > Double(abandonedAfterDays), facts.isBarelyStarted { return .abandoned }
-        return .continueWatching
+        // On the site a film is in «Досмотреть» because it was played, but how far isn't known unless this Mac played
+        // it: it counts as started.
+        let filmOfUnknownProgress = !facts.isSeries && facts.filmFraction == nil && !facts.playedHere
+        guard facts.isStarted || filmOfUnknownProgress else { return .planned }
+        if facts.hasNewEpisode { return .watching }
+        guard let last = facts.lastActivity else { return .watching }
+        guard now.timeIntervalSince(last) / 86400 > Double(droppedAfterDays) else { return .watching }
+        // A long pause after the last episode out isn't dropping it: it's watched so far (back to «Смотрю» when a new
+        // one comes out).
+        return facts.caughtUp ? .watched : .dropped
     }
+
+    /// The list a title was put in by hand, unless it was played since (then it's sorted on its own again) or it's
+    /// watched on the site (that always wins).
+    static func resolve(_ facts: WatchingFacts, override: WatchingOverride?, now: Date) -> WatchingSegment {
+        if facts.watched { return .watched }
+        if let override, override.segment != .watched,
+           facts.lastActivity.map({ $0 <= override.date }) ?? true
+        {
+            return override.segment
+        }
+        return classify(facts, now: now)
+    }
+}
+
+/// A title put in a list by hand, and when.
+struct WatchingOverride: Codable, Hashable, Sendable, Defaults.Serializable {
+    let segment: WatchingSegment
+    let date: Date
+}
+
+extension WatchingSegment: Codable {}
+
+extension Defaults.Keys {
+    /// «Перенести в…», by the title's number on the site.
+    static let watchingOverrides = Key<[String: WatchingOverride]>("watching_overrides", default: [:])
 }
 
 /// What's known of a title in «Досмотреть»: the site's card (watched, where you are, its date) and this Mac's history.
@@ -62,6 +92,8 @@ struct WatchingFacts: Sendable, Hashable {
     /// More episodes came out than you've watched (the site's «Ещё N серий» with fresh activity, or the new-episodes
     /// feed).
     var hasNewEpisode: Bool = false
+    /// A series watched up to its last episode out: the site offers no more to watch.
+    var caughtUp: Bool = false
 
     /// Any progress at all: a series with a place on the site («1 сезон 1 серия» is a started first episode), or
     /// something played here.

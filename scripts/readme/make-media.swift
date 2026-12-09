@@ -2,7 +2,6 @@
 //   wordmark-dark.png   the sun and «КиноПохуй» in light letters, for GitHub's dark theme (transparent)
 //   wordmark-light.png  the same in dark letters, for the light theme (transparent)
 //   social-preview.png  1280×640, for the repository's Settings → Social preview (Telegram and VK show it on every link)
-//   qr-usdt-ton.png     the donation wallet from VideoLib/Core/AppLinks.swift as a QR code
 //   screen-*.jpg        window captures set on the app's black with the sun's glow (only when a captures folder is given)
 // Nothing is downloaded: the sun and the Inter font come from VideoLib/Resources.
 //
@@ -160,28 +159,6 @@ let preview = canvas(width: 1280, height: 640, scale: 1) { ctx in
     }
 }
 write(preview, "social-preview.png")
-
-// The wallet's QR code, black on white with a quiet margin, for a phone's camera. The address is read from AppLinks, so
-// the picture can't drift from what the app shows.
-let appLinks = try String(contentsOf: root.appending(path: "VideoLib/Core/AppLinks.swift"), encoding: .utf8)
-if let match = appLinks.firstMatch(of: #/cryptoUSDT = "([^"]+)"/#) {
-    let filter = CIFilter.qrCodeGenerator()
-    filter.message = Data(String(match.1).utf8)
-    filter.correctionLevel = "M"
-    let code = filter.outputImage!
-    let module: CGFloat = 12
-    let margin = module * 3
-    let side = code.extent.width * module + margin * 2
-    let pixels = CIContext().createCGImage(code, from: code.extent)!
-    let qr = canvas(width: side, height: side, scale: 1) { ctx in
-        ctx.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: side), cornerWidth: 28, cornerHeight: 28, transform: nil))
-        ctx.setFillColor(.white)
-        ctx.fillPath()
-        ctx.interpolationQuality = .none
-        ctx.draw(pixels, in: CGRect(x: margin, y: margin, width: side - margin * 2, height: side - margin * 2))
-    }
-    write(qr, "qr-usdt-ton.png")
-}
 
 // The screenshots: each capture centred on a 2400×1480 board in the app's black, a soft shadow under the window and
 // the sun's warm glow from the top left, as on the social preview. JPEG, so they stay under a megabyte each.

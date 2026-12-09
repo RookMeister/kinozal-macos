@@ -24,12 +24,10 @@ struct HomeFeature {
         /// What the banner turns through: the trends.
         var slides: [HeroSlide] = []
 
-        /// «Продолжить просмотр», first on Home when signed in (the site's continue list, unwatched first).
+        /// «Далее», first on Home when signed in: what you're watching now (a click opens the page).
         var continueWatching: [MovieWatchLater] = []
         /// «Новые серии»: episodes just out of the series you're watching (past where you are) or follow.
         var newEpisodes: [NewEpisode] = []
-        /// «Похоже на «…»»: the site's «смотрите также» for the first title you're watching.
-        var similar: Similar?
 
         @Presents var alert: AlertState<Action.Alert>?
 
@@ -40,8 +38,6 @@ struct HomeFeature {
         fileprivate var updatesLoadedAt: Date?
         /// Posters found for followed series that aren't in the continue list, by the series' number.
         fileprivate var posters: [String: String] = [:]
-        /// Whose «смотрите также» the similar row was made from (asked for once per title).
-        fileprivate var similarSource: String?
 
         fileprivate var nextPage: Categories?
     }
@@ -69,12 +65,6 @@ struct HomeFeature {
         var id: String { details.movieId }
     }
 
-    /// The «Похоже на «…»» row.
-    struct Similar: Equatable {
-        let name: String
-        let movies: [MovieSimple]
-    }
-
     enum Action: BindableAction {
         case binding(BindingAction<State>)
         case onAppear
@@ -89,7 +79,6 @@ struct HomeFeature {
         case continueLoaded(Result<[MovieWatchLater], any Error>)
         case updatesLoaded(Result<[SeriesUpdateGroup], any Error>)
         case newEpisodePoster(id: String, poster: String)
-        case similarLoaded(source: String, name: String, Result<[MovieSimple], any Error>)
         case switchWatched(MovieWatchLater)
         case watchedSwitched(MovieWatchLater, Result<Bool, any Error>)
         case remove(MovieWatchLater)
@@ -108,7 +97,7 @@ struct HomeFeature {
         enum Alert: Equatable {}
     }
 
-    private enum CancelID { case load, hero, heroTimer, continueWatching, updates, posters, similar }
+    private enum CancelID { case load, hero, heroTimer, continueWatching, updates, posters }
 
     /// How long the feed of released episodes is kept before it's asked for again.
     private static let updatesLifetime: TimeInterval = 10 * 60
@@ -157,12 +146,10 @@ struct HomeFeature {
                 state.heroFailed = false
                 state.updateGroups = nil
                 state.updatesLoadedAt = nil
-                state.similarSource = nil
                 if !Defaults[.isLoggedIn] {
                     state.watchList = []
                     state.continueWatching = []
                     state.newEpisodes = []
-                    state.similar = nil
                     state.posters = [:]
                 }
 
@@ -172,8 +159,7 @@ struct HomeFeature {
                     load(page, isInitial: true),
                     loadContinueWatching(),
                     .cancel(id: CancelID.updates),
-                    .cancel(id: CancelID.posters),
-                    .cancel(id: CancelID.similar)
+                    .cancel(id: CancelID.posters)
                 )
 
             case let .loadMore(reset):
@@ -239,7 +225,7 @@ struct HomeFeature {
                 state.watchList = MovieWatchLater.keepingIds(movies, from: state.watchList)
                 refreshPersonalRows(&state)
 
-                return .merge(loadUpdates(&state), loadSimilar(&state))
+                return loadUpdates(&state)
 
             case .continueLoaded(.failure):
                 return .none
@@ -263,19 +249,6 @@ struct HomeFeature {
 
                 return .none
 
-            case let .similarLoaded(source, name, .success(movies)):
-                guard source == state.similarSource else { return .none }
-
-                state.similar = movies.isEmpty ? nil : Similar(name: name, movies: Array(movies.prefix(20)))
-
-                return .none
-
-            case let .similarLoaded(source, _, .failure):
-                // Asked for again next time Home shows.
-                if source == state.similarSource { state.similarSource = nil }
-
-                return .none
-
             case let .switchWatched(movie):
                 return .run { send in
                     let result = await Result { try await switchWatchedItemUseCase(item: movie) }
@@ -289,7 +262,7 @@ struct HomeFeature {
                 state.watchList[index].watched.toggle()
                 refreshPersonalRows(&state)
 
-                return loadSimilar(&state)
+                return .none
 
             case let .remove(movie):
                 return .run { send in
@@ -304,11 +277,10 @@ struct HomeFeature {
                 state.watchList.removeAll { $0.id == movie.id }
                 refreshPersonalRows(&state)
 
-                guard let watchLaterId = movie.watchLaterId.id else { return loadSimilar(&state) }
+                guard let watchLaterId = movie.watchLaterId.id else { return .none }
 
                 // This Mac's saved places for it go too, as on «Досмотреть».
                 return .merge(
-                    loadSimilar(&state),
                     .run { _ in
                         try? await database.write { db in
                             try PlayerPosition
@@ -364,10 +336,18 @@ struct HomeFeature {
         return slides.count > 1 && !state.heroHeld && !state.heroHidden ? heroTimer() : .cancel(id: CancelID.heroTimer)
     }
 
-    /// «Продолжить просмотр» and «Новые серии» from the continue list and the feed as they are now.
+    /// «Далее» and «Новые серии» from the continue list and the feed as they are now.
     private func refreshPersonalRows(_ state: inout State) {
-        state.continueWatching = state.watchList.filter { !$0.watched }
         state.newEpisodes = Self.newEpisodes(groups: state.updateGroups ?? [], watchList: state.watchList, posters: state.posters)
+        // «Далее»: what's being watched now (or has a new episode out), as on «Смотрю» (watched in the last two months, or no date to go by).
+        let now = self.now
+        let withNew = Set(state.newEpisodes.map(\.id))
+        state.continueWatching = state.watchList.filter { movie in
+            guard !movie.watched else { return false }
+            if let id = movie.watchLaterId.id, withNew.contains(id) { return true }
+            guard let date = ActivityDate.parse(movie.date, now: now) else { return true }
+            return now.timeIntervalSince(date) / 86400 <= Double(WatchingSegment.droppedAfterDays)
+        }
     }
 
     /// The feed of released episodes, at most every 10 minutes (Home shows often; the list itself is matched again
@@ -391,7 +371,8 @@ struct HomeFeature {
         guard !missing.isEmpty else { return .none }
 
         return .run { send in
-            for episode in missing {
+            for (index, episode) in missing.enumerated() {
+                if index > 0 { try await BrowsePace.next() }
                 guard let details = try? await getMovieDetailsUseCase(movieId: episode.movieId) else { continue }
                 let poster = details.poster.isEmpty ? details.hposter : details.poster
                 guard !poster.isEmpty else { continue }
@@ -400,26 +381,6 @@ struct HomeFeature {
             }
         }
         .cancellable(id: CancelID.posters, cancelInFlight: true)
-    }
-
-    /// «Похоже на «…»» for the first title still being watched, once per title.
-    private func loadSimilar(_ state: inout State) -> Effect<Action> {
-        guard let first = state.continueWatching.first(where: { $0.watchLaterId.id != nil }) else {
-            state.similar = nil
-            state.similarSource = nil
-            return .cancel(id: CancelID.similar)
-        }
-        guard first.watchLaterId != state.similarSource else { return .none }
-
-        state.similarSource = first.watchLaterId
-
-        return .run { send in
-            let result = await Result { try await getMovieDetailsUseCase(movieId: first.watchLaterId) }
-            let name = (try? result.get().nameRussian).flatMap { $0.isEmpty ? nil : $0 } ?? first.name
-
-            await send(.similarLoaded(source: first.watchLaterId, name: name, result.map(\.watchAlsoMovies)), animation: .smooth(duration: 0.35))
-        }
-        .cancellable(id: CancelID.similar, cancelInFlight: true)
     }
 
     /// The TV's pick: the newest release per series, for series in the continue list (not watched, past where you
@@ -494,7 +455,9 @@ struct HomeFeature {
         .run { send in
             var hero: [MovieDetailed] = []
 
-            for movie in movies {
+            for (index, movie) in movies.enumerated() {
+                // The first at once (it's on screen); the rest at a person's pace, the banner turns every 10 s anyway.
+                if index > 0 { try await BrowsePace.next() }
                 guard let details = try? await getMovieDetailsUseCase(movieId: movie.movieId) else { continue }
 
                 hero.append(details)

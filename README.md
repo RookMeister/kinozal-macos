@@ -19,8 +19,6 @@
 <br>
 
 [![Скачать для macOS](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C_%D0%B4%D0%BB%D1%8F_macOS-DMG-FF7A00?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/SashaEee/kinopohuy-macos/releases/latest/download/KinoPohuy.dmg)
-&nbsp;
-[![Поддержать картой, по СБП или криптой](https://img.shields.io/badge/%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D1%82%D1%8C-%D0%BA%D0%B0%D1%80%D1%82%D0%BE%D0%B9_%C2%B7_%D0%A1%D0%91%D0%9F_%C2%B7_%D0%BA%D1%80%D0%B8%D0%BF%D1%82%D0%BE%D0%B9-F15F2C?style=for-the-badge)](#поддержать-проект)
 
 <sub>macOS 15 и новее · Apple Silicon и Intel · <a href="#установка">как установить</a> · <a href="https://github.com/SashaEee/kinopohuy-macos/releases">все версии</a></sub>
 
@@ -237,54 +235,6 @@ xattr -dr com.apple.quarantine "/Applications/КиноПохуй.app"
 В <a href="https://github.com/SashaEee/kinopohuy-macos/issues/new/choose">Issues</a>: там есть формы «Ошибка» и «Идея». Перед отправкой уберите из скриншотов и логов адрес сайта.
 </details>
 
-## Поддержать проект
-
-«КиноПохуй» делается в свободное время. Если он вам нравится, поддержите разработку. Донат — это спасибо, а не плата: все функции доступны всем.
-
-**Первая цель — сертификат Apple Developer ID** ($99 в год): с ним приложение будет открываться сразу, без «Всё равно открыть» в настройках. Дальше — новые функции и версия для телевизоров.
-
-<table>
-<tr>
-<td valign="middle">
-
-**Картой или по СБП** — любой российской картой, без регистрации:
-
-[![Картой или СБП через CloudTips](https://img.shields.io/badge/%D0%9A%D0%B0%D1%80%D1%82%D0%BE%D0%B9_%D0%B8%D0%BB%D0%B8_%D0%A1%D0%91%D0%9F-CloudTips-2E7CF6?style=for-the-badge)](https://pay.cloudtips.ru/p/PAGE_ID)
-
-**Boosty** — разово или подпиской, нужен аккаунт Boosty:
-
-[![Поддержать на Boosty](https://img.shields.io/badge/%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D1%82%D1%8C-Boosty-F15F2C?style=for-the-badge&logo=boosty&logoColor=white)](https://boosty.to/USERNAME)
-
-**USDT в сети TON** — из Telegram Wallet или любого TON-кошелька:
-
-```text
-WALLET
-```
-
-> **Только USDT в сети TON.** Другие монеты и сети (TRC-20, ERC-20) на этот адрес не дойдут.
-
-</td>
-<td width="190" align="center" valign="middle">
-<img src="docs/media/qr-usdt-ton.png" width="170" alt="QR-код адреса USDT в сети TON"><br>
-<sub>USDT · TON</sub>
-</td>
-</tr>
-</table>
-
-**Через Bybit:**
-- **Перевод по UID** внутри Bybit, мгновенно и без комиссии: `BYBIT_UID`
-- **BTC в сети Bitcoin:**
-
-  ```text
-  WALLET
-  ```
-
-  > **Только BTC в сети Bitcoin.** На небольшие суммы заметную часть съест комиссия сети: для доната до пары тысяч рублей удобнее карта или USDT.
-
-То же самое есть в приложении: меню **Справка → Поддержать проект…** или **Настройки → О программе**.
-
-**Звезда на GitHub — тоже поддержка:** так проект находят другие.
-
 ## Сборка из исходников
 
 Для сборки нужны macOS 15.6 или новее и Xcode 26 или новее (проверено на Xcode 27.2); готовое приложение работает на macOS 15 и новее. Аккаунт разработчика Apple не нужен.
@@ -327,4 +277,4 @@ cd kinopohuy-macos
 
 **KinoPohuy** is a native macOS client (SwiftUI) for a Russian-language online cinema: a streaming-style catalog, on-device recommendations that explain themselves (site links, plot similarity via macOS's built-in language model, taste-alike viewers, critics' scores from Wikidata; a «pick for me» that understands plain Russian; since 2.1), its own player with a Netflix-like pause screen, picture-in-picture and AirPlay, offline downloads via aria2, Sparkle auto-updates and no telemetry. It is unofficial and hosts or distributes nothing: you enter the site address yourself. The interface is in Russian.
 
-macOS 15+, Apple Silicon and Intel. [Download the DMG](https://github.com/SashaEee/kinopohuy-macos/releases/latest/download/KinoPohuy.dmg). The app isn't notarized, so on first launch open System Settings → Privacy & Security → **Open Anyway**. Support the project with a Russian card via [CloudTips](https://pay.cloudtips.ru/p/PAGE_ID), on [Boosty](https://boosty.to/USERNAME), with USDT on TON, by Bybit UID or with BTC (addresses above). MIT-licensed, based on open-source code by voidboost (MIT, © 2025 voidboost).
+macOS 15+, Apple Silicon and Intel. [Download the DMG](https://github.com/SashaEee/kinopohuy-macos/releases/latest/download/KinoPohuy.dmg). The app isn't notarized, so on first launch open System Settings → Privacy & Security → **Open Anyway**. MIT-licensed, based on open-source code by voidboost (MIT, © 2025 voidboost).

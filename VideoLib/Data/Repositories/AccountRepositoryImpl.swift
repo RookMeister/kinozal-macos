@@ -72,6 +72,12 @@ struct AccountRepositoryImpl: AccountRepository {
         try await session.success(AccountService.removeWatchingItem(id: item.dataId), function: "removeWatchingItem")
     }
 
+    func getProfile() async throws -> SiteProfile {
+        // The account's number is in every page's header; its page has the nickname and the avatar.
+        let userId = try await session.string(AccountService.getSeriesUpdates, parse: AccountParser.parseUserId)
+        return try await session.string(AccountService.getProfile(userId: userId), parse: AccountParser.parseProfile)
+    }
+
     func getSeriesUpdates() async throws -> [SeriesUpdateGroup] {
         try await session.string(AccountService.getSeriesUpdates, parse: AccountParser.parseSeriesUpdates)
     }

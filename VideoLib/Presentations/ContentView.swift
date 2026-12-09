@@ -12,27 +12,35 @@ struct ContentView: View {
 
     @Default(.isLoggedIn) private var isLoggedIn
     @Default(.mirror) private var mirror
-    @Default(.isUserPremium) private var isUserPremium
-    @Default(.snow) private var snow
-    @Default(.showLogo) private var showLogo
 
     @Bindable private var ui = AppUI.shared
     @State private var isOnboardingPresented = false
 
-    private var visibleTabs: [Tabs] { Tabs.barOrder.filter { isLoggedIn || !$0.needAccount } }
-
-    /// The sections switch in place under the top bar; a title, list or person opened from one is pushed on the
-    /// shared stack (the system toolbar is hidden: back, sections and the account are all in the top bar).
+    /// The sidebar on the left (sections, the library, the account), the open section or page on the right; a title,
+    /// list or person opened from a section is pushed on the shared stack, with a back button over its top-left.
     private var shell: some View {
-        ZStack(alignment: .top) {
+        NavigationSplitView {
+            KPSidebar(store: store)
+        } detail: {
+            detail
+        }
+        .frame(minWidth: 1100, minHeight: 680)
+        .kpMetricsFromWindow()
+        .environment(\.kpScrollState, scrollState)
+        .environment(\.kpWatchHistory, KPWatchHistory(byId: Dictionary(watchHistory.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })))
+    }
+
+    private var detail: some View {
+        ZStack(alignment: .topLeading) {
             NavigationStack(path: $store.scope(state: \.path, action: \.path)) {
                 root(for: store.selectedTab)
                     .id(store.selectedTab)
-                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                    .transition(.opacity)
                     .kpScreenChrome()
-            } destination: { store in
-                PathView(store: store)
+            } destination: { pathStore in
+                PathView(store: pathStore)
                     .kpScreenChrome()
+                    .overlay(alignment: .topLeading) { backButton }
             }
             .environment(\.kpNavigate, KPNavigateAction(id: ObjectIdentifier(pageFade)) { [store, pageFade] route in
                 pageFade.run(key: route) { store.send(.pushRoute(route)) }
@@ -44,115 +52,43 @@ struct ContentView: View {
                 pageFade.run(key: pending.route) { store.send(.pushRoute(pending.route)) }
             }
 
-            // Pages change under this cover (see KPPageFade); the top bar stays above it.
+            // Pages change under this cover (see KPPageFade).
             KP.bg
                 .opacity(pageFade.cover)
                 .ignoresSafeArea()
                 .allowsHitTesting(pageFade.blocking)
-
-            KPTopBar(
-                tabs: visibleTabs,
-                selected: store.selectedTab,
-                title: \.title,
-                select: select,
-                canGoBack: !store.path.isEmpty,
-                back: {
-                    pageFade.run {
-                        if let last = store.path.ids.last { store.send(.path(.popFrom(id: last))) }
-                    }
-                },
-                logo: Image(.kinoPohuySun),
-                showsLogo: showLogo
-            ) {
-                topBarTrailing
-            }
         }
-        .ignoresSafeArea()
+        .animation(.spring(response: 0.35, dampingFraction: 0.75), value: store.path.isEmpty)
+        // Under the title bar, not under the sidebar: only the top edge.
+        .ignoresSafeArea(edges: .top)
         .background(KP.bg)
-        .frame(minWidth: 1100, minHeight: 680)
-        .kpMetricsFromWindow()
-        .environment(\.kpScrollState, scrollState)
-        .environment(\.kpWatchHistory, KPWatchHistory(byId: Dictionary(watchHistory.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })))
     }
 
-    /// A section: switch to it, or back to its start if it's the one open.
-    private func select(_ tab: Tabs) {
-        if tab != store.selectedTab {
-            if store.path.isEmpty {
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
-                    store.selectedTab = tab
-                }
-            } else {
-                // Leaving an open page for another section: the same dip as going back.
-                pageFade.run(key: "tab-\(tab)") { store.selectedTab = tab }
-            }
-        } else if !store.path.isEmpty {
-            pageFade.run(key: "root") {
-                if let first = store.path.ids.first { store.send(.path(.popFrom(id: first))) }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var topBarTrailing: some View {
-        if let isUserPremium, !KPDemo.isOn {
-            Link(destination: mirror.appending(path: "payments", directoryHint: .notDirectory)) {
-                HStack(spacing: 5) {
-                    Image(systemName: "crown.fill")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 13, height: 13)
-                    Text(verbatim: "Премиум · \(isUserPremium) дн.")
-                        .font(KP.font(12.5, .semibold))
-                }
-                .foregroundStyle(Const.premiumGradient)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(KP.chip))
-            }
-            .buttonStyle(.plain)
-            .help("Дней премиума осталось")
-        }
-
+    /// Back, on every pushed page: a round button at its top-left, beside the window's own controls (⌘[ too).
+    private var backButton: some View {
         Button {
-            store.send(.home(.seriesUpdatesTapped))
+            pageFade.run {
+                if let last = store.path.ids.last { store.send(.path(.popFrom(id: last))) }
+            }
         } label: {
-            Image(systemName: "bell")
+            Image(systemName: "chevron.left")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(.black.opacity(0.35)))
+                .contentShape(Circle())
         }
-        .buttonStyle(KPIconButtonStyle(diameter: 28, filled: false))
-        .help("Новые серии")
-
-        SettingsLink {
-            Image(systemName: "gearshape")
-        }
-        .buttonStyle(KPIconButtonStyle(diameter: 28, filled: false))
-        .help("Настройки")
-
-        if isLoggedIn {
-            Menu {
-                Button("Выйти из аккаунта") {
-                    store.isSignOutPresented = true
-                }
-            } label: {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 17))
-                    .foregroundStyle(KP.fg80)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Аккаунт")
-        } else {
-            Button("Войти") {
-                store.send(.signInTapped)
-            }
-            .buttonStyle(KPSecondaryButtonStyle(size: 13))
-        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("[", modifiers: .command)
+        .help("Назад")
+        .accessibilityLabel("Назад")
+        .padding(.leading, 20)
+        .padding(.top, 10)
     }
 
     var body: some View {
         shell
+        .kpFocusRingOnTab()
         .onChange(of: isLoggedIn) {
             store.send(.loggedInChanged(isLoggedIn))
         }
@@ -217,15 +153,6 @@ struct ContentView: View {
                 isOnboardingPresented = true
             }
         }
-        .overlay {
-            let weekOfYear = Calendar.current.component(.weekOfYear, from: .now)
-
-            if snow, weekOfYear <= 2 || weekOfYear >= 51 {
-                SnowflakesView()
-                    .allowsHitTesting(false)
-                    .ignoresSafeArea()
-            }
-        }
     }
 
     @ViewBuilder
@@ -243,6 +170,10 @@ struct ContentView: View {
             WatchingLaterView(store: store.scope(state: \.watchingLater, action: \.watchingLater))
         case .bookmarks:
             BookmarksView(store: store.scope(state: \.bookmarks, action: \.bookmarks))
+        case .downloads:
+            DownloadsPage()
+        case .profile:
+            ProfileView(store: store)
         }
     }
 }

@@ -92,6 +92,7 @@ struct AppFeature {
         Reduce { state, action in
             switch action {
             case .home(.delegate(.showWatchingLater)):
+                state.watchingLater.segment = .watching
                 state.selectedTab = .watchingLater
 
                 return .none

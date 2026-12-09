@@ -3,7 +3,7 @@ import Defaults
 import SwiftUI
 
 /// A title's page: the banner (its large poster, name, facts, description, what to do), then the cast, the facts
-/// with links, the site's rating, the franchise, the release schedule and «Смотрите также».
+/// with links, the site's rating, the franchise, and the release schedule.
 /// Until the page is in (details nil) it is already laid out: the card's name and picture in the banner, grey
 /// stand-ins for the rest, which the real content then takes over in place.
 struct DetailsComponentView: View {
@@ -170,13 +170,6 @@ struct DetailsComponentView: View {
 
             if let schedule = details.schedule, let first = schedule.first, !first.items.isEmpty {
                 scheduleSection(first, more: schedule.count > 1 || first.items.count > 5)
-            }
-
-            if !details.watchAlsoMovies.isEmpty {
-                KPRow(title: "Смотрите также", items: details.watchAlsoMovies) { movie in
-                    CardView(movie: movie)
-                        .equatable()
-                }
             }
         }
     }
@@ -646,7 +639,6 @@ private struct PersonCircle: View {
                 .frame(width: metrics.personPhoto, height: metrics.personPhoto)
                 .clipShape(Circle())
                 .overlay(Circle().strokeBorder(KP.fg, lineWidth: 3).padding(-5).opacity(hover ? 1 : 0))
-                .scaleEffect(hover ? 1.05 : 1)
 
                 VStack(spacing: 2) {
                     Text(verbatim: person.name)

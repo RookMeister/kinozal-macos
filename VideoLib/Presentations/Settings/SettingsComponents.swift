@@ -50,12 +50,25 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .about: "info.circle.fill"
         }
     }
+
+    /// The square's colour, as in System Settings.
+    var tint: Color {
+        switch self {
+        case .general: .gray
+        case .player: .red
+        case .downloads: .blue
+        case .myShows: .green
+        case .updates: .purple
+        case .data: .indigo
+        case .about: .gray
+        }
+    }
 }
 
 // MARK: - Sidebar
 
-/// The sections down the left: the chosen one on a light chip with its icon in a white square (the app's "chosen is
-/// white"), ⌘1…⌘7 to jump between them.
+/// The sections down the left, as in System Settings: each icon in its own coloured square, the chosen one on the
+/// accent; ⌘1…⌘7 to jump between them.
 struct SettingsSidebar: View {
     @Binding var selection: SettingsSection
 
@@ -115,13 +128,13 @@ private struct SettingsSidebarItem: View {
             HStack(spacing: 10) {
                 Image(systemName: section.symbol)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(selected ? KP.ink : KP.fg80)
-                    .frame(width: 24, height: 24)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selected ? KP.fg : KP.chip))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(section.tint.gradient))
 
                 Text(verbatim: section.title)
-                    .font(KP.font(13.5, selected ? .semibold : .medium))
-                    .foregroundStyle(selected ? KP.fg : KP.fg70)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(selected ? Color.white : KP.fg)
 
                 Spacer(minLength: 0)
             }
@@ -129,7 +142,7 @@ private struct SettingsSidebarItem: View {
             .frame(height: 34)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(selected ? KP.chip : hover ? KP.chip.opacity(0.5) : .clear)
+                    .fill(selected ? Color.accentColor : hover ? KP.chip.opacity(0.5) : .clear)
             )
             .contentShape(.rect(cornerRadius: 9))
         }

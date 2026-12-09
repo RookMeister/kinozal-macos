@@ -26,8 +26,8 @@ extension Defaults.Keys {
     static let isLoggedIn = Key<Bool>("is_logged_in", default: false)
     static let allowedComments = Key<Bool>("allowed_comments", default: false)
 
-    /// Snow over the window in the last two weeks of December and the first two of January.
-    static let snow = Key<Bool>("snow", default: true)
     /// The logo and name in the top bar (off: the sections start right after the traffic lights).
-    static let showLogo = Key<Bool>("show_logo", default: false)
+    /// The next episode starts on its own when one ends (the last minute counts down to it).
+    static let autoNextEpisode = Key<Bool>("auto_next_episode", default: true)
+    static let showLogo = Key<Bool>("show_logo", default: true)
 }

@@ -1,7 +1,8 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// «Новые серии»: what came out, day by day; the series you follow first in each day, marked.
+/// «Новые серии»: what came out, day by day; the series you follow first in each day, marked. «Мои» keeps only the
+/// series you follow or have in «Досмотреть».
 struct SeriesUpdatesSheetView: View {
     let store: StoreOf<SeriesUpdatesFeature>
 
@@ -10,9 +11,22 @@ struct SeriesUpdatesSheetView: View {
             Group {
                 if let error = store.seriesUpdates.error {
                     KPErrorView(message: error.kpMessage) { store.send(.reload) }
-                } else if let groups = store.seriesUpdates.data {
+                } else if let all = store.seriesUpdates.data {
+                    let groups = store.state.visibleGroups(all)
+                    VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 8) {
+                        KPPill(title: "Все", detail: "\(all.reduce(0) { $0 + $1.releasedEpisodes.count })", selected: !store.onlyMine) {
+                            store.send(.onlyMineChanged(false), animation: .smooth(duration: 0.25))
+                        }
+                        KPPill(title: "Мои", detail: "\(all.reduce(0) { $0 + $1.releasedEpisodes.filter(store.state.isMine).count })", selected: store.onlyMine) {
+                            store.send(.onlyMineChanged(true), animation: .smooth(duration: 0.25))
+                        }
+                    }
                     if groups.isEmpty {
-                        KPEmptyView(message: "Пока ничего нового", symbol: "bell.slash")
+                        KPEmptyView(
+                            message: store.onlyMine ? "Из ваших сериалов за эти дни ничего не вышло" : "Пока ничего нового",
+                            symbol: "bell.slash"
+                        )
                     } else {
                         ScrollView(.vertical) {
                             LazyVStack(alignment: .leading, spacing: 18) {
@@ -25,6 +39,7 @@ struct SeriesUpdatesSheetView: View {
                             .padding(.vertical, 4)
                         }
                         .scrollIndicators(.automatic)
+                    }
                     }
                 } else {
                     KPLoadingView()

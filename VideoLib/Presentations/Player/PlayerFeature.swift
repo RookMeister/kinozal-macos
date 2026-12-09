@@ -716,7 +716,7 @@ struct PlayerFeature {
                 state.isVoiceLoading = false
 
                 guard !movie.needPremium else {
-                    return refuse("Озвучка «\(acting.name)» — только с премиумом", &state)
+                    return refuse("Озвучка «\(acting.name)» — только с Premium", &state)
                 }
 
                 let report = reportProgress(state)
@@ -912,7 +912,7 @@ struct PlayerFeature {
 
         case .didPlayToEnd:
             let isPictureInPictureActive = state.isPictureInPictureActive
-            let advances = state.timer != -1 && state.hasNextEpisode
+            let advances: Bool = Defaults[.autoNextEpisode] && state.timer != -1 && state.hasNextEpisode
             let report = reportProgress(state, position: state.duration)
             let session = closeSession(&state, position: state.duration, completed: true)
 
@@ -1425,7 +1425,7 @@ struct PlayerFeature {
             state.isNextDismissed = false
         }
 
-        if remaining > 0, remaining <= 1, state.hasNextEpisode, state.timer != -1, !state.isPictureInPictureActive, !state.isNextDismissed {
+        if remaining > 0, remaining <= 1, Defaults[.autoNextEpisode], state.hasNextEpisode, state.timer != -1, !state.isPictureInPictureActive, !state.isNextDismissed {
             state.nextTimer = min(remaining, 1.0)
         } else if state.nextTimer != nil {
             state.nextTimer = nil

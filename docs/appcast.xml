@@ -14,14 +14,9 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[## КиноПохуй 2.1.2 — донат без регистрации
 
-- **Картой или по СБП.** В «Поддержать проект» появилась кнопка «Картой или СБП»: любой российской картой, через CloudTips, без аккаунта. Boosty остался, но он просит войти.
 - **Bybit и биткоин.** Перевод по UID внутри Bybit — мгновенно и без комиссии, UID копируется одной кнопкой. Для BTC в сети Bitcoin — адрес и QR-код.
 
-«Поддержать проект» — в меню «Справка» или в Настройках → «О программе». Донат — это спасибо, а не плата: все функции доступны всем.
-
 **Обновление.** Если стоит 2.1.1, 2.1.0 или 2.0.0, приложение предложит обновиться само. Новая установка: перетащите «КиноПохуй» в «Программы»; при первом запуске — Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».
-
-**Поддержать проект:** [картой или по СБП](https://pay.cloudtips.ru/p/PAGE_ID), [Boosty](https://boosty.to/USERNAME), USDT в сети TON, Bybit по UID или BTC — адреса в README и в приложении. Спасибо!
 ]]></description>
             <enclosure url="https://github.com/SashaEee/kinopohuy-macos/releases/download/v2.1.2/KinoPohuy-2.1.2.zip" length="35786799" type="application/octet-stream" sparkle:edSignature="v4RFUqyfIo6N2xGAw9rAoy+6GFmkTrVZPEgj7ypjUJTkN2gBT/JldFXOh99HaeuaqPmLrIDXQFt+nC4/OZcXBA=="/>
         </item>
@@ -38,8 +33,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 - **«Выбери за меня» не разъезжается.** Длинная причина совета обрезается многоточием, а кнопки «Понял так», «Своё» и варианты «Или» остаются на своих местах.
 
 **Обновление.** Если стоит 2.1.0 или 2.0.0, приложение предложит обновиться само. Новая установка: перетащите «КиноПохуй» в «Программы»; при первом запуске — Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».
-
-**Поддержать проект:** [Boosty](https://boosty.to/USERNAME) или USDT в сети TON — адрес в README и в приложении: Настройки → «О программе» → «Поддержать проект». Спасибо!
 ]]></description>
             <enclosure url="https://github.com/SashaEee/kinopohuy-macos/releases/download/v2.1.1/KinoPohuy-2.1.1.zip" length="35785195" type="application/octet-stream" sparkle:edSignature="Otk2U+qiDbev4a+LCM8FyN3nvbdv9ehgsB20WFiEG+E+1cujvcmsC/nB8zyy7Sqizoi8YK/0qsXf2i9DKh3pBA=="/>
         </item>
@@ -69,8 +62,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
 Чтобы советы были точнее, приложение в фоне читает страницы тайтлов на сайте под вашим аккаунтом — не больше 300 в день, по одной раз в несколько секунд. Сайт видит эти открытия так же, как если бы вы листали сами. Лимит меняется или выключается в Настройках → «Рекомендации».
 
 **Обновление.** Если стоит 2.0.0, приложение предложит обновиться само. Новая установка: перетащите «КиноПохуй» в «Программы»; при первом запуске — Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».
-
-**Поддержать проект:** [Boosty](https://boosty.to/USERNAME) или USDT в сети TON — адрес в README и в приложении: Настройки → «О программе» → «Поддержать проект». Спасибо!
 ]]></description>
             <enclosure url="https://github.com/SashaEee/kinopohuy-macos/releases/download/v2.1.0/KinoPohuy-2.1.0.zip" length="35784174" type="application/octet-stream" sparkle:edSignature="zEtfdlh6dR2wmiqrizNZd39dC6erbmKwqp5aISFQ8Q45O1UZFL2DxRFDUNc9790uwAEhdy1HvEq1rWo/SKLhCQ=="/>
         </item>

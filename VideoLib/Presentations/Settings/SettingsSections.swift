@@ -12,9 +12,8 @@ struct GeneralSettings: View {
     @Default(.mirror) private var mirror
     @Default(.isLoggedIn) private var isLoggedIn
     @Default(.isUserPremium) private var isUserPremium
-    @Default(.showLogo) private var showLogo
-    @Default(.snow) private var snow
     @Default(.recentSearches) private var recentSearches
+    @Default(.appTheme) private var appTheme
 
     @Dependency(\.appRouter) private var appRouter
 
@@ -55,8 +54,21 @@ struct GeneralSettings: View {
         }
 
         SettingsGroup(title: "Вид") {
-            SettingsToggle(title: "Логотип и название в верхней панели", subtitle: "Выключите, чтобы разделы начинались сразу после кнопок окна", isOn: $showLogo)
-            SettingsToggle(title: "Снег на Новый год", subtitle: "Последние две недели декабря и первые две января", isOn: $snow)
+            SettingsRow(title: "Тема", subtitle: "«Системная» следует за macOS") {
+                Picker(selection: $appTheme) {
+                    ForEach(AppTheme.allCases) { theme in
+                        Text(verbatim: theme.title).tag(theme)
+                    }
+                } label: {
+                    EmptyView()
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .onChange(of: appTheme) { _, theme in
+                    theme.apply()
+                }
+            }
         }
 
         SettingsGroup(title: "Поиск") {
@@ -78,7 +90,7 @@ struct GeneralSettings: View {
     private var accountSubtitle: String {
         if isLoggedIn {
             if let isUserPremium {
-                return "Премиум ещё \(isUserPremium) дн."
+                return "Premium ещё \(isUserPremium) дн."
             }
 
             return "Закладки, история и новые серии берутся с сайта"
@@ -107,6 +119,7 @@ struct GeneralSettings: View {
 struct PlayerSettings: View {
     @Default(.defaultQuality) private var defaultQuality
     @Default(.playerFullscreen) private var playerFullscreen
+    @Default(.autoNextEpisode) private var autoNextEpisode
     @Default(.hideMainWindow) private var hideMainWindow
     @Default(.videoGravity) private var videoGravity
     @Default(.ambientLight) private var ambientLight
@@ -130,6 +143,7 @@ struct PlayerSettings: View {
             }
 
             SettingsToggle(title: "Открывать плеер на весь экран", isOn: $playerFullscreen)
+            SettingsToggle(title: "Автопереход на следующую серию", subtitle: "В последнюю минуту — отсчёт, потом следующая серия. Выключите, чтобы плеер останавливался в конце", isOn: $autoNextEpisode)
             SettingsToggle(title: "Прятать главное окно, пока открыт плеер", subtitle: "Оно вернётся, когда плеер закроется", isOn: $hideMainWindow)
         }
 

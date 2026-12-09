@@ -29,6 +29,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         UNUserNotificationCenter.current().delegate = self
 
         NSWindow.allowsAutomaticWindowTabbing = false
+        KeyboardFocusOnTab.install()
+        Defaults[.appTheme].apply()
 
         #if DEBUG
             KPDemo.scrollIfAsked()
@@ -259,7 +261,6 @@ struct VideoLibApp: App {
             ContentView(store: store)
                 .environment(downloader)
                 .environment(cookiesManager)
-                .preferredColorScheme(.dark) // КиноПохуй is dark, like the TV
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
@@ -297,7 +298,6 @@ struct VideoLibApp: App {
 
         WindowGroup("key.licenses", id: Windows.licenses.id) {
             LicensesView()
-                .preferredColorScheme(.dark)
         }
         .defaultPosition(.center)
         .windowResizability(.contentMinSize)
@@ -307,7 +307,6 @@ struct VideoLibApp: App {
 
         Window(Text("key.about-\(AppInfo.name)"), id: Windows.about.id) {
             AboutView()
-                .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
@@ -321,7 +320,6 @@ struct VideoLibApp: App {
             SettingsView(updater: delegate.updaterController.updater)
                 .environment(downloader)
                 .environment(cookiesManager)
-                .preferredColorScheme(.dark)
         }
         .windowResizability(.contentMinSize)
         .defaultPosition(.center)
@@ -334,7 +332,6 @@ struct VideoLibApp: App {
         } set: { _ in }) {
             DownloadsView()
                 .environment(downloader)
-                .preferredColorScheme(.dark)
         } label: {
             MenuBarIcon()
         }
@@ -395,7 +392,7 @@ struct VideoLibApp: App {
             }
 
             // The project's own links, each once it's filled in (AppLinks).
-            if AppLinks.isSet(AppLinks.repository) || AppLinks.isSet(AppLinks.issues) || AppLinks.isSet(AppLinks.telegram) || Donations.isAvailable {
+            if AppLinks.isSet(AppLinks.repository) || AppLinks.isSet(AppLinks.issues) || AppLinks.isSet(AppLinks.telegram) {
                 Divider()
             }
 
@@ -417,14 +414,6 @@ struct VideoLibApp: App {
                 }
             }
 
-            if Donations.isAvailable {
-                Button {
-                    AppUI.shared.settingsSection = .about
-                    openSettings()
-                } label: {
-                    Text(verbatim: "Поддержать проект…")
-                }
-            }
         }
     }
 

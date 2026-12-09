@@ -22,6 +22,8 @@ enum AccountService {
     case moveBetweenBookmarks(movies: [String], fromCatId: Int, toCatId: Int)
     case reorderBookmarksCategories(newOrder: [Bookmark])
     case getVersion
+    /// The account's public page (`user/<id>/`): the nickname and the avatar.
+    case getProfile(userId: String)
 }
 
 extension AccountService: URLRequestConvertible {
@@ -57,6 +59,8 @@ extension AccountService: URLRequestConvertible {
             "ajax/favorites/"
         case .getVersion:
             "get.videolib_android_app_updates"
+        case let .getProfile(userId):
+            "user/\(userId)/"
         }
     }
 

@@ -2,8 +2,8 @@ import ComposableArchitecture
 import SwiftUI
 
 /// «Досмотреть»: the site's continue list, what's started first, narrowed by the pills (not finished, series, films)
-/// and by segments beside them («Продолжить», «Можно начать», «Похоже, бросили?», «Досмотрено»). A click goes on
-/// watching; right-click a poster for its page, to mark it watched or take it off the list.
+/// and by lists beside them («Смотрю», «Буду смотреть», «Перестал смотреть», «Просмотрен»). A click opens the page;
+/// right-click a poster to go on watching, move it to another list, mark it watched or take it off.
 struct WatchingLaterView: View {
     @Bindable var store: StoreOf<WatchingLaterFeature>
 
@@ -14,15 +14,10 @@ struct WatchingLaterView: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: metrics.sectionGap - 6) {
                 VStack(alignment: .leading, spacing: metrics.stackGap + 6) {
-                    KPScreenHeader(title: "Досмотреть", subtitle: subtitle)
+                    KPScreenHeader(title: store.segment?.title ?? "Досмотреть", subtitle: subtitle)
 
                     if let movies = store.movies.data, !movies.isEmpty {
                         filters
-                    }
-
-                    if store.segment == .abandoned, store.state.count(.abandoned) > 0 {
-                        abandonedNote
-                            .transition(.opacity)
                     }
                 }
 
@@ -35,7 +30,12 @@ struct WatchingLaterView: View {
                         KPGrid(items: movies) { movie in
                             WatchingLaterCardView(movie: movie)
                                 .equatable()
-                                .kpWatchingMenu(movie) {
+                                .kpWatchingMenu(
+                                    movie,
+                                    segment: store.segments[movie.watchLaterId],
+                                    isMovedByHand: movie.watchLaterId.id.map { store.overrides[$0] != nil } ?? false,
+                                    moveTo: { store.send(.moveTo(movie, $0), animation: .smooth(duration: 0.3)) }
+                                ) {
                                     store.send(.switchWatched(movie))
                                 } remove: {
                                     store.send(.remove(movie))
@@ -75,12 +75,11 @@ struct WatchingLaterView: View {
         .kpScreenBackground()
     }
 
-    /// «Все · Не досмотрено · Сериалы · Фильмы», each with how many it holds; then the segments, a pressed one white
-    /// (pressed again, off). They wrap onto a second line in a narrow window.
+    /// «Все · Сериалы · Фильмы» within the list chosen in the sidebar, each with how many it holds.
     private var filters: some View {
-        let movies = store.movies.data ?? []
+        let movies = (store.movies.data ?? []).filter { store.segment == nil || store.segments[$0.watchLaterId] == store.segment }
         return FlowLayout(spacing: 8) {
-            ForEach(WatchingLaterFeature.Filter.allCases) { filter in
+            ForEach([WatchingLaterFeature.Filter.all, .series, .films]) { filter in
                 KPPill(
                     title: filter.title,
                     detail: "\(movies.filter(filter.includes).count)",
@@ -89,68 +88,30 @@ struct WatchingLaterView: View {
                     store.send(.filterSelected(filter), animation: .smooth(duration: 0.3))
                 }
             }
-
-            Rectangle()
-                .fill(KP.chipStrong)
-                .frame(width: 1, height: 20)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 6)
-
-            ForEach(WatchingSegment.allCases) { segment in
-                let count = store.state.count(segment)
-                KPPill(
-                    title: segment.title,
-                    detail: "\(count)",
-                    selected: store.segment == segment,
-                    dimmed: count == 0 && store.segment != segment
-                ) {
-                    store.send(.segmentSelected(segment), animation: .smooth(duration: 0.3))
-                }
-                .help(Self.segmentHelp(segment))
-            }
         }
         .padding(.horizontal, KP.gutter)
     }
 
-    private static func segmentHelp(_ segment: WatchingSegment) -> String {
-        switch segment {
-        case .continueWatching: "Смотрели за последний месяц или есть что досмотреть"
-        case .canStart: "В списке, но ещё не начато"
-        case .abandoned: "Больше двух месяцев без прогресса, досмотрено не больше половины фильма или двух серий"
-        case .watched: "Отмечено как просмотренное"
-        }
-    }
-
-    /// Under the pills in «Похоже, бросили?»: what it means and what to do.
-    private var abandonedNote: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "hourglass")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(KP.sun)
-            Text(verbatim: "Больше двух месяцев без прогресса и почти не начато. Нажмите на постер, чтобы вернуться, или уберите его из списка правым кликом.")
-                .font(KP.font(13, .medium))
-                .foregroundStyle(KP.fg55)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: 760, alignment: .leading)
-        .padding(.horizontal, KP.gutter)
+    private static func titles(_ n: Int) -> String {
+        let (ten, hundred) = (n % 10, n % 100)
+        let word = ten == 1 && hundred != 11 ? "тайтл" : (2 ... 4).contains(ten) && !(12 ... 14).contains(hundred) ? "тайтла" : "тайтлов"
+        return "\(n) \(word)"
     }
 
     private var emptyMessage: String {
         switch store.segment {
-        case .continueWatching?: "Ничего начатого за последний месяц"
-        case .canStart?: "Всё из списка уже начато"
-        case .abandoned?: "Брошенного нет — всё под контролем"
-        case .watched?: "Досмотренного пока нет"
+        case .watching?: "Сейчас ничего не смотрите"
+        case .planned?: "В планах пусто"
+        case .dropped?: "Брошенного нет"
+        case .watched?: "Просмотренного пока нет"
         case nil: "Здесь пусто"
         }
     }
 
-    /// «12 в процессе · 30 досмотрено»; under a pill, how many it shows of all.
+    /// «12 тайтлов» in the list, with the filter if one is on.
     private var subtitle: String? {
         guard let movies = store.movies.data, !movies.isEmpty else { return nil }
-        guard store.filter == .all, store.segment == nil else { return "\(store.filtered.count) из \(movies.count)" }
-        let unwatched = movies.filter { !$0.watched }.count
-        return "\(unwatched) в процессе · \(movies.count - unwatched) досмотрено"
+        let shown = store.filtered.count
+        return store.filter == .all ? Self.titles(shown) : "\(Self.titles(shown)) · \(store.filter.title.lowercased())"
     }
 }

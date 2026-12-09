@@ -188,8 +188,7 @@ private struct CommentLikeButton: View {
             }
             .padding(16)
             .background(KP.surface)
-            .environment(\.colorScheme, .dark)
-        }
+            }
     }
 }
 

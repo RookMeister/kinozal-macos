@@ -51,6 +51,28 @@ class AccountParser {
             }
     }
 
+    /// The signed-in account's number, from a page's header (`#member_user_id`).
+    static func parseUserId(from: String) throws -> String {
+        let document = try SwiftSoup.parse(from)
+        let id = try document.select("#member_user_id").first()?.attr("value") ?? ""
+        guard !id.isEmpty else { throw VideoLibError.unknown }
+        return id
+    }
+
+    /// The account's page: «Никнейм» and the avatar (none when it's the site's stand-in picture).
+    static func parseProfile(from: String) throws -> SiteProfile {
+        let document = try SwiftSoup.parse(from)
+        var nickname = ""
+        for group in try document.select(".b-profile_input-group") {
+            guard try group.select("label").first()?.text().trimmingCharacters(in: .whitespaces) == "Никнейм" else { continue }
+            // The value is the group's own child <div> (a select would match the group itself first).
+            nickname = try group.children().first { $0.tagName() == "div" }?.text().trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+        let avatar = try document.select("#avatar-profile img").first()?.attr("src") ?? ""
+        let isStandIn = avatar.isEmpty || avatar.contains("noavatar") || avatar.contains("ava_default")
+        return SiteProfile(nickname: nickname, avatar: isStandIn ? nil : avatar)
+    }
+
     static func checkRestore(from: String) throws -> String? {
         let site = try SwiftSoup.parseHTML(from, Defaults[.mirror].absoluteString)
 

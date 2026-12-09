@@ -3,8 +3,7 @@ import Defaults
 import Kingfisher
 import SwiftUI
 
-/// The banner under the top bar, turning every 10 s through the trends; when signed in «Продолжить просмотр» (a click
-/// goes on watching), «Новые серии» and «Похоже на «…»»; then the site's rows, each scrolling sideways, more loading as the last one comes
+/// The banner under the top bar, turning every 10 s through the trends; when signed in «Далее» (a click opens the page) and «Новые серии»; then the site's rows, each scrolling sideways, more loading as the last one comes
 /// into view.
 struct HomeView: View {
     @Bindable var store: StoreOf<HomeFeature>
@@ -25,7 +24,8 @@ struct HomeView: View {
                     .onScrollVisibilityChange(threshold: 0.2) { heroOnScreen = $0 }
 
                 if !store.continueWatching.isEmpty {
-                    KPRow(title: "Продолжить просмотр", count: KPDemo.isOn ? nil : store.continueWatching.count, items: store.continueWatching, seeAll: {
+                    // «Далее», as in the TV app: wide cards with the progress; a click opens the page, never the player.
+                    KPRow(title: "Далее", items: store.continueWatching, seeAll: {
                         store.send(.delegate(.showWatchingLater), animation: .spring(response: 0.38, dampingFraction: 0.82))
                     }) { movie in
                         WatchingLaterCardView(movie: movie)
@@ -49,14 +49,6 @@ struct HomeView: View {
                     .transition(.opacity)
                 }
 
-                // The site's «смотрите также» for what's being watched.
-                if let similar = store.similar {
-                    KPRow(title: "Похоже на «\(Self.short(similar.name))»", items: similar.movies) { movie in
-                        CardView(movie: movie)
-                            .equatable()
-                    }
-                    .transition(.opacity)
-                }
 
                 if let categories = store.categories.data {
                     ForEach(categories) { category in
@@ -125,11 +117,6 @@ struct HomeView: View {
         .kpScreenBackground()
     }
 
-    /// A long name cut, so the row's heading stays on one line.
-    private static func short(_ name: String) -> String {
-        name.count > 40 ? name.prefix(38).trimmingCharacters(in: .whitespaces) + "…" : name
-    }
-
     /// One slide at a time: a trend. The dots at the right show how many and fill as each one's 10 s run out.
     @ViewBuilder
     private var hero: some View {
@@ -166,6 +153,23 @@ struct HomeView: View {
             }
             .id(movie.movieId)
             .transition(.opacity)
+            .overlay {
+                // As in the TV app: arrows at the edges, shown while the pointer is on the banner; they go round.
+                if store.slides.count > 1 {
+                    HStack {
+                        HeroArrow(symbol: "chevron.left", help: "Предыдущий") {
+                            store.send(.heroSelected((store.heroIndex - 1 + store.slides.count) % store.slides.count), animation: .easeInOut(duration: 0.5))
+                        }
+                        Spacer()
+                        HeroArrow(symbol: "chevron.right", help: "Следующий") {
+                            store.send(.heroSelected((store.heroIndex + 1) % store.slides.count), animation: .easeInOut(duration: 0.5))
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .opacity(store.heroHeld ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.2), value: store.heroHeld)
+                }
+            }
             .onHover { store.send(.heroHeld($0)) }
             .overlay(alignment: .bottomTrailing) {
                 if store.slides.count > 1 {
@@ -219,6 +223,32 @@ extension MovieDetailed {
         if let kpRating { ratings.append(("КП", KP.ratingText(kpRating.value))) }
         if ratings.isEmpty, let rating { ratings.append(("Сайт", KP.ratingText(rating))) }
         return ratings
+    }
+}
+
+/// A banner's arrow: a round dark glass button with a chevron.
+private struct HeroArrow: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(.black.opacity(hover ? 0.55 : 0.35)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(hover ? 1.06 : 1)
+        .onHover { hover = $0 }
+        .animation(.snappy(duration: 0.15), value: hover)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
 

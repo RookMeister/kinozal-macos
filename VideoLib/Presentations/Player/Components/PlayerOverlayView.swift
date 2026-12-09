@@ -382,7 +382,7 @@ struct PlayerOverlayView: View {
         if acting.isAds == "1" { parts.append("с рекламой") }
         if acting.isCamrip == "1" { parts.append("CAMRip") }
         if acting.isDirector == "1" { parts.append("реж. версия") }
-        if acting.isPremium, isUserPremium == nil { parts.append("премиум") }
+        if acting.isPremium, isUserPremium == nil { parts.append("Premium") }
         return parts.isEmpty ? acting.name : "\(acting.name)  ·  \(parts.joined(separator: " · "))"
     }
 

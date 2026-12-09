@@ -120,6 +120,10 @@ struct WatchOptionsView: View {
                             AnnouncedEpisodeTile(entry: entry)
                         }
                     }
+                    // The row's own height, fixed: a lazy row measures only what it has drawn, and the tiles' hover
+                    // ring reaches past them; without this the next section rides up onto the episodes.
+                    .frame(height: metrics.episodeTile.height)
+                    .padding(.bottom, 14)
                     .id(season.id)
                     .transition(.opacity)
                 } else {
@@ -160,7 +164,7 @@ extension WatchOptionsView {
         if acting.isAds == "1" { parts.append("с рекламой") }
         if acting.isCamrip == "1" { parts.append("CAMRip") }
         if acting.isDirector == "1" { parts.append("реж. версия") }
-        if acting.isPremium, isUserPremium == nil { parts.append("премиум") }
+        if acting.isPremium, isUserPremium == nil { parts.append("Premium") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -205,7 +209,7 @@ private struct EpisodeTile: View {
                             GeometryReader { proxy in
                                 ZStack(alignment: .leading) {
                                     Rectangle().fill(Color.white.opacity(0.14))
-                                    Rectangle().fill(KP.sunGradient)
+                                    Rectangle().fill(Color.accentColor)
                                         .frame(width: max(4, proxy.size.width * progress))
                                 }
                             }
@@ -229,7 +233,7 @@ private struct EpisodeTile: View {
                 Group {
                     if current {
                         Capsule()
-                            .fill(KP.sunGradient)
+                            .fill(Color.accentColor)
                             .frame(width: 32, height: 4)
                             .padding(.top, 2)
                     } else if watched {
@@ -266,7 +270,6 @@ private struct EpisodeTile: View {
                     .padding(-5)
                     .opacity(hover ? 1 : 0)
             }
-            .scaleEffect(hover ? 1.04 : 1)
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)

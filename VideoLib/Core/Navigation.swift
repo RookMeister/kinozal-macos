@@ -7,6 +7,8 @@ enum Tabs: Hashable, Identifiable, CaseIterable {
     case search
     case watchingLater
     case bookmarks
+    case downloads
+    case profile
 
     var label: LocalizedStringKey {
         switch self {
@@ -22,6 +24,10 @@ enum Tabs: Hashable, Identifiable, CaseIterable {
             "key.watching_later"
         case .bookmarks:
             "key.bookmarks"
+        case .downloads:
+            "Загрузки"
+        case .profile:
+            "Профиль"
         }
     }
 
@@ -34,6 +40,8 @@ enum Tabs: Hashable, Identifiable, CaseIterable {
         case .collections: "Подборки"
         case .watchingLater: "Досмотреть"
         case .bookmarks: "Закладки"
+        case .downloads: "Загрузки"
+        case .profile: "Профиль"
         }
     }
 
@@ -54,12 +62,16 @@ enum Tabs: Hashable, Identifiable, CaseIterable {
             "clock.arrow.circlepath"
         case .bookmarks:
             "bookmark"
+        case .downloads:
+            "arrow.down.circle"
+        case .profile:
+            "person.crop.circle"
         }
     }
 
     var needAccount: Bool {
         switch self {
-        case .watchingLater, .bookmarks:
+        case .watchingLater, .bookmarks, .profile:
             true
         default:
             false

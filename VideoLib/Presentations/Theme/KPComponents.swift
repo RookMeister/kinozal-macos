@@ -53,8 +53,8 @@ struct KPPosterCard<Poster: View>: View {
                         }
                         if let progress {
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.25))
-                                Capsule().fill(KP.sunGradient)
+                                Capsule().fill(Color.white.opacity(0.3))
+                                Capsule().fill(Color.white)
                                     .frame(width: max(6, (width - 16) * min(1, max(0, progress))))
                             }
                             .frame(height: 4)
@@ -68,9 +68,6 @@ struct KPPosterCard<Poster: View>: View {
                         .padding(-5)
                         .opacity(lifted ? 1 : 0)
                 }
-                // A shadow only under the pointer: a hundred soft shadows make scrolling slow.
-                .shadow(color: .black.opacity(lifted ? 0.6 : 0), radius: lifted ? 22 : 0, y: lifted ? 12 : 0)
-                .scaleEffect(lifted ? 1.05 : 1, anchor: .bottom)
 
             if title != nil || subtitle != nil {
                 VStack(alignment: .leading, spacing: 3) {
@@ -373,7 +370,7 @@ struct KPHero<Art: View, Actions: View>: View {
                         .foregroundStyle(KP.fg)
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
-                        .shadow(color: .black.opacity(0.4), radius: 20)
+                        .shadow(color: KP.bg.opacity(0.4), radius: 20)
                     if isPlaceholder || original?.isEmpty == false {
                         ZStack(alignment: .leading) {
                             if isPlaceholder {
@@ -460,6 +457,8 @@ struct KPHero<Art: View, Actions: View>: View {
         }
         .frame(height: height ?? (details ? metrics.heroDetails : metrics.heroHome))
         .frame(maxWidth: .infinity)
+        // On the theme's own background: white in light mode, dark in dark.
+        .background(KP.bg)
         .clipped()
         .onAppear {
             withAnimation(.easeOut(duration: 2.4)) { settled = true }
@@ -795,6 +794,10 @@ struct KPSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        sheetBody.kpFocusRingOnTab()
+    }
+
+    private var sheetBody: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
                 if let symbol {
@@ -830,7 +833,6 @@ struct KPSheet<Content: View>: View {
         .frame(width: width)
         .frame(height: height)
         .background(KP.bg)
-        .environment(\.colorScheme, .dark)
     }
 }
 

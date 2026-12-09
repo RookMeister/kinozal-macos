@@ -1,24 +1,42 @@
 import CoreText
 import SwiftUI
 
-/// КиноПохуй's look, shared with the TV app: near-black, Inter, white text at a few opacity tiers, a white
-/// capsule for the main action, a white ring on the poster under the pointer. The logo's orange is for the logo
-/// and the playback progress only.
+import AppKit
+
+/// КиноЗал's look, after the Apple TV app: the system font, the system accent for the main action, light or dark with
+/// the system. The colours below follow the appearance they're drawn in (a banner forces dark over its picture).
 enum KP {
-    static let bg = Color(red: 11 / 255, green: 11 / 255, blue: 13 / 255)
-    static let fg = Color(red: 245 / 255, green: 245 / 255, blue: 247 / 255)
+    /// A colour that is `light` in a light appearance and `dark` in a dark one.
+    static func adaptive(light: NSColor, dark: NSColor) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua, .accessibilityHighContrastVibrantDark]) != nil ? dark : light
+        })
+    }
+
+    private static func gray(_ white: CGFloat, _ alpha: CGFloat = 1) -> NSColor {
+        NSColor(white: white, alpha: alpha)
+    }
+
+    static let bg = adaptive(light: .white, dark: NSColor(red: 22 / 255, green: 22 / 255, blue: 24 / 255, alpha: 1))
+    static let fg = adaptive(light: gray(0.1), dark: NSColor(red: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 1))
     static let fg80 = fg.opacity(0.8)
     static let fg70 = fg.opacity(0.7)
     static let fg55 = fg.opacity(0.55)
     static let fg38 = fg.opacity(0.38)
-    static let ink = Color(red: 17 / 255, green: 17 / 255, blue: 19 / 255)
-    static let surface = Color(red: 28 / 255, green: 28 / 255, blue: 31 / 255)
-    static let surfaceHigh = Color(red: 38 / 255, green: 38 / 255, blue: 42 / 255)
-    static let line = Color.white.opacity(0.08)
-    static let chip = Color.white.opacity(0.1)
-    static let chipStrong = Color.white.opacity(0.2)
-    static let good = Color(red: 48 / 255, green: 209 / 255, blue: 88 / 255)
-    static let bad = Color(red: 1, green: 69 / 255, blue: 58 / 255)
+    /// Text on a `fg` fill (a chosen pill): the other end of the scale.
+    static let ink = adaptive(light: .white, dark: NSColor(red: 17 / 255, green: 17 / 255, blue: 19 / 255, alpha: 1))
+    static let surface = adaptive(light: gray(0.955), dark: NSColor(red: 30 / 255, green: 30 / 255, blue: 33 / 255, alpha: 1))
+    static let surfaceHigh = adaptive(light: gray(0.91), dark: NSColor(red: 40 / 255, green: 40 / 255, blue: 44 / 255, alpha: 1))
+    static let line = adaptive(light: gray(0, 0.09), dark: gray(1, 0.08))
+    static let chip = adaptive(light: gray(0, 0.06), dark: gray(1, 0.1))
+    static let chipStrong = adaptive(light: gray(0, 0.12), dark: gray(1, 0.2))
+    /// The sidebar's backdrop.
+    static let sidebar = adaptive(light: gray(0.965), dark: NSColor(red: 28 / 255, green: 28 / 255, blue: 31 / 255, alpha: 1))
+    static let good = Color(nsColor: .systemGreen)
+    static let bad = Color(nsColor: .systemRed)
+    /// The system accent: the main action, the progress bars, what's chosen.
+    static let accent = Color.accentColor
+    /// The logo's orange (the logo and the premium marks only).
     static let sun = Color(red: 1, green: 0.55, blue: 0.05)
     static let sunGradient = LinearGradient(
         colors: [Color(red: 1, green: 0.42, blue: 0), Color(red: 1, green: 0.8, blue: 0.12)],
@@ -35,38 +53,19 @@ enum KP {
     static let cardWidth: CGFloat = 168
     static func cardPosterPixels() -> CGSize { CGSize(width: cardWidth * 2, height: cardWidth * 3) }
 
-    /// Inter at a given weight (its variable file's named instances); the system font if it didn't load.
+    /// The system font (SF Pro) at a given weight; the heaviest weights come down to bold, as in Apple's apps.
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        guard fontsRegistered else { return .system(size: size, weight: weight) }
-        return .custom(interName(weight), size: size)
+        let weight: Font.Weight = (weight == .heavy || weight == .black) ? .bold : weight
+        return .system(size: size, weight: weight)
     }
 
-    private static func interName(_ weight: Font.Weight) -> String {
-        switch weight {
-        case .ultraLight: "InterVariable-ExtraLight"
-        case .thin: "InterVariable-Thin"
-        case .light: "InterVariable-Light"
-        case .medium: "InterVariable-Medium"
-        case .semibold: "InterVariable-SemiBold"
-        case .bold: "InterVariable-Bold"
-        case .heavy: "InterVariable-ExtraBold"
-        case .black: "InterVariable-Black"
-        default: "InterVariable"
-        }
-    }
-
-    nonisolated(unsafe) private static var fontsRegistered = false
-
-    /// Once at launch, before anything is drawn.
-    static func registerFonts(in bundle: Bundle = .main) {
-        guard !fontsRegistered, let url = bundle.url(forResource: "InterVariable", withExtension: "ttf") else { return }
-        fontsRegistered = CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-    }
+    /// Kept for the call at launch; the bundled Inter isn't used any more.
+    static func registerFonts(in _: Bundle = .main) {}
 }
 
 // MARK: - Buttons
 
-/// The main action: a white capsule with dark text («Смотреть»). Its height is the size tier's control height;
+/// The main action: a capsule in the system accent with white text («Смотреть»). Its height is the size tier's control height;
 /// `size` 13 or less asks for the small capsule.
 struct KPPrimaryButtonStyle: ButtonStyle {
     var size: CGFloat = 15
@@ -78,13 +77,12 @@ struct KPPrimaryButtonStyle: ButtonStyle {
         return KPHoverable { hover in
             configuration.label
                 .font(KP.font(small ? 12.5 : metrics.controlFont, .semibold))
-                .foregroundStyle(KP.ink)
+                .foregroundStyle(.white)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false) // the capsule grows with its label, never truncates it
                 .padding(.horizontal, small ? 12 : metrics.controlPadding)
                 .frame(height: small ? metrics.controlSmall : metrics.control)
-                .background(Capsule().fill(hover ? Color.white : KP.fg))
-                .shadow(color: .white.opacity(hover ? 0.2 : 0), radius: 16)
+                .background(Capsule().fill(KP.accent.opacity(hover ? 0.88 : 1)))
                 .scaleEffect(configuration.isPressed ? 0.96 : hover ? 1.03 : 1)
                 .animation(.spring(response: 0.3, dampingFraction: 0.62), value: hover)
                 .animation(.spring(response: 0.22, dampingFraction: 0.6), value: configuration.isPressed)
@@ -92,7 +90,7 @@ struct KPPrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// A sheet's action, a fixed-width capsule: the main one white, the rest a chip; faded while it can't be used.
+/// A sheet's action, a fixed-width capsule: the main one in the accent, the rest a chip; faded while it can't be used.
 struct KPSheetButtonStyle: ButtonStyle {
     var primary = false
     var enabled = true
@@ -105,10 +103,10 @@ struct KPSheetButtonStyle: ButtonStyle {
         return KPHoverable { hover in
             configuration.label
                 .font(KP.font(14, .semibold))
-                .foregroundStyle(primary ? KP.ink : KP.fg)
+                .foregroundStyle(primary ? Color.white : KP.fg)
                 .lineLimit(1)
                 .frame(width: width, height: 34)
-                .background(Capsule().fill(primary ? (hover && on ? Color.white : KP.fg) : (hover && on ? KP.chipStrong : KP.chip)))
+                .background(Capsule().fill(primary ? KP.accent.opacity(hover && on ? 0.88 : 1) : (hover && on ? KP.chipStrong : KP.chip)))
                 .contentShape(Capsule())
                 .opacity(on ? 1 : 0.38)
                 .scaleEffect(configuration.isPressed && on ? 0.97 : 1)
@@ -211,7 +209,7 @@ struct KPPill: View {
                     if let progress, progress > 0, !selected {
                         GeometryReader { proxy in
                             Capsule()
-                                .fill(KP.sun)
+                                .fill(KP.accent)
                                 .frame(width: max(4, proxy.size.width * min(1, progress)), height: 3)
                         }
                         .frame(height: 3)
@@ -243,7 +241,7 @@ struct KPHoverable<Content: View>: View {
 struct KPBadge: View {
     let text: String
     var color: Color = .black.opacity(0.62)
-    var foreground: Color = KP.fg
+    var foreground: Color = .white
 
     var body: some View {
         Text(verbatim: text)
@@ -327,13 +325,12 @@ extension View {
     }
 
     /// A screen under the top bar: no system toolbar or back button (they live in the top bar and in the screen's
-    /// own header), the dark scheme, the app's background.
+    /// own header), the app's background.
     func kpScreenChrome() -> some View {
         // Not .toolbar(.hidden, for: .windowToolbar): that takes the window's close/minimise buttons with it.
         toolbar(removing: .title)
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .navigationBarBackButtonHidden()
-            .environment(\.colorScheme, .dark)
             .background(KP.bg)
     }
 }

@@ -9,6 +9,10 @@ struct SettingsView: View {
     @Bindable private var ui = AppUI.shared
 
     var body: some View {
+        settingsBody.kpFocusRingOnTab()
+    }
+
+    private var settingsBody: some View {
         HStack(spacing: 0) {
             SettingsSidebar(selection: $ui.settingsSection)
                 .frame(width: 216)
@@ -48,7 +52,6 @@ struct SettingsView: View {
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .containerBackground(KP.bg, for: .window)
-        .environment(\.colorScheme, .dark)
     }
 
     private var header: some View {

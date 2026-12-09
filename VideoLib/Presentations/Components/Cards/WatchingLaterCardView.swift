@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A title in «Продолжить просмотр» and «Досмотреть». A click goes on with it at once: the title's page opens and the
-/// player starts where you stopped (a play disc shows under the pointer); a watched one just opens its page. Where you
+/// A title in «Досмотреть». A click opens the title's page (КиноЗал: never straight into the player; «Продолжить
+/// просмотр» in its menu does that). Where you
 /// are sits on the poster («1 сезон 7 серия · Дубляж»), what's left at its corner («Ещё 12 серий»), the years and the
 /// day you watched under it («2017–2021 · 12.10.2026»). When this Mac played that very episode or film, a bar shows
 /// how far, and the line under it says what's left («Осталось 42 мин · 12.10.2026»).
@@ -9,10 +9,8 @@ struct WatchingLaterCardView: View {
     private let movie: MovieWatchLater
     private let fixedWidth: CGFloat?
 
-    @State private var hover = false
     @Environment(\.kpMetrics) private var metrics
     @Environment(\.kpWatchHistory) private var history
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// width: nil is the size tier's card width.
     init(movie: MovieWatchLater, width: CGFloat? = nil) {
@@ -56,7 +54,7 @@ struct WatchingLaterCardView: View {
     }
 
     var body: some View {
-        KPRouteLink(route: movie.watched ? .details(simple) : .watch(simple)) {
+        KPRouteLink(route: .details(simple)) {
             KPPosterCard(
                 title: movie.name,
                 subtitle: subtitle,
@@ -67,33 +65,12 @@ struct WatchingLaterCardView: View {
             ) {
                 // Decoded at the card's fixed pixel size whatever the tier, so the title's page finds it in memory.
                 KPRemoteImage(url: movie.cover, downsample: KP.cardPosterPixels())
-                    .overlay {
-                        if !movie.watched {
-                            playDisc
-                        }
-                    }
             }
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .accessibilityHint(Text(verbatim: movie.watched ? "Открывает страницу" : "Продолжает просмотр"))
+        .accessibilityHint(Text(verbatim: "Открывает страницу"))
         .opacity(movie.watched ? 0.55 : 1)
         .disabled(movie.watchLaterId.id == nil)
-    }
-
-    /// A click plays: the white disc says so under the pointer.
-    private var playDisc: some View {
-        Image(systemName: "play.fill")
-            .font(.system(size: 15, weight: .bold))
-            .foregroundStyle(KP.ink)
-            .offset(x: 1)
-            .frame(width: 42, height: 42)
-            .background(Circle().fill(KP.fg))
-            .shadow(color: .black.opacity(0.45), radius: 14, y: 4)
-            .opacity(hover ? 1 : 0)
-            .scaleEffect(hover || reduceMotion ? 1 : 0.8)
-            .animation(.smooth(duration: 0.22), value: hover)
-            .allowsHitTesting(false)
     }
 }
 
@@ -132,10 +109,16 @@ extension MovieWatchLater {
         return numbers.count >= 2 ? (numbers[0], numbers[1]) : nil
     }
 
-    /// «смотреть ещё 12 серий в 2 сезоне» → «Ещё 12 серий».
+    /// «смотреть ещё 12 серий в 2 сезоне» → «Ещё 12 серий»; «смотреть следующий 4 сезон», «доступен 2 сезон от …» →
+    /// «След. 4 сезон».
     var episodesLeft: String? {
-        guard let text = buttonText,
-              let match = text.range(of: "ещ[её]\\s+\\d+\\s+\\S+", options: [.regularExpression, .caseInsensitive])
+        guard let text = buttonText else { return nil }
+        if let match = text.range(of: "(следующий|доступен)\\s+\\d+\\s+сезон", options: [.regularExpression, .caseInsensitive]),
+           let number = text[match].range(of: "\\d+", options: .regularExpression)
+        {
+            return "След. \(text[match][number]) сезон"
+        }
+        guard let match = text.range(of: "ещ[её]\\s+\\d+\\s+\\S+", options: [.regularExpression, .caseInsensitive])
         else { return nil }
         let words = text[match].split(whereSeparator: \.isWhitespace).dropFirst()
         return (["Ещё"] + words.map(String.init)).joined(separator: " ")
@@ -166,15 +149,25 @@ extension MovieWatchLater {
 }
 
 extension View {
-    /// The continue list's right-click menu: go on watching, open the page, mark it watched (or not), take it off the
-    /// list.
-    func kpWatchingMenu(_ movie: MovieWatchLater, switchWatched: @escaping () -> Void, remove: @escaping () -> Void) -> some View {
-        modifier(WatchingMenu(movie: movie, switchWatched: switchWatched, remove: remove))
+    /// The continue list's right-click menu: go on watching, open the page, move it to another list, mark it watched
+    /// (or not), take it off the list.
+    func kpWatchingMenu(
+        _ movie: MovieWatchLater,
+        segment: WatchingSegment? = nil,
+        isMovedByHand: Bool = false,
+        moveTo: ((WatchingSegment?) -> Void)? = nil,
+        switchWatched: @escaping () -> Void,
+        remove: @escaping () -> Void
+    ) -> some View {
+        modifier(WatchingMenu(movie: movie, segment: segment, isMovedByHand: isMovedByHand, moveTo: moveTo, switchWatched: switchWatched, remove: remove))
     }
 }
 
 private struct WatchingMenu: ViewModifier {
     let movie: MovieWatchLater
+    let segment: WatchingSegment?
+    let isMovedByHand: Bool
+    let moveTo: ((WatchingSegment?) -> Void)?
     let switchWatched: () -> Void
     let remove: () -> Void
 
@@ -195,6 +188,29 @@ private struct WatchingMenu: ViewModifier {
                 Label { Text(verbatim: "Подробнее") } icon: { Image(systemName: "info.circle") }
             }
             Divider()
+            // «Просмотрен» is the site's mark, below; the other lists are this Mac's.
+            if let moveTo, !movie.watched {
+                Menu {
+                    ForEach(WatchingSegment.allCases.filter { $0 != .watched }) { target in
+                        Button {
+                            moveTo(target)
+                        } label: {
+                            Label { Text(verbatim: target.title) } icon: { Image(systemName: target.symbol) }
+                        }
+                        .disabled(target == segment)
+                    }
+                    if isMovedByHand {
+                        Divider()
+                        Button {
+                            moveTo(nil)
+                        } label: {
+                            Label { Text(verbatim: "Определять автоматически") } icon: { Image(systemName: "wand.and.stars") }
+                        }
+                    }
+                } label: {
+                    Label { Text(verbatim: "Перенести в…") } icon: { Image(systemName: "arrow.right.circle") }
+                }
+            }
             Button {
                 switchWatched()
             } label: {
