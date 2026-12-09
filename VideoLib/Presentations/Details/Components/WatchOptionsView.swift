@@ -108,6 +108,14 @@ struct WatchOptionsView: View {
                             ) {
                                 play(episode)
                             }
+                            .contextMenu {
+                                Button {
+                                    store.send(.markWatched(season, episode))
+                                } label: {
+                                    Label("Отметить просмотренной", systemImage: "checkmark.circle")
+                                }
+                                .disabled(store.state.isWatched(season, episode))
+                            }
                         case let .announced(entry):
                             AnnouncedEpisodeTile(entry: entry)
                         }

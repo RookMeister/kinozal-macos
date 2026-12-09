@@ -13,7 +13,6 @@
 		04E5DC0A2C120C4200BF1B7A /* Flow in Frameworks */ = {isa = PBXBuildFile; productRef = 04E5DC092C120C4200BF1B7A /* Flow */; };
 		DE188EE52CA6AB3100E7B1AE /* Pow in Frameworks */ = {isa = PBXBuildFile; productRef = DE188EE42CA6AB3100E7B1AE /* Pow */; };
 		DE2D67382DC3D5E900A9187C /* LicensesList in Frameworks */ = {isa = PBXBuildFile; productRef = DE2D67372DC3D5E900A9187C /* LicensesList */; };
-		AA51EC0112E0B0A100C0FFEE /* RecommenderCore in Frameworks */ = {isa = PBXBuildFile; productRef = AA51EC0212E0B0A100C0FFEE /* RecommenderCore */; };
 		DE3EF0392CFF04CA0022C311 /* Alamofire in Frameworks */ = {isa = PBXBuildFile; productRef = DE3EF0382CFF04CA0022C311 /* Alamofire */; };
 		DE4AD63E2EAA4A7200CE7AB3 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = DE4AD63D2EAA4A7200CE7AB3 /* Kingfisher */; };
 		DE7608DA2EB4231600C4A23E /* LRUCache in Frameworks */ = {isa = PBXBuildFile; productRef = DE7608D92EB4231600C4A23E /* LRUCache */; };
@@ -27,7 +26,6 @@
 /* Begin PBXFileReference section */
 		04B3CA742BA06C9C0039F76E /* VideoLib.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VideoLib.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DE2D67352DC3D13700A9187C /* LicensesList */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = LicensesList; sourceTree = "<group>"; };
-		AA51EC0012E0B0A100C0FFEE /* RecommenderCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = RecommenderCore; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -69,7 +67,6 @@
 				DE188EE52CA6AB3100E7B1AE /* Pow in Frameworks */,
 				04E5DC0A2C120C4200BF1B7A /* Flow in Frameworks */,
 				DE2D67382DC3D5E900A9187C /* LicensesList in Frameworks */,
-				AA51EC0112E0B0A100C0FFEE /* RecommenderCore in Frameworks */,
 				DE7608DA2EB4231600C4A23E /* LRUCache in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -81,7 +78,6 @@
 			isa = PBXGroup;
 			children = (
 				DE2D67352DC3D13700A9187C /* LicensesList */,
-				AA51EC0012E0B0A100C0FFEE /* RecommenderCore */,
 				DE92A9F62E9D275B00252B87 /* VideoLib */,
 				04B3CA752BA06C9C0039F76E /* Products */,
 			);
@@ -124,7 +120,6 @@
 				DE188EE42CA6AB3100E7B1AE /* Pow */,
 				DE3EF0382CFF04CA0022C311 /* Alamofire */,
 				DE2D67372DC3D5E900A9187C /* LicensesList */,
-				AA51EC0212E0B0A100C0FFEE /* RecommenderCore */,
 				DE4AD63D2EAA4A7200CE7AB3 /* Kingfisher */,
 				DE7608D92EB4231600C4A23E /* LRUCache */,
 				DE99F0C730471C6C0072416C /* SQLiteData */,
@@ -374,9 +369,9 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = VideoLib/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "КиноПохуй";
+				INFOPLIST_KEY_CFBundleDisplayName = "КиноЗал";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 КиноПохуй";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 КиноЗал";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = NO;
 				INFOPLIST_KEY_UIStatusBarStyle = "";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "";
@@ -387,9 +382,9 @@
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 2.1.2;
 				OTHER_LDFLAGS = "-ObjC";
-				PRODUCT_BUNDLE_IDENTIFIER = com.kinopohuy.mac;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kinozal.mac;
 				PRODUCT_MODULE_NAME = VideoLib;
-				PRODUCT_NAME = KinoPohuy;
+				PRODUCT_NAME = KinoZal;
 				SDKROOT = auto;
 				STRIP_INSTALLED_PRODUCT = YES;
 				SUPPORTED_PLATFORMS = macosx;
@@ -436,9 +431,9 @@
 				GCC_OPTIMIZATION_LEVEL = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = VideoLib/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "КиноПохуй";
+				INFOPLIST_KEY_CFBundleDisplayName = "КиноЗал";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 КиноПохуй";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 КиноЗал";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = NO;
 				INFOPLIST_KEY_UIStatusBarStyle = "";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "";
@@ -450,9 +445,9 @@
 				MARKETING_VERSION = 2.1.2;
 				ONLY_ACTIVE_ARCH = NO;
 				OTHER_LDFLAGS = "-ObjC";
-				PRODUCT_BUNDLE_IDENTIFIER = com.kinopohuy.mac;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kinozal.mac;
 				PRODUCT_MODULE_NAME = VideoLib;
-				PRODUCT_NAME = KinoPohuy;
+				PRODUCT_NAME = KinoZal;
 				SDKROOT = auto;
 				STRIP_INSTALLED_PRODUCT = YES;
 				SUPPORTED_PLATFORMS = macosx;
@@ -634,10 +629,6 @@
 		DE2D67372DC3D5E900A9187C /* LicensesList */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LicensesList;
-		};
-		AA51EC0212E0B0A100C0FFEE /* RecommenderCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = RecommenderCore;
 		};
 		DE3EF0382CFF04CA0022C311 /* Alamofire */ = {
 			isa = XCSwiftPackageProductDependency;

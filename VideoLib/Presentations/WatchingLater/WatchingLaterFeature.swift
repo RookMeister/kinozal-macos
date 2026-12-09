@@ -1,13 +1,7 @@
 import ComposableArchitecture
 import Defaults
-import RecommenderCore
 import SQLiteData
 import SwiftUI
-
-extension Defaults.Keys {
-    /// «Бросил» also takes the title off the site's «Досмотреть» (asked once; nil until answered).
-    static let recDropRemovesFromSite = Key<Bool?>("rec_drop_removes_from_site")
-}
 
 @Reducer
 struct WatchingLaterFeature {
@@ -18,17 +12,12 @@ struct WatchingLaterFeature {
         var filter: Filter = .all
         /// The segment pill beside them («Продолжить», «Можно начать», «Похоже, бросили?», «Досмотрено»); nil: any.
         var segment: WatchingSegment?
-        /// Each title's segment, by its path (none: taken off the row or dropped).
+        /// Each title's segment, by its path (none: only under «Все»).
         var segments: [String: WatchingSegment] = [:]
-        /// Titles taken off the row («Убрать из ряда») or dropped («Бросил»), by number.
-        var setAside: Set<String> = []
-        /// Films rated here (or «Уже смотрел»): under «Досмотрено» before the site says so.
-        var done: Set<String> = []
         /// This Mac's history, for how far a film got and when it last played.
         var history = KPWatchHistory()
 
         @Presents var alert: AlertState<Action.Alert>?
-        @Presents var dropDialog: ConfirmationDialogState<Action.DropDialog>?
 
         /// The list through the chosen pills.
         var filtered: [MovieWatchLater] {
@@ -74,14 +63,6 @@ struct WatchingLaterFeature {
         /// A segment pill; the chosen one again clears it.
         case segmentSelected(WatchingSegment)
         case historyChanged(KPWatchHistory)
-        case setAsideLoaded(ContinueStatus)
-        /// «Убрать из ряда», «Это смотрел не я», «Не моё» from a card (recorded by the card's marks).
-        case titleAction(MovieWatchLater, TitleAction)
-        /// «Вернуть» on a card: it's back in its segment.
-        case titleRestored(String)
-        /// «Бросил»: a weak minus, out of «Похоже, бросили?», and (asked once) off the site's list too.
-        case dropTapped(MovieWatchLater)
-        case dropDialog(PresentationAction<DropDialog>)
         case switchWatched(MovieWatchLater)
         case watchedSwitched(MovieWatchLater, Result<Bool, any Error>)
         case remove(MovieWatchLater)
@@ -89,20 +70,14 @@ struct WatchingLaterFeature {
         case alert(PresentationAction<Alert>)
 
         enum Alert: Equatable {}
-
-        enum DropDialog: Equatable {
-            case removeFromSite(MovieWatchLater)
-            case keepOnSite
-        }
     }
 
-    private enum CancelID { case load, setAside }
+    private enum CancelID { case load }
 
     @Dependency(\.getWatchingLaterMoviesUseCase) private var getWatchingLaterMoviesUseCase
     @Dependency(\.switchWatchedItemUseCase) private var switchWatchedItemUseCase
     @Dependency(\.removeWatchingItemUseCase) private var removeWatchingItemUseCase
     @Dependency(\.defaultDatabase) private var database
-    @Dependency(\.recommender) private var recommender
     @Dependency(\.date.now) private var now
 
     var body: some ReducerOf<Self> {
@@ -128,18 +103,17 @@ struct WatchingLaterFeature {
                 let movies = MovieWatchLater.keepingIds(loaded, from: state.movies.data ?? [])
                 state.movies = .data(movies)
                 classify(&state)
-                let setAside = loadSetAside(movies)
 
                 #if DEBUG
                     // Test hook: KP_FORGET=<part of a title's path>,… takes those titles off the list, as «Убрать из списка» does.
                     if let keys = ProcessInfo.processInfo.environment["KP_FORGET"]?.split(separator: ",").map(String.init), !keys.isEmpty {
                         let doomed = movies.filter { movie in keys.contains { movie.watchLaterId.contains($0) } }
                         print("KP_FORGET", doomed.map(\.name))
-                        return .merge(doomed.map { .send(.remove($0)) } + [setAside])
+                        return .merge(doomed.map { .send(.remove($0)) })
                     }
                 #endif
 
-                return setAside
+                return .none
 
             case let .moviesLoaded(.failure(error)):
                 // A quiet refresh that failed keeps what's on screen.
@@ -165,74 +139,6 @@ struct WatchingLaterFeature {
                 state.history = history
                 classify(&state)
 
-                return .none
-
-            case let .setAsideLoaded(status):
-                state.setAside = status.setAside
-                state.done = status.done
-                classify(&state)
-
-                return .none
-
-            case let .titleAction(movie, action):
-                // The card records it (and can take it back); here it only moves between segments.
-                guard action == .continueHidden || action == .dropped, let id = movie.watchLaterId.id else { return .none }
-
-                state.setAside.insert(id)
-                classify(&state)
-
-                return .none
-
-            case let .titleRestored(id):
-                guard state.setAside.remove(id) != nil else { return .none }
-
-                classify(&state)
-
-                return .none
-
-            case let .dropTapped(movie):
-                guard let id = movie.watchLaterId.id else { return .none }
-
-                state.setAside.insert(id)
-                classify(&state)
-
-                let record: Effect<Action> = .run { _ in
-                    await RecCardMarks.shared.apply(.dropped, to: id)
-                }
-
-                switch Defaults[.recDropRemovesFromSite] {
-                case true?:
-                    return .merge(record, .send(.remove(movie)))
-                case false?:
-                    return record
-                case nil:
-                    state.dropDialog = ConfirmationDialogState {
-                        TextState(verbatim: "Убрать «\(movie.name)» и из списка на сайте?")
-                    } actions: {
-                        ButtonState(role: .destructive, action: .removeFromSite(movie)) {
-                            TextState(verbatim: "Убрать и с сайта")
-                        }
-                        ButtonState(action: .keepOnSite) {
-                            TextState(verbatim: "Оставить на сайте")
-                        }
-                    } message: {
-                        TextState(verbatim: "Здесь он уже не будет мозолить глаза. Ответ запомним, и дальше «Бросил» будет поступать так же.")
-                    }
-
-                    return record
-                }
-
-            case let .dropDialog(.presented(.removeFromSite(movie))):
-                Defaults[.recDropRemovesFromSite] = true
-
-                return .send(.remove(movie))
-
-            case .dropDialog(.presented(.keepOnSite)):
-                Defaults[.recDropRemovesFromSite] = false
-
-                return .none
-
-            case .dropDialog:
                 return .none
 
             case let .switchWatched(movie):
@@ -300,7 +206,6 @@ struct WatchingLaterFeature {
             }
         }
         .ifLet(\.$alert, action: \.alert)
-        .ifLet(\.$dropDialog, action: \.dropDialog)
     }
 
     /// Sorts the list into segments from the site's cards, this Mac's history and what was set aside.
@@ -319,27 +224,17 @@ struct WatchingLaterFeature {
                 return min(1, entry.position / entry.duration)
             }
             let facts = WatchingFacts(
-                watched: movie.watched || (id.map(state.done.contains) ?? false),
+                watched: movie.watched,
                 lastActivity: [playedAt, siteDate].compactMap { $0 }.max(),
                 isSeries: movie.isSeries,
                 season: place?.season,
                 episode: place?.episode,
                 filmFraction: filmFraction,
-                playedHere: (entry?.position ?? 0) >= 30,
-                isSetAside: id.map(state.setAside.contains) ?? false
+                playedHere: (entry?.position ?? 0) >= 30
             )
             segments[movie.watchLaterId] = WatchingSegment.classify(facts, now: now)
         }
         state.segments = segments
-    }
-
-    /// Which titles were taken off the row or dropped, read from the recommender.
-    private func loadSetAside(_ movies: [MovieWatchLater]) -> Effect<Action> {
-        .run { send in
-            let items = movies.compactMap { movie in movie.watchLaterId.id.map { ContinueItem(titleId: $0, isSeries: movie.isSeries) } }
-            await send(.setAsideLoaded(await recommender.continueStatus(items)), animation: .smooth(duration: 0.3))
-        }
-        .cancellable(id: CancelID.setAside, cancelInFlight: true)
     }
 
     private func load() -> Effect<Action> {
@@ -347,9 +242,6 @@ struct WatchingLaterFeature {
             let result = await Result { try await getWatchingLaterMoviesUseCase() }
 
             await send(.moviesLoaded(result), animation: .easeInOut)
-
-            // «Досмотреть» as it is now: the recommender's strongest signal about taste.
-            if case let .success(movies) = result { await recommender.captureAccountList(movies) }
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
     }

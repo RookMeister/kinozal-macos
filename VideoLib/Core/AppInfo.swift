@@ -6,7 +6,7 @@ enum AppInfo {
     static var name: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             ?? Bundle.main.object(forInfoDictionaryKey: kCFBundleNameKey as String) as? String
-            ?? "КиноПохуй"
+            ?? "КиноЗал"
     }
 
     /// «2.0.0».
@@ -27,7 +27,7 @@ enum AppInfo {
     /// «© 2026 КиноПохуй» (Info.plist's copyright line, the same text when it's missing).
     static var copyright: String {
         let plist = Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String ?? ""
-        return plist.isEmpty ? "© 2026 КиноПохуй" : plist
+        return plist.isEmpty ? "© 2026 КиноЗал" : plist
     }
 
     /// What the app is, in one line under its name.

@@ -4,7 +4,6 @@ import SwiftUI
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general
     case player
-    case recommendations
     case downloads
     case updates
     case data
@@ -18,7 +17,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: "Основное"
         case .player: "Плеер"
-        case .recommendations: "Рекомендации"
         case .downloads: "Загрузки"
         case .updates: "Обновления"
         case .data: "Данные"
@@ -31,7 +29,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: "Адрес сайта, аккаунт и вид приложения"
         case .player: "Как открывается, выглядит и звучит видео"
-        case .recommendations: "Что советовать и как узнать ваш вкус. Всё хранится только на этом Mac"
         case .downloads: "Куда и сколько загружать одновременно"
         case .updates: "Новые версии приходят сами или по кнопке"
         case .data: "Кэш картинок, места просмотра и история"
@@ -43,7 +40,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape.fill"
         case .player: "play.rectangle.fill"
-        case .recommendations: "sparkles"
         case .downloads: "arrow.down.circle.fill"
         case .updates: "arrow.triangle.2.circlepath"
         case .data: "internaldrive.fill"

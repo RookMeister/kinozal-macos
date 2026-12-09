@@ -1,6 +1,5 @@
 import ComposableArchitecture
 import Defaults
-import RecommenderCore
 import SQLiteData
 import SwiftUI
 
@@ -22,8 +21,7 @@ struct HomeFeature {
         var heroHeld = false
         /// The banner is scrolled away or the window isn't in front: it doesn't turn (nobody sees it).
         var heroHidden = false
-        /// What the banner turns through: the recommender's picks for tonight first (once their pages are in), then the
-        /// trends.
+        /// What the banner turns through: the trends.
         var slides: [HeroSlide] = []
 
         /// «Продолжить просмотр», first on Home when signed in (the site's continue list, unwatched first).
@@ -33,29 +31,10 @@ struct HomeFeature {
         /// «Похоже на «…»»: the site's «смотрите также» for the first title you're watching.
         var similar: Similar?
 
-        /// The personal rows from the recommender («Для вас», «Потому что вы досмотрели «…»», …), in its order.
-        var recRows: [RecRowModel] = []
-        /// «Сегодня вечером»: the pick for this evening, in place of the trends banner.
-        var tonight: Tonight?
-        /// The recommender knows too little yet: «Изучаем ваш вкус» instead of the personal rows.
-        var recLearning = false
-        var recStatus: RecStatus?
-
         @Presents var alert: AlertState<Action.Alert>?
-
-        /// The pages of tonight's picks (large poster, description), by title id.
-        fileprivate var tonightDetails: [String: MovieDetailed] = [:]
-        /// When the rows shown were built: a newer build the same day is merged in place (a card gone after «Не моё»
-        /// is filled from the same row), so the page never reshuffles under the pointer.
-        fileprivate var recsBuiltAt: Date?
-        /// Home came into view: the next build's first cards count as shown (the recommender stops pushing what's
-        /// passed over again and again).
-        fileprivate var impressionsPending = true
 
         /// The whole continue list, watched ones too (new episodes are matched against it).
         fileprivate var watchList: [MovieWatchLater] = []
-        /// Rated films (done here) and titles set aside, left out of «Продолжить просмотр» before the site catches up.
-        fileprivate var continueStatus = ContinueStatus()
         /// The site's feed of released episodes, and when it came (it's asked for again after 10 minutes).
         fileprivate var updateGroups: [SeriesUpdateGroup]?
         fileprivate var updatesLoadedAt: Date?
@@ -82,31 +61,12 @@ struct HomeFeature {
         var simple: MovieSimple { MovieSimple(movieId: movieId, name: name, poster: poster) }
     }
 
-    /// «Сегодня вечером»: the main pick and two more, each a slide of the banner once its page is in.
-    struct Tonight: Equatable {
-        var main: RecItem
-        var alternatives: [RecItem]
-        /// «Будний вечер», «Поздно — на одну серию».
-        var label: String
-    }
-
-    /// A banner slide: a title's page, what it is to the user («Сегодня вечером», «Сейчас в тренде») and, for a
-    /// recommendation, why.
+    /// A banner slide: a title's page and what it is to the user («Сейчас в тренде»).
     struct HeroSlide: Equatable, Identifiable {
         let details: MovieDetailed
         let kicker: String
-        var reason: String?
-        /// The recommendation's title id (its «…»: «Почему это?», «Не сегодня», «Не моё»); nil for the trends.
-        var recId: String?
 
         var id: String { details.movieId }
-    }
-
-    /// What the banner's «…» does with its pick.
-    enum TonightFeedback {
-        case notToday
-        case notMe
-        case seen
     }
 
     /// The «Похоже на «…»» row.
@@ -130,16 +90,6 @@ struct HomeFeature {
         case updatesLoaded(Result<[SeriesUpdateGroup], any Error>)
         case newEpisodePoster(id: String, poster: String)
         case similarLoaded(source: String, name: String, Result<[MovieSimple], any Error>)
-        case recsLoaded(RecSnapshot?, merge: Bool)
-        case recsChanged
-        case recStatusLoaded(RecStatus)
-        case continueStatusLoaded(ContinueStatus)
-        case recOpened(String)
-        case tonightDetailsLoaded(String, MovieDetailed)
-        case tonightFeedback(String, TonightFeedback)
-        /// Settings → «Рекомендации» → what the banner shows.
-        case heroModeChanged
-        case pickForMeTapped
         case switchWatched(MovieWatchLater)
         case watchedSwitched(MovieWatchLater, Result<Bool, any Error>)
         case remove(MovieWatchLater)
@@ -153,14 +103,12 @@ struct HomeFeature {
             case push(Destinations)
             /// «Все» on «Продолжить просмотр»: the «Досмотреть» section.
             case showWatchingLater
-            /// The dice on the banner: «Выбери за меня».
-            case pickForMe
         }
 
         enum Alert: Equatable {}
     }
 
-    private enum CancelID { case load, hero, heroTimer, continueWatching, updates, posters, similar, recs, recUpdates, tonight }
+    private enum CancelID { case load, hero, heroTimer, continueWatching, updates, posters, similar }
 
     /// How long the feed of released episodes is kept before it's asked for again.
     private static let updatesLifetime: TimeInterval = 10 * 60
@@ -180,7 +128,6 @@ struct HomeFeature {
     @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
     @Dependency(\.switchWatchedItemUseCase) private var switchWatchedItemUseCase
     @Dependency(\.removeWatchingItemUseCase) private var removeWatchingItemUseCase
-    @Dependency(\.recommender) private var recommender
     @Dependency(\.defaultDatabase) private var database
     @Dependency(\.continuousClock) private var clock
     @Dependency(\.date.now) private var now
@@ -195,11 +142,8 @@ struct HomeFeature {
                 return .none
 
             case .onAppear:
-                state.impressionsPending = true
-
-                // Back on Home: «Продолжить просмотр» may have moved (something was just watched), and so may the
-                // recommendations.
-                guard state.categories.needsLoad else { return .merge(loadContinueWatching(), loadRecs(merge: true)) }
+                // Back on Home: «Продолжить просмотр» may have moved (something was just watched).
+                guard state.categories.needsLoad else { return loadContinueWatching() }
 
                 return .send(.reload)
 
@@ -211,14 +155,10 @@ struct HomeFeature {
                 state.slides = []
                 state.heroIndex = 0
                 state.heroFailed = false
-                // The personal rows are asked for afresh (signed out: they go).
                 state.updateGroups = nil
                 state.updatesLoadedAt = nil
                 state.similarSource = nil
-                state.recsBuiltAt = nil
                 if !Defaults[.isLoggedIn] {
-                    state.recRows = []
-                    state.tonight = nil
                     state.watchList = []
                     state.continueWatching = []
                     state.newEpisodes = []
@@ -231,8 +171,6 @@ struct HomeFeature {
                 return .merge(
                     load(page, isInitial: true),
                     loadContinueWatching(),
-                    loadRecs(merge: false),
-                    observeRecs(),
                     .cancel(id: CancelID.updates),
                     .cancel(id: CancelID.posters),
                     .cancel(id: CancelID.similar)
@@ -265,9 +203,6 @@ struct HomeFeature {
                 state.hero = hero
                 state.heroFailed = hero.isEmpty
 
-                return rebuildSlides(&state)
-
-            case .heroModeChanged:
                 return rebuildSlides(&state)
 
             case let .heroHeld(held):
@@ -304,7 +239,7 @@ struct HomeFeature {
                 state.watchList = MovieWatchLater.keepingIds(movies, from: state.watchList)
                 refreshPersonalRows(&state)
 
-                return .merge(loadUpdates(&state), loadSimilar(&state), loadContinueStatus(state.watchList))
+                return .merge(loadUpdates(&state), loadSimilar(&state))
 
             case .continueLoaded(.failure):
                 return .none
@@ -393,61 +328,6 @@ struct HomeFeature {
 
                 return .none
 
-            case let .recsLoaded(snapshot, merge):
-                return recsLoaded(&state, snapshot, merge: merge)
-
-            case .recsChanged:
-                // A rating or a mark may have finished a film or set a title aside: «Продолжить просмотр» follows.
-                return .merge(loadRecs(merge: true), loadContinueStatus(state.watchList))
-
-            case let .recStatusLoaded(status):
-                state.recStatus = status
-
-                return .none
-
-            case let .continueStatusLoaded(status):
-                guard status != state.continueStatus else { return .none }
-
-                state.continueStatus = status
-                refreshPersonalRows(&state)
-
-                return loadSimilar(&state)
-
-            case let .recOpened(titleId):
-                return .run { _ in await recommender.markOpened(titleId) }
-
-            case let .tonightDetailsLoaded(titleId, details):
-                state.tonightDetails[titleId] = details
-
-                return rebuildSlides(&state)
-
-            case let .tonightFeedback(titleId, feedback):
-                guard var tonight = state.tonight else { return .none }
-
-                let signal: Effect<Action> = switch feedback {
-                case .notToday: .run { _ in await recommender.feedback(titleId, .notToday) }
-                case .notMe: .run { _ in await recommender.rate(titleId, -2, .app) }
-                case .seen: .run { _ in await recommender.feedback(titleId, .seen) }
-                }
-
-                // Its slide goes at once; the next pick in line leads.
-                if tonight.main.id == titleId {
-                    if tonight.alternatives.isEmpty {
-                        state.tonight = nil
-                    } else {
-                        tonight.main = tonight.alternatives.removeFirst()
-                        state.tonight = tonight
-                    }
-                } else {
-                    tonight.alternatives.removeAll { $0.id == titleId }
-                    state.tonight = tonight
-                }
-
-                return .merge(signal, rebuildSlides(&state))
-
-            case .pickForMeTapped:
-                return .send(.delegate(.pickForMe))
-
             case .seriesUpdatesTapped:
                 state.seriesUpdates = SeriesUpdatesFeature.State()
 
@@ -466,132 +346,16 @@ struct HomeFeature {
         .ifLet(\.$alert, action: \.alert)
     }
 
-    // MARK: Recommendations
-
-    /// The recommender's snapshot (instant from its cache when it has one).
-    private func loadRecs(merge: Bool) -> Effect<Action> {
-        .run { send in
-            let snapshot = await recommender.home(false)
-
-            await send(.recsLoaded(snapshot, merge: merge), animation: .smooth(duration: 0.35))
-        }
-        .cancellable(id: CancelID.recs, cancelInFlight: true)
-    }
-
-    /// A new signal or a batch of the catalogue read in the background: the rows are brought up to date in place.
-    private func observeRecs() -> Effect<Action> {
-        .run { send in
-            for await _ in recommender.updates() {
-                await send(.recsChanged)
-            }
-        }
-        .cancellable(id: CancelID.recUpdates, cancelInFlight: true)
-    }
-
-    private func recsLoaded(_ state: inout State, _ snapshot: RecSnapshot?, merge: Bool) -> Effect<Action> {
-        guard let snapshot else {
-            state.recRows = []
-            state.tonight = nil
-            state.recLearning = Defaults[.isLoggedIn]
-            return state.recLearning ? loadRecStatus() : .none
-        }
-
-        let output = snapshot.output
-        let rows = Self.rowModels(snapshot)
-        let allowed = Self.allowedIds(output)
-        let sameDay = state.recsBuiltAt.map { Calendar.current.isDate($0, inSameDayAs: snapshot.builtAt) } ?? false
-
-        state.recLearning = output.isColdStart
-        state.recRows = merge && sameDay && !state.recRows.isEmpty ? Self.merged(old: state.recRows, new: rows, allowed: allowed) : rows
-        state.recsBuiltAt = snapshot.builtAt
-
-        var effects: [Effect<Action>] = []
-
-        if let hero = output.page.hero, !output.isColdStart, let main = Self.item(hero.main, snapshot) {
-            if merge, sameDay, var current = state.tonight, allowed.contains(current.main.id) {
-                // The banner keeps its pick; an «Или:» that's gone (rated, hidden) is replaced from the new build.
-                current.alternatives = current.alternatives.filter { allowed.contains($0.id) }
-                for alternative in hero.alternatives.compactMap({ Self.item($0, snapshot) })
-                    where current.alternatives.count < 2 && alternative.id != current.main.id && !current.alternatives.contains(alternative)
-                {
-                    current.alternatives.append(alternative)
-                }
-                current.label = hero.contextLabel
-                state.tonight = current
-            } else if state.tonight?.main.id != main.id {
-                state.tonight = Tonight(main: main, alternatives: hero.alternatives.compactMap { Self.item($0, snapshot) }, label: hero.contextLabel)
-            }
-        } else {
-            state.tonight = nil
-        }
-        effects.append(loadTonightDetails(state))
-        effects.append(rebuildSlides(&state))
-
-        if state.impressionsPending {
-            state.impressionsPending = false
-            var shown: [String] = []
-            if let tonight = state.tonight { shown += [tonight.main.id] + tonight.alternatives.map(\.id) }
-            for row in state.recRows { shown += row.items.prefix(6).map(\.id) }
-            if !shown.isEmpty {
-                effects.append(.run { [shown] _ in await recommender.recordImpressions(shown, "home") })
-            }
-        }
-
-        if output.isColdStart { effects.append(loadRecStatus()) }
-
-        return .merge(effects)
-    }
-
-    private func loadRecStatus() -> Effect<Action> {
-        .run { send in
-            await send(.recStatusLoaded(await recommender.status()))
-        }
-    }
-
-    /// The picks' pages (large poster, description), one at a time, as the trends banner does: each becomes a slide as
-    /// it comes.
-    private func loadTonightDetails(_ state: State) -> Effect<Action> {
-        let picks = state.tonight.map { [$0.main] + $0.alternatives } ?? []
-        let missing = picks.filter { state.tonightDetails[$0.id] == nil }
-        guard !missing.isEmpty else { return .none }
-
-        return .run { send in
-            for item in missing {
-                guard let details = try? await getMovieDetailsUseCase(movieId: item.title.path) else { continue }
-
-                await send(.tonightDetailsLoaded(item.id, details), animation: .easeInOut(duration: 0.4))
-            }
-        }
-        .cancellable(id: CancelID.tonight, cancelInFlight: true)
-    }
-
-    /// The banner's slides as things are now: tonight's picks first («Сегодня вечером», then «Подобрано для вас»), the
-    /// trends after them. The slide on screen stays on screen while it's still there; when the picks first arrive,
-    /// they lead.
+    /// The banner's slides: the trends. The slide on screen stays on screen while it's still there.
     private func rebuildSlides(_ state: inout State) -> Effect<Action> {
-        let mode = HeroMode(rawValue: Defaults[.recHeroMode]) ?? .tonight
         var slides: [HeroSlide] = []
-        if mode == .tonight, let tonight = state.tonight {
-            for (offset, item) in ([tonight.main] + tonight.alternatives).enumerated() {
-                guard let details = state.tonightDetails[item.id] else { continue }
-                slides.append(HeroSlide(
-                    details: details, kicker: offset == 0 ? "Сегодня вечером" : "Подобрано для вас",
-                    reason: item.rec.reason.long, recId: item.id
-                ))
-            }
-        }
-        if mode != .hidden {
-            for movie in state.hero where slides.count <= Self.heroCount && !slides.contains(where: { $0.id == movie.movieId }) {
-                slides.append(HeroSlide(details: movie, kicker: "Сейчас в тренде"))
-            }
+        for movie in state.hero where slides.count <= Self.heroCount && !slides.contains(where: { $0.id == movie.movieId }) {
+            slides.append(HeroSlide(details: movie, kicker: "Сейчас в тренде"))
         }
 
         let current = state.slides.indices.contains(state.heroIndex) ? state.slides[state.heroIndex].id : nil
-        let picksArrived = !state.slides.contains { $0.recId != nil } && slides.first?.recId != nil
         state.slides = slides
-        if picksArrived {
-            state.heroIndex = 0
-        } else if let current, let index = slides.firstIndex(where: { $0.id == current }) {
+        if let current, let index = slides.firstIndex(where: { $0.id == current }) {
             state.heroIndex = index
         } else {
             state.heroIndex = min(state.heroIndex, max(0, slides.count - 1))
@@ -600,76 +364,10 @@ struct HomeFeature {
         return slides.count > 1 && !state.heroHeld && !state.heroHidden ? heroTimer() : .cancel(id: CancelID.heroTimer)
     }
 
-    private static func item(_ recommendation: Recommendation, _ snapshot: RecSnapshot) -> RecItem? {
-        snapshot.titles[recommendation.titleId].map { RecItem(rec: recommendation, title: $0) }
-    }
-
-    /// The engine's rows with their titles (a title the snapshot has no data for is left out).
-    static func rowModels(_ snapshot: RecSnapshot) -> [RecRowModel] {
-        snapshot.output.page.rows.compactMap { row in
-            let items = row.items.compactMap { item($0, snapshot) }
-            return items.isEmpty ? nil : RecRowModel(id: row.id, kind: row.kind, title: row.title, items: items)
-        }
-    }
-
-    /// Every title the build still recommends somewhere.
-    static func allowedIds(_ output: EngineOutput) -> Set<String> {
-        var ids = Set(output.ranked.map(\.titleId))
-        for row in output.page.rows { ids.formUnion(row.items.map(\.titleId)) }
-        if let hero = output.page.hero { ids.formUnion([hero.main.titleId] + hero.alternatives.map(\.titleId)) }
-        return ids
-    }
-
-    /// A newer build merged into the rows on screen: each row keeps its place and its cards' order, a card no longer
-    /// recommended goes and the row is topped up from its new version; rows that appeared go at the end. A row left
-    /// with fewer than four cards goes.
-    static func merged(old: [RecRowModel], new: [RecRowModel], allowed: Set<String>) -> [RecRowModel] {
-        let fresh = Dictionary(new.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var kept = old.map { row in row.items.filter { allowed.contains($0.id) } }
-        var used = Set(kept.flatMap { $0.map(\.id) })
-
-        var rows: [RecRowModel] = []
-        for (index, row) in old.enumerated() {
-            var items = kept[index]
-            if let update = fresh[row.id] {
-                for item in update.items where items.count < row.items.count && !used.contains(item.id) {
-                    items.append(item)
-                    used.insert(item.id)
-                }
-            }
-            kept[index] = items
-            if items.count >= 4 {
-                rows.append(RecRowModel(id: row.id, kind: row.kind, title: row.title, items: items))
-            }
-        }
-        for row in new where !old.contains(where: { $0.id == row.id }) {
-            let items = row.items.filter { !used.contains($0.id) }
-            guard items.count >= 8 else { continue }
-            rows.append(RecRowModel(id: row.id, kind: row.kind, title: row.title, items: items))
-            used.formUnion(items.map(\.id))
-        }
-        return rows
-    }
-
     /// «Продолжить просмотр» and «Новые серии» from the continue list and the feed as they are now.
     private func refreshPersonalRows(_ state: inout State) {
-        let status = state.continueStatus
-        state.continueWatching = state.watchList.filter { movie in
-            guard !movie.watched else { return false }
-            guard let id = movie.watchLaterId.id else { return true }
-            return !status.done.contains(id) && !status.setAside.contains(id)
-        }
+        state.continueWatching = state.watchList.filter { !$0.watched }
         state.newEpisodes = Self.newEpisodes(groups: state.updateGroups ?? [], watchList: state.watchList, posters: state.posters)
-    }
-
-    /// Which of the list are rated films or set aside (local marks, no request).
-    private func loadContinueStatus(_ list: [MovieWatchLater]) -> Effect<Action> {
-        let items = list.compactMap { movie in movie.watchLaterId.id.map { ContinueItem(titleId: $0, isSeries: movie.isSeries) } }
-        guard !items.isEmpty else { return .none }
-
-        return .run { send in
-            await send(.continueStatusLoaded(await recommender.continueStatus(items)), animation: .smooth(duration: 0.35))
-        }
     }
 
     /// The feed of released episodes, at most every 10 minutes (Home shows often; the list itself is matched again
@@ -683,9 +381,6 @@ struct HomeFeature {
             let result = await Result { try await getSeriesUpdatesUseCase() }
 
             await send(.updatesLoaded(result), animation: .smooth(duration: 0.35))
-
-            // Which series the account follows, for the recommender.
-            if case let .success(groups) = result { await recommender.captureSeriesUpdates(groups) }
         }
         .cancellable(id: CancelID.updates, cancelInFlight: true)
     }
@@ -698,7 +393,6 @@ struct HomeFeature {
         return .run { send in
             for episode in missing {
                 guard let details = try? await getMovieDetailsUseCase(movieId: episode.movieId) else { continue }
-                await recommender.captureDetails(details)
                 let poster = details.poster.isEmpty ? details.hposter : details.poster
                 guard !poster.isEmpty else { continue }
 
@@ -724,8 +418,6 @@ struct HomeFeature {
             let name = (try? result.get().nameRussian).flatMap { $0.isEmpty ? nil : $0 } ?? first.name
 
             await send(.similarLoaded(source: first.watchLaterId, name: name, result.map(\.watchAlsoMovies)), animation: .smooth(duration: 0.35))
-
-            if case let .success(details) = result { await recommender.captureDetails(details) }
         }
         .cancellable(id: CancelID.similar, cancelInFlight: true)
     }
@@ -793,9 +485,6 @@ struct HomeFeature {
             let result = await Result { try await movies(category) }
 
             await send(.categoryLoaded(category, isInitial: isInitial, result), animation: .easeInOut)
-
-            // The row's cards go into the recommender's catalogue (no extra request).
-            if case let .success(cards) = result { await recommender.captureCards(cards, nil) }
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
     }
@@ -813,8 +502,6 @@ struct HomeFeature {
                 if hero.count == 1 {
                     await send(.heroLoaded(hero), animation: .easeInOut)
                 }
-
-                await recommender.captureDetails(details)
             }
 
             if hero.count != 1 {
@@ -841,9 +528,6 @@ struct HomeFeature {
             let result = await Result { try await getWatchingLaterMoviesUseCase() }
 
             await send(.continueLoaded(result), animation: .easeInOut)
-
-            // The whole list, watched ones too: the recommender's strongest signal about taste.
-            if case let .success(movies) = result { await recommender.captureAccountList(movies) }
         }
         .cancellable(id: CancelID.continueWatching, cancelInFlight: true)
     }

@@ -275,7 +275,7 @@ struct KPRatingChip: View {
     }
 }
 
-/// «Кино» white, «Похуй» in the sun's gradient, the sun before them.
+/// «Кино» white, «Зал» in the sun's gradient, the sun before them.
 struct KPLogo: View {
     var height: CGFloat = 26
     var sun: Image?
@@ -291,7 +291,7 @@ struct KPLogo: View {
             }
             HStack(spacing: 0) {
                 Text(verbatim: "Кино").foregroundStyle(KP.fg)
-                Text(verbatim: "Похуй").foregroundStyle(KP.sunGradient)
+                Text(verbatim: "Зал").foregroundStyle(KP.sunGradient)
             }
             .font(KP.font(height * 0.86, .heavy))
             .tracking(-height * 0.02)

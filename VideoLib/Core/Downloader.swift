@@ -10,9 +10,9 @@ class Downloader {
     @ObservationIgnored static let shared = Downloader()
 
     /// The folder in ~/Downloads that downloads go into.
-    @ObservationIgnored static let folderName = "КиноПохуй"
+    @ObservationIgnored static let folderName = "КиноЗал"
 
-    /// ~/Downloads/КиноПохуй (Settings → «Загрузки» shows it in Finder).
+    /// ~/Downloads/КиноЗал (Settings → «Загрузки» shows it in Finder).
     static var folderURL: URL? {
         FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
             .appending(path: folderName, directoryHint: .isDirectory)
@@ -20,12 +20,10 @@ class Downloader {
 
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
 
-    @ObservationIgnored @Dependency(\.saveWatchingStateUseCase) private var saveWatchingStateUseCase
     @ObservationIgnored @Dependency(\.getMovieVideoUseCase) private var getMovieVideoUseCase
     @ObservationIgnored @Dependency(\.callUseCase) private var callUseCase
     @ObservationIgnored @Dependency(\.multicallUseCase) private var multicallUseCase
 
-    @ObservationIgnored @Dependency(\.defaultDatabase) private var database
 
     @ObservationIgnored private let process: Process
 
@@ -72,7 +70,7 @@ class Downloader {
         process.executableURL = aria2URL
         process.arguments = [
             "--enable-rpc=true",
-            "--rpc-listen-port=6800",
+            "--rpc-listen-port=6810",
             "--rpc-secret=\(Const.token)",
             "--min-split-size=1M",
             "--max-connection-per-server=16",
@@ -332,33 +330,7 @@ class Downloader {
             return
         }
 
-        if Defaults[.isLoggedIn] {
-            Task {
-                _ = try? await saveWatchingStateUseCase(voiceActing: data.acting, season: season, episode: episode)
-            }
-        }
-
-        let voiceId = data.acting.voiceId
-        let translatorId = data.acting.translatorId
-        let seasonId = season?.seasonId
-        let episodeId = episode?.episodeId
-        let subtitles = data.subtitles?.lang.replacingOccurrences(of: "ua", with: "uk")
-
-        Task.detached(priority: .utility) { [database] in
-            try? await database.write { db in
-                try SelectPosition
-                    .upsert {
-                        SelectPosition.Draft(
-                            id: voiceId,
-                            acting: translatorId,
-                            season: seasonId,
-                            episode: episodeId,
-                            subtitles: subtitles
-                        )
-                    }
-                    .execute(db)
-            }
-        }
+        // КиноЗал: скачивание не считается просмотром — ни на сайте, ни в памяти выбора серии.
 
         guard let movieUrls = movie.getClosestTo(quality: data.quality) else { return }
 

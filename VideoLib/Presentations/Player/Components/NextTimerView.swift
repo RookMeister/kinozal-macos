@@ -3,21 +3,13 @@ import SwiftUI
 
 /// Near the end of an episode: the next one (with its name from the schedule), with a ring running out until it
 /// starts by itself; a press starts it now, «Смотреть титры» puts the card away for the rest of this one. It steps
-/// aside while the pause screen is up. Under it, at a film's credits or a season's finale, «Как вам «…»?» (see
-/// PostPlayRatingView), which stays over the pause screen too.
+/// aside while the pause screen is up.
 struct NextTimerView: View {
     @Environment(StoreOf<PlayerFeature>.self) private var store
     @Environment(\.kpMetrics) private var metrics
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            nextCard
-
-            PostPlayRatingView()
-                .padding(.top, nextCardShown ? 12 : top)
-                .padding(.trailing, KP.gutter)
-                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: nextCardShown)
-        }
+        nextCard
     }
 
     /// The next-episode card is on screen (not under the pause screen).

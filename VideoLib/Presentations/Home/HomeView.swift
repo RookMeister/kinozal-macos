@@ -1,12 +1,10 @@
 import ComposableArchitecture
 import Defaults
 import Kingfisher
-import RecommenderCore
 import SwiftUI
 
-/// The banner under the top bar, turning every 10 s: the recommender's picks for tonight first, then the trends; when
-/// signed in «Продолжить просмотр» (a click goes on watching) and «Новые серии»; then the personal rows («Для вас»,
-/// «Потому что вы досмотрели «…»», …); then the site's rows, each scrolling sideways, more loading as the last one comes
+/// The banner under the top bar, turning every 10 s through the trends; when signed in «Продолжить просмотр» (a click
+/// goes on watching), «Новые серии» and «Похоже на «…»»; then the site's rows, each scrolling sideways, more loading as the last one comes
 /// into view.
 struct HomeView: View {
     @Bindable var store: StoreOf<HomeFeature>
@@ -14,9 +12,6 @@ struct HomeView: View {
     @Environment(\.kpMetrics) private var metrics
     @Environment(\.appearsActive) private var appearsActive
     @State private var heroOnScreen = true
-    @State private var whyPresented = false
-    @State private var tastePresented = false
-    @Default(.recHeroMode) private var heroMode
 
     /// The banner's picture decoded at about its drawn size (see `hero`).
     static let heroPixels = CGSize(width: 1400, height: 2100)
@@ -26,7 +21,7 @@ struct HomeView: View {
             // A plain stack: Home has a handful of rows, built once, rather than each one (a scroll view with its cards)
             // being made the moment it scrolls into view, mid-gesture. Each row stays lazy sideways.
             VStack(alignment: .leading, spacing: metrics.sectionGap) {
-                banner
+                hero
                     .onScrollVisibilityChange(threshold: 0.2) { heroOnScreen = $0 }
 
                 if !store.continueWatching.isEmpty {
@@ -54,27 +49,8 @@ struct HomeView: View {
                     .transition(.opacity)
                 }
 
-                if store.recLearning {
-                    RecLearningCard(status: store.recStatus) {
-                        tastePresented = true
-                    }
-                    .transition(.opacity)
-                }
-
-                ForEach(store.recRows) { row in
-                    KPRow(title: row.title, items: row.items, seeAll: row.kind == .forYou && row.items.count > 8 ? {
-                        store.send(.delegate(.push(.customList(row.items.map(\.title.simple), row.title))))
-                    } : nil) { item in
-                        RecCardView(item: item) {
-                            store.send(.recOpened(item.id))
-                        }
-                        .equatable()
-                    }
-                    .transition(.opacity)
-                }
-
-                // The site's «смотрите также» for what's being watched, until the personal rows are there.
-                if store.recRows.isEmpty, let similar = store.similar {
+                // The site's «смотрите также» for what's being watched.
+                if let similar = store.similar {
                     KPRow(title: "Похоже на «\(Self.short(similar.name))»", items: similar.movies) { movie in
                         CardView(movie: movie)
                             .equatable()
@@ -126,9 +102,6 @@ struct HomeView: View {
         .onChange(of: heroOnScreen && appearsActive, initial: true) { _, visible in
             store.send(.heroVisible(visible))
         }
-        .onChange(of: heroMode) {
-            store.send(.heroModeChanged, animation: .easeInOut(duration: 0.4))
-        }
         .ignoresSafeArea(edges: .top)
         .overlay {
             if let error = store.categories.error {
@@ -149,17 +122,6 @@ struct HomeView: View {
         }
         .alert($store.scope(state: \.alert, action: \.alert))
         .dialogSeverity(.critical)
-        // «Уточнить вкус» from the learning card, and the stack offered once on its own when it's worth it.
-        .kpTasteOnboardingSheet(isPresented: $tastePresented)
-        #if DEBUG
-            // KP_TASTE: «Уточнить вкус» at launch (to look at it).
-            .task {
-                guard ProcessInfo.processInfo.environment["KP_TASTE"] != nil else { return }
-                try? await Task.sleep(for: .seconds(2))
-                tastePresented = true
-            }
-        #endif
-        .kpTasteOnboardingOffer(after: .seconds(4))
         .kpScreenBackground()
     }
 
@@ -168,18 +130,7 @@ struct HomeView: View {
         name.count > 40 ? name.prefix(38).trimmingCharacters(in: .whitespaces) + "…" : name
     }
 
-    /// What's under the top bar: the banner, or nothing (Settings → «Рекомендации» → «Скрыть»).
-    @ViewBuilder
-    private var banner: some View {
-        if heroMode == HeroMode.hidden.rawValue {
-            Color.clear.frame(height: KP.topBarHeight)
-        } else {
-            hero
-        }
-    }
-
-    /// One slide at a time: a pick for tonight (with why, in a glass chip, and a «…» for «Почему это?», «Не сегодня»,
-    /// «Не моё», «Уже смотрел») or a trend. The dots at the right show how many and fill as each one's 10 s run out.
+    /// One slide at a time: a trend. The dots at the right show how many and fill as each one's 10 s run out.
     @ViewBuilder
     private var hero: some View {
         if store.slides.indices.contains(store.heroIndex) {
@@ -193,15 +144,13 @@ struct HomeView: View {
                 original: movie.nameOriginal,
                 facts: movie.heroFacts,
                 ratings: movie.heroRatings,
-                description: movie.description,
-                reason: slide.reason
+                description: movie.description
             ) {
                 // Decoded at about the size it's drawn (the sharp side is at most ~620 pt wide, 2×), its card-sized copy
                 // (already in memory from the first row) showing until then.
                 KPRemoteImage(url: movie.hposter, fallback: movie.poster, downsample: Self.heroPixels, fallbackDownsample: KP.cardPosterPixels())
             } actions: {
                 Button {
-                    if let id = slide.recId { store.send(.recOpened(id)) }
                     store.send(.delegate(.push(.watch(simple))))
                 } label: {
                     Label("Смотреть", systemImage: "play.fill")
@@ -209,16 +158,11 @@ struct HomeView: View {
                 .buttonStyle(KPPrimaryButtonStyle())
 
                 Button {
-                    if let id = slide.recId { store.send(.recOpened(id)) }
                     store.send(.delegate(.push(.details(simple))))
                 } label: {
                     Label("Подробнее", systemImage: "info.circle")
                 }
                 .buttonStyle(KPSecondaryButtonStyle())
-
-                if let id = slide.recId {
-                    pickMenu(id: id, name: movie.nameRussian)
-                }
             }
             .id(movie.movieId)
             .transition(.opacity)
@@ -246,33 +190,6 @@ struct HomeView: View {
         }
     }
 
-    /// A pick's «…»: why it's here, and the three ways to say it isn't for tonight (its slide goes at once).
-    private func pickMenu(id: String, name: String) -> some View {
-        Menu {
-            Button("Почему это?") { whyPresented = true }
-            Divider()
-            Button("Не сегодня") { store.send(.tonightFeedback(id, .notToday), animation: .easeInOut(duration: 0.5)) }
-            Button("Не моё") { store.send(.tonightFeedback(id, .notMe), animation: .easeInOut(duration: 0.5)) }
-            Button("Уже смотрел") { store.send(.tonightFeedback(id, .seen), animation: .easeInOut(duration: 0.5)) }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: metrics.control * 0.36, weight: .bold))
-                .foregroundStyle(KP.fg80)
-                .frame(width: metrics.control, height: metrics.control)
-                .background(Circle().fill(KP.chip))
-                .contentShape(Circle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Почему это, не сегодня, не моё")
-        .popover(isPresented: $whyPresented, arrowEdge: .bottom) {
-            WhyThisView(titleId: id, name: name) {
-                whyPresented = false
-            }
-        }
-    }
 }
 
 extension MovieDetailed {

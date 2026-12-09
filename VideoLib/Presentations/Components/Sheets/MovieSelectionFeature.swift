@@ -114,6 +114,13 @@ struct MovieSelectionFeature {
             return episodeIndex < stopEpisode
         }
 
+        /// КиноЗал: the chosen episode (or the film) is already marked watched.
+        var isSelectionWatched: Bool {
+            if let season = selectedSeason, let episode = selectedEpisode { return isWatched(season, episode) }
+            guard details?.series == nil, let position = positions[Self.positionKey(nil, nil)] else { return false }
+            return isFinished(position)
+        }
+
         /// How far into an episode you got (0…1): against its real length where the player saved it, else the site's
         /// usual one; from 30 s in until it's watched.
         func progress(_ season: MovieSeason, _ episode: MovieEpisode) -> Double? {
@@ -156,6 +163,8 @@ struct MovieSelectionFeature {
         case refreshPositions
         case positionsRefreshed(SavedPlaces, SelectPosition?)
         case rememberSelection
+        /// КиноЗал: «Отметить просмотренным» без просмотра — на этом Mac и на сайте (nil, nil: фильм).
+        case markWatched(MovieSeason?, MovieEpisode?)
         case showError(any Error)
     }
 
@@ -173,7 +182,6 @@ struct MovieSelectionFeature {
     @Dependency(\.defaultDatabase) private var database
     @Dependency(\.appRouter) private var appRouter
     @Dependency(\.dismiss) private var dismiss
-    @Dependency(\.recommender) private var recommender
 
     var body: some ReducerOf<Self> {
         BindingReducer()
@@ -211,9 +219,6 @@ struct MovieSelectionFeature {
                     }
 
                     await send(.detailsLoaded(result), animation: .easeInOut)
-
-                    // A page read here (not handed over by the title's page) goes into the recommender's catalogue.
-                    if preloaded == nil, case let .success((details, _)) = result { await recommender.captureDetails(details) }
                 }
                 .cancellable(id: CancelID.details, cancelInFlight: true)
 
@@ -352,6 +357,48 @@ struct MovieSelectionFeature {
                 state.isErrorPresented = true
 
                 return .none
+
+            case let .markWatched(season, episode):
+                guard let acting = state.selectedActing else { return .none }
+                let key = State.positionKey(season, episode)
+                // The player's real length where it saved one, else the site's; a guess when neither is known.
+                let duration = state.durations[key] ?? state.nominalDuration ?? 45 * 60
+                state.positions[key] = PlayerFeature.watchedMark
+
+                return .run { send in
+                    try? await database.write { db in
+                        try PlayerPosition
+                            .upsert {
+                                PlayerPosition.Draft(
+                                    id: PlayerPosition.ID(id: acting.voiceId, acting: acting.translatorId, season: season?.seasonId, episode: episode?.episodeId),
+                                    position: PlayerFeature.watchedMark,
+                                    duration: duration
+                                )
+                            }
+                            .execute(db)
+                        try WatchHistory
+                            .upsert {
+                                WatchHistory.Draft(
+                                    id: acting.voiceId,
+                                    acting: acting.translatorId,
+                                    season: season?.seasonId ?? "",
+                                    episode: episode?.episodeId ?? "",
+                                    position: PlayerFeature.watchedMark,
+                                    duration: duration,
+                                    updatedAt: Date().timeIntervalSince1970
+                                )
+                            }
+                            .execute(db)
+                    }
+
+                    // The site counts it watched the way it does when the player reaches the end: position = length.
+                    if Defaults[.isLoggedIn] {
+                        let total = Int(duration.rounded())
+                        _ = try? await saveWatchingStateUseCase(voiceActing: acting, season: season, episode: episode, position: total, total: total)
+                    }
+
+                    await send(.refreshPositions)
+                }
 
             case .rememberSelection:
                 guard let selectedActing = state.selectedActing else { return .none }

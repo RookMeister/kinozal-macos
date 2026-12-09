@@ -9,7 +9,7 @@ class Const {
     /// resolves, is the default and nothing is sent anywhere.
     static let mirror = URL(string: "https://example.invalid/")!
 
-    static let rpc = URL(string: "http://127.0.0.1:6800/")!
+    static let rpc = URL(string: "http://127.0.0.1:6810/")!
 
     /// The local aria2 RPC secret: new on every launch, so no other app on this Mac can drive the downloader.
     static let token = UUID().uuidString
@@ -58,8 +58,14 @@ class Const {
                 appropriateFor: nil,
                 create: true
             )
+            // КиноЗал: its own folder, so the database isn't shared with an installed КиноПохуй.
+            let folder = applicationSupportDirectory.appending(
+                path: Bundle.main.bundleIdentifier ?? "com.kinozal.mac",
+                directoryHint: .isDirectory
+            )
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-            return applicationSupportDirectory.appending(path: "VideoLib.db", directoryHint: .notDirectory).absoluteString
+            return folder.appending(path: "VideoLib.db", directoryHint: .notDirectory).absoluteString
         }
     }
 }

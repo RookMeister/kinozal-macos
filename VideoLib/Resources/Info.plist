@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>КиноПохуй</string>
+	<string>КиноЗал</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
@@ -12,13 +12,13 @@
 	<key>NSPrefersDisplaySafeAreaCompatibilityMode</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>
-	<true/>
+	<false/>
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://sashaeee.github.io/kinopohuy-macos/appcast.xml</string>
+	<string></string>
 	<key>SUPublicEDKey</key>
-	<string>OQgbx668YyHDx7h1YHp3WiyoWbbzVmmoeTDpYYVy7Ho=</string>
+	<string>SPARKLE_PUBLIC_KEY_PLACEHOLDER</string>
 	<key>SURequireSignedFeed</key>
 	<true/>
 	<key>SUScheduledCheckInterval</key>

@@ -93,8 +93,7 @@ struct PlayerFeature {
         fileprivate var pendingResume: Double?
         /// Another voice-over's stream is loading, under its «Озвучка: …» notice.
         fileprivate var isVoiceLoading = false
-        /// Since playback last started or resumed: when, and how far in. The recommender hears of the stretch when it
-        /// stops (a pause, the end, another episode, closing), so it knows rewatches, binges and abandoned titles.
+        /// Since playback last started or resumed: when, and how far in.
         fileprivate var playStart: PlayStart?
         /// This window, for «a player is open»: the background catalogue reading waits meanwhile.
         fileprivate let windowId = UUID()
@@ -387,7 +386,6 @@ struct PlayerFeature {
     @Dependency(\.getSeriesSeasonsUseCase) private var getSeriesSeasonsUseCase
     @Dependency(\.defaultDatabase) private var database
     @Dependency(\.continuousClock) private var clock
-    @Dependency(\.recommender) private var recommender
 
     var body: some ReducerOf<Self> {
         BindingReducer()
@@ -400,7 +398,6 @@ struct PlayerFeature {
             case .task:
                 return .merge(
                     observeDefaults(),
-                    .run { [windowId = state.windowId] _ in await recommender.playerPresence(windowId, true) },
                     .run { [voiceId = state.voiceActing.voiceId] send in
                         let position = try? await database.read { db in
                             try SelectPosition.where { $0.id.eq(voiceId) }.fetchOne(db)
@@ -419,8 +416,6 @@ struct PlayerFeature {
                 return .merge(
                     report,
                     session,
-                    // Sent past the window's end, like the report: the background reading must not wait for good.
-                    .run { [windowId = state.windowId] _ in Task { await recommender.playerPresence(windowId, false) } },
                     .cancel(id: CancelID.engine),
                     .cancel(id: CancelID.defaults),
                     .cancel(id: CancelID.track),
@@ -1269,36 +1264,10 @@ struct PlayerFeature {
             .cancellable(id: CancelID.report(key), cancelInFlight: true)
     }
 
-    /// Tells the recommender about the stretch played since the last start or resume, and forgets it. It counts as
-    /// completed at the credits (the last 90 s) or when played to the end, as the watched mark does. outlivesWindow:
-    /// sent from closing, it lands even though the player is gone.
-    private func closeSession(_ state: inout State, position: Double? = nil, completed: Bool = false, outlivesWindow: Bool = false) -> Effect<Action> {
-        guard let start = state.playStart else { return .none }
+    /// КиноЗал: no recommender to tell; the stretch played since the last start or resume is just forgotten.
+    private func closeSession(_ state: inout State, position _: Double? = nil, completed _: Bool = false, outlivesWindow _: Bool = false) -> Effect<Action> {
         state.playStart = nil
-
-        let now = Date().timeIntervalSince1970
-        let duration = state.knownDuration ?? 0
-        let reached = position ?? state.currentTime
-        let to = max(0, duration > 0 ? min(reached, duration) : reached)
-        // A start noted before the first time tick reads 0: it's worked out from how long it played instead.
-        let from = start.position > 0 ? start.position : max(0, to - (now - start.at) * Double(state.rate))
-        let isCompleted = completed || (duration > 0 && to >= duration - 90)
-        let titleId = state.movieId
-        let season = state.season?.seasonId
-        let episode = state.episode?.episodeId
-
-        let deliver: @Sendable () async -> Void = { [recommender] in
-            await recommender.logPlayback(
-                titleId: titleId, season: season, episode: episode, startedAt: start.at, endedAt: now, from: from, to: to,
-                duration: duration, completed: isCompleted,
-            )
-        }
-
-        if outlivesWindow {
-            return .run { _ in Task { await deliver() } }
-        }
-
-        return .run { _ in await deliver() }
+        return .none
     }
 
     private func resetState(_ state: inout State) {

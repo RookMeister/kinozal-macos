@@ -1,15 +1,15 @@
 #!/bin/bash
-# Builds КиноПохуй for this Mac (Release, only this Mac's architecture, signed to run here) and installs it as
-# /Applications/КиноПохуй.app. The public universal build with the DMG and the update is scripts/release.sh.
+# Builds КиноЗал for this Mac (Release, only this Mac's architecture, signed to run here) and installs it as
+# /Applications/КиноЗал.app. The public universal build with the DMG and the update is scripts/release.sh.
 # Needs Xcode at /Applications/Xcode.app (or DEVELOPER_DIR=…/Contents/Developer); it doesn't have to be the selected
 # one. Usage: ./build-mac.sh [--no-launch]
 set -euo pipefail
 cd "$(dirname "$0")"
 
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
-DERIVED=${DERIVED:-$HOME/Library/Developer/KinoPohuy-build}
-APP_ID=com.kinopohuy.mac
-DEST="/Applications/КиноПохуй.app"
+DERIVED=${DERIVED:-$HOME/Library/Developer/KinoZal-build}
+APP_ID=com.kinozal.mac
+DEST="/Applications/КиноЗал.app"
 # Release is universal (arm64 + x86_64); a local install needs only this Mac's half, twice as fast.
 ARCH=$(uname -m)
 
@@ -20,7 +20,7 @@ xcodebuild -project VideoLib.xcodeproj -scheme VideoLib -configuration Release \
   -skipMacroValidation -skipPackagePluginValidation build > "$DERIVED.log" 2>&1 \
   || { grep -E "error:" "$DERIVED.log" | sort -u | head -20; echo "Build failed, log: $DERIVED.log"; exit 1; }
 
-BUILT="$DERIVED/Build/Products/Release/KinoPohuy.app"
+BUILT="$DERIVED/Build/Products/Release/KinoZal.app"
 osascript -e "tell application id \"$APP_ID\" to quit" >/dev/null 2>&1 || true
 sleep 1
 
@@ -28,7 +28,7 @@ rm -rf "$DEST"
 ditto "$BUILT" "$DEST"
 
 # The executable keeps a Latin name (codesign trips over Cyrillic ones); the menu bar shows CFBundleName.
-/usr/libexec/PlistBuddy -c "Set :CFBundleName КиноПохуй" "$DEST/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleName КиноЗал" "$DEST/Contents/Info.plist"
 codesign -d --entitlements :- "$BUILT" > "$DERIVED/entitlements.plist" 2>/dev/null
 # --generate-entitlement-der as Xcode does: without the DER copy the sandbox ignores the entitlements (no network).
 codesign --force --sign - --generate-entitlement-der --entitlements "$DERIVED/entitlements.plist" "$DEST" 2>/dev/null

@@ -3,8 +3,7 @@ import SwiftUI
 
 /// «Досмотреть»: the site's continue list, what's started first, narrowed by the pills (not finished, series, films)
 /// and by segments beside them («Продолжить», «Можно начать», «Похоже, бросили?», «Досмотрено»). A click goes on
-/// watching; right-click a poster for its page, to take it off the row, mark it watched or take it off the list. In
-/// «Похоже, бросили?» each poster has «Бросил» and «Убрать из ряда» under it.
+/// watching; right-click a poster for its page, to mark it watched or take it off the list.
 struct WatchingLaterView: View {
     @Bindable var store: StoreOf<WatchingLaterFeature>
 
@@ -34,25 +33,13 @@ struct WatchingLaterView: View {
                             .frame(height: 220)
                     } else {
                         KPGrid(items: movies) { movie in
-                            VStack(alignment: .leading, spacing: 8) {
-                                WatchingLaterCardView(movie: movie)
-                                    .equatable()
-                                    .kpWatchingMenu(movie) {
-                                        store.send(.switchWatched(movie))
-                                    } remove: {
-                                        store.send(.remove(movie))
-                                    } onAction: { action in
-                                        perform(action, on: movie)
-                                    }
-
-                                if store.segment == .abandoned, store.segments[movie.watchLaterId] == .abandoned {
-                                    AbandonedActions {
-                                        perform(.dropped, on: movie)
-                                    } setAside: {
-                                        perform(.continueHidden, on: movie)
-                                    }
+                            WatchingLaterCardView(movie: movie)
+                                .equatable()
+                                .kpWatchingMenu(movie) {
+                                    store.send(.switchWatched(movie))
+                                } remove: {
+                                    store.send(.remove(movie))
                                 }
-                            }
                         }
                     }
                 }
@@ -83,27 +70,9 @@ struct WatchingLaterView: View {
         .onChange(of: history, initial: true) {
             store.send(.historyChanged(history))
         }
-        .onChange(of: RecCardMarks.shared.lastUndone) { _, undone in
-            if let undone {
-                store.send(.titleRestored(undone.titleId), animation: .smooth(duration: 0.3))
-            }
-        }
         .alert($store.scope(state: \.alert, action: \.alert))
         .dialogSeverity(.critical)
-        .confirmationDialog($store.scope(state: \.dropDialog, action: \.dropDialog))
         .kpScreenBackground()
-    }
-
-    /// A card's menu or its buttons: recorded by the card's marks (so «Вернуть» on the poster undoes it), and the
-    /// segments catch up; «Бросил» asks about the site's list first.
-    private func perform(_ action: TitleAction, on movie: MovieWatchLater) {
-        guard let titleId = movie.watchLaterId.id else { return }
-        if action == .dropped {
-            store.send(.dropTapped(movie), animation: .smooth(duration: 0.3))
-            return
-        }
-        RecCardMarks.shared.apply(action, to: titleId)
-        store.send(.titleAction(movie, action), animation: .smooth(duration: 0.3))
     }
 
     /// «Все · Не досмотрено · Сериалы · Фильмы», each with how many it holds; then the segments, a pressed one white
@@ -158,7 +127,7 @@ struct WatchingLaterView: View {
             Image(systemName: "hourglass")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(KP.sun)
-            Text(verbatim: "Больше двух месяцев без прогресса и почти не начато. Нажмите на постер, чтобы вернуться; «Бросил» учтётся во вкусе, «Убрать из ряда» просто спрячет.")
+            Text(verbatim: "Больше двух месяцев без прогресса и почти не начато. Нажмите на постер, чтобы вернуться, или уберите его из списка правым кликом.")
                 .font(KP.font(13, .medium))
                 .foregroundStyle(KP.fg55)
                 .fixedSize(horizontal: false, vertical: true)
@@ -183,48 +152,5 @@ struct WatchingLaterView: View {
         guard store.filter == .all, store.segment == nil else { return "\(store.filtered.count) из \(movies.count)" }
         let unwatched = movies.filter { !$0.watched }.count
         return "\(unwatched) в процессе · \(movies.count - unwatched) досмотрено"
-    }
-}
-
-/// Under a poster in «Похоже, бросили?»: «Бросил» (a weak minus for the taste) and «Убрать из ряда» (just hidden).
-private struct AbandonedActions: View {
-    let drop: () -> Void
-    let setAside: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            SmallAction(title: TitleAction.dropped.title, symbol: "xmark", help: TitleAction.dropped.help, action: drop)
-            SmallAction(title: TitleAction.continueHidden.title, symbol: nil, help: TitleAction.continueHidden.help, action: setAside)
-        }
-    }
-}
-
-private struct SmallAction: View {
-    let title: String
-    let symbol: String?
-    let help: String
-    let action: () -> Void
-
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                if let symbol {
-                    Image(systemName: symbol).font(.system(size: 9.5, weight: .bold))
-                }
-                Text(verbatim: title)
-            }
-            .font(KP.font(11.5, .semibold))
-            .foregroundStyle(hover ? KP.fg : KP.fg70)
-            .lineLimit(1)
-            .padding(.horizontal, 9)
-            .frame(height: 24)
-            .background(Capsule().fill(hover ? KP.chipStrong : KP.chip))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(help)
     }
 }

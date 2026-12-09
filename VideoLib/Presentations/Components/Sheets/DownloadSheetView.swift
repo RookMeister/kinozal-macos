@@ -537,8 +537,6 @@ struct DownloadSheetView: View {
 
             if NSWorkspace.shared.urlForApplication(toOpen: ExternalDownloaders.folx.url) != nil {
                 Button {
-                    store.send(.rememberSelection)
-
                     if let selectedQuality, let movie, let movieURL = movie.getClosestTo(quality: selectedQuality)?.first, let selectedSubtitles, let subtitlesURL = URL(string: selectedSubtitles.link) {
                         openURL(
                             ExternalDownloaders.folx.url.appending(queryItems: [
@@ -564,8 +562,6 @@ struct DownloadSheetView: View {
 
             if NSWorkspace.shared.urlForApplication(toOpen: ExternalDownloaders.motrix.url) != nil {
                 Button {
-                    store.send(.rememberSelection)
-
                     if let selectedQuality, let movie, let movieURL = movie.getClosestTo(quality: selectedQuality)?.first, let selectedSubtitles, let subtitlesURL = URL(string: selectedSubtitles.link) {
                         openURL(
                             ExternalDownloaders.motrix.url.appending(queryItems: [
