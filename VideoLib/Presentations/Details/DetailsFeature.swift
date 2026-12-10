@@ -10,7 +10,6 @@ struct DetailsFeature {
         case createBookmark(CreateBookmarkFeature)
         case watch(MovieSelectionFeature)
         case download(MovieSelectionFeature)
-        case openExternalPlayer(MovieSelectionFeature)
     }
 
     @ObservableState
@@ -26,6 +25,8 @@ struct DetailsFeature {
         /// The trailer is being looked for: its button keeps its place (dimmed), so the row doesn't shift when it's found.
         var trailerSearching = false
         var trailerStream: URL?
+        /// The trailer's stream for the banner (the setting on and a trailer found).
+        var bannerTrailer: URL?
 
         /// Start playing as soon as the page and its stream are in («Смотреть» on Home's banner).
         var autoWatch: Bool
@@ -62,13 +63,13 @@ struct DetailsFeature {
         case trailerLoaded(RutubeTrailers.Trailer?)
         case trailerTapped
         case trailerStreamLoaded(Result<URL, any Error>)
+        case bannerTrailerLoaded(URL?)
         case rate(Int)
         case rated(Result<(Float?, String?)?, any Error>)
         case bookmarkStateLoaded(Result<[Bookmark], any Error>)
         case bookmarksTapped
         case watchTapped
         case downloadTapped
-        case openExternalPlayerTapped
         case push(Destinations)
         case delegate(Delegate)
         case alert(PresentationAction<Alert>)
@@ -81,7 +82,7 @@ struct DetailsFeature {
         }
     }
 
-    private enum CancelID { case load, rate, trailer, bookmarks }
+    private enum CancelID { case load, rate, trailer, bookmarks, bannerTrailer }
 
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.getMovieBookmarksUseCase) private var getMovieBookmarksUseCase
@@ -168,10 +169,25 @@ struct DetailsFeature {
                 state.trailer = trailer ?? state.trailer
                 state.trailerSearching = false
 
+                guard let found = state.trailer, state.bannerTrailer == nil, Defaults[.bannerTrailers] else { return .none }
+
+                return .run { send in
+                    await send(.bannerTrailerLoaded(try? await RutubeTrailers.streamURL(id: found.id)))
+                }
+                .cancellable(id: CancelID.bannerTrailer, cancelInFlight: true)
+
+            case let .bannerTrailerLoaded(url):
+                state.bannerTrailer = url
+
                 return .none
 
             case .trailerTapped:
                 guard let trailer = state.trailer else { return .none }
+                // The banner's stream is the same trailer: no second request.
+                if let stream = state.bannerTrailer {
+                    state.trailerStream = stream
+                    return .none
+                }
 
                 return .run { send in
                     let result = await Result { try await RutubeTrailers.streamURL(id: trailer.id) }
@@ -229,11 +245,6 @@ struct DetailsFeature {
 
             case .downloadTapped:
                 state.destination = .download(MovieSelectionFeature.State(id: state.movieId))
-
-                return .none
-
-            case .openExternalPlayerTapped:
-                state.destination = .openExternalPlayer(MovieSelectionFeature.State(id: state.movieId))
 
                 return .none
 

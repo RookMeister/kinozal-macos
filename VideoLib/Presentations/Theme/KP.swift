@@ -127,6 +127,7 @@ struct KPSecondaryButtonStyle: ButtonStyle {
     var size: CGFloat = 15
 
     @Environment(\.kpMetrics) private var metrics
+    @Environment(\.kpOnPicture) private var onPicture
 
     func makeBody(configuration: Configuration) -> some View {
         let small = size <= 13
@@ -138,7 +139,10 @@ struct KPSecondaryButtonStyle: ButtonStyle {
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, small ? 12 : metrics.controlPadding)
                 .frame(height: small ? metrics.controlSmall : metrics.control)
-                .background(Capsule().fill(hover ? KP.chipStrong : KP.chip))
+                .background {
+                    if onPicture { Capsule().fill(.regularMaterial) }
+                    Capsule().fill(hover ? KP.chipStrong : KP.chip)
+                }
                 .contentShape(Capsule())
                 .scaleEffect(configuration.isPressed ? 0.96 : hover ? 1.03 : 1)
                 .animation(.spring(response: 0.3, dampingFraction: 0.62), value: hover)
@@ -154,6 +158,7 @@ struct KPIconButtonStyle: ButtonStyle {
     var filled = true
 
     @Environment(\.kpMetrics) private var metrics
+    @Environment(\.kpOnPicture) private var onPicture
 
     func makeBody(configuration: Configuration) -> some View {
         let diameter = diameter ?? metrics.control
@@ -162,7 +167,10 @@ struct KPIconButtonStyle: ButtonStyle {
                 .font(.system(size: diameter * 0.4, weight: .semibold))
                 .foregroundStyle(hover ? KP.fg : KP.fg80)
                 .frame(width: diameter, height: diameter)
-                .background(Circle().fill(filled ? (hover ? KP.chipStrong : KP.chip) : (hover ? KP.chip : .clear)))
+                .background {
+                    if onPicture && filled { Circle().fill(.regularMaterial) }
+                    Circle().fill(filled ? (hover ? KP.chipStrong : KP.chip) : (hover ? KP.chip : .clear))
+                }
                 .contentShape(Circle())
                 .scaleEffect(configuration.isPressed ? 0.9 : hover && filled ? 1.06 : 1)
                 .animation(.spring(response: 0.3, dampingFraction: 0.62), value: hover)
@@ -311,6 +319,92 @@ struct KPSectionTitle: View {
                     .font(KP.font(metrics.sectionCount, .medium))
                     .foregroundStyle(KP.fg38)
             }
+        }
+    }
+}
+
+/// A section title that opens the full list: «Далее ›». The chevron brightens under the pointer.
+struct KPSectionLink: View {
+    let title: String
+    var count: Int? = nil
+    let action: () -> Void
+
+    @Environment(\.kpMetrics) private var metrics
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                KPSectionTitle(title: title, count: count)
+                Image(systemName: "chevron.right")
+                    .font(KP.font(metrics.section * 0.78, .bold))
+                    .foregroundStyle(hover ? KP.fg : KP.fg38)
+                    .offset(x: hover ? 2 : 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover)
+        .accessibilityLabel(Text(verbatim: "\(title), все"))
+    }
+}
+
+/// A section title that opens a menu of choices, in «Далее ›»'s look: «Сезон 2 ›» with the seasons, as on Apple TV.
+struct KPSectionMenu<Items: View>: View {
+    let title: String
+    @ViewBuilder var items: () -> Items
+
+    @Environment(\.kpMetrics) private var metrics
+    @State private var hover = false
+
+    var body: some View {
+        Menu {
+            items()
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                KPSectionTitle(title: title)
+                Image(systemName: "chevron.right")
+                    .font(KP.font(metrics.section * 0.78, .bold))
+                    .foregroundStyle(hover ? KP.fg : KP.fg38)
+                    .offset(x: hover ? 2 : 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover)
+    }
+}
+
+/// «Сезон 2 ›» over a series' episodes (its page, the player's panel), as on Apple TV: the title opens the other
+/// seasons, the one shown ticked; a single season is just its title.
+struct KPSeasonMenu: View {
+    let seasons: [MovieSeason]
+    let current: MovieSeason
+    let select: (MovieSeason) -> Void
+
+    var body: some View {
+        let title = LayoutMath.seasonTitle(current.name)
+        if seasons.count > 1 {
+            KPSectionMenu(title: title) {
+                ForEach(seasons) { season in
+                    Button {
+                        if season != current { select(season) }
+                    } label: {
+                        if season == current {
+                            Label(LayoutMath.seasonTitle(season.name), systemImage: "checkmark")
+                        } else {
+                            Text(verbatim: LayoutMath.seasonTitle(season.name))
+                        }
+                    }
+                }
+            }
+        } else {
+            KPSectionTitle(title: title)
         }
     }
 }

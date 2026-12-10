@@ -26,6 +26,8 @@ struct HomeFeature {
 
         /// «Далее», first on Home when signed in: what you're watching now (a click opens the page).
         var continueWatching: [MovieWatchLater] = []
+        /// The continue list has answered once (or failed): until then «Далее» keeps its place with a stand-in row.
+        var continueReady = false
         /// «Новые серии»: episodes just out of the series you're watching (past where you are) or follow.
         var newEpisodes: [NewEpisode] = []
 
@@ -222,12 +224,14 @@ struct HomeFeature {
                 return heroTimer() // a fresh 10 s for the one just picked
 
             case let .continueLoaded(.success(movies)):
+                state.continueReady = true
                 state.watchList = MovieWatchLater.keepingIds(movies, from: state.watchList)
                 refreshPersonalRows(&state)
 
                 return loadUpdates(&state)
 
             case .continueLoaded(.failure):
+                state.continueReady = true
                 return .none
 
             case let .updatesLoaded(.success(groups)):
@@ -345,6 +349,8 @@ struct HomeFeature {
         state.continueWatching = state.watchList.filter { movie in
             guard !movie.watched else { return false }
             if let id = movie.watchLaterId.id, withNew.contains(id) { return true }
+            // Watched up to the last episode out: nothing to continue until a new one comes out.
+            if movie.isSeries, movie.buttonText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true { return false }
             guard let date = ActivityDate.parse(movie.date, now: now) else { return true }
             return now.timeIntervalSince(date) / 86400 <= Double(WatchingSegment.droppedAfterDays)
         }

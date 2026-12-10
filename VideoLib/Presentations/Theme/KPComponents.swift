@@ -159,11 +159,13 @@ struct KPRow<Item: Identifiable, Card: View>: View where Item.ID: Hashable {
         VStack(alignment: .leading, spacing: metrics.stackGap) {
             if !title.isEmpty {
                 HStack(alignment: .firstTextBaseline) {
-                    KPSectionTitle(title: title, count: count)
-                    Spacer()
+                    // As in the TV app: with a full list behind it, the title itself is the link, with a chevron.
                     if let seeAll {
-                        KPLinkButton(title: "Все", action: seeAll)
+                        KPSectionLink(title: title, count: count, action: seeAll)
+                    } else {
+                        KPSectionTitle(title: title, count: count)
                     }
+                    Spacer()
                 }
                 .padding(.horizontal, KP.gutter)
             }
@@ -269,6 +271,49 @@ struct KPGrid<Item: Identifiable, Card: View>: View {
 
 // MARK: - Hero
 
+/// The banner's height: a set one, or (the home page and a title's page alike, as Apple TV's) a 16:9 picture across the
+/// page's width, so the wider the window, the taller the banner; never under `minimum`, so the text always fits.
+struct KPHeroHeight: ViewModifier {
+    let fixed: CGFloat?
+    let minimum: CGFloat
+
+    @Environment(\.kpPageWidth) private var pageWidth
+
+    func body(content: Content) -> some View {
+        if let fixed {
+            content.frame(height: fixed)
+        } else {
+            KPWideFrame(minimum: minimum, basis: pageWidth) { content }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The page's width: the window's less what the sidebar covers. Unlike the width a page is offered, it's right from
+    /// a page's first frame, so a banner sized from it never starts at another height. 0: unknown.
+    @Entry var kpPageWidth: CGFloat = 0
+    /// Controls drawn over a picture (the banner's buttons): their backing is frosted glass, not a faint tint.
+    @Entry var kpOnPicture = false
+}
+
+/// Lays its content out at the width offered and 9/16 of the page's width in height.
+struct KPWideFrame: Layout {
+    let minimum: CGFloat
+    /// The width the height is worked out from (the page's); 0: the width offered.
+    var basis: CGFloat = 0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 1000
+        return CGSize(width: width, height: LayoutMath.heroHeight(offered: width, page: basis, minimum: minimum))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+}
+
 /// The big picture at the top of Home and of a title's page, as on the TV: the site's large poster is tall, so
 /// it stands sharp at the right, fading into the rest, and a blurred copy of it washes the whole width. The
 /// title, facts, description and buttons sit over the dark left side. `art` is drawn twice (the copy and the
@@ -283,7 +328,7 @@ struct KPHero<Art: View, Actions: View>: View {
     var descriptionLines = 3
     /// Why it's shown («Потому что вы смотрите «Мост»»): a quiet line under the facts.
     var reason: String?
-    /// A title's page: the taller banner of the two (`height` overrides both).
+    /// A title's page (its banner is as tall as the home page's; `details` only tells the two apart).
     var details = false
     var height: CGFloat?
     /// The facts and the description are on their way: grey stand-ins in their places, so nothing jumps when they come.
@@ -293,6 +338,8 @@ struct KPHero<Art: View, Actions: View>: View {
     /// The name the title's size is chosen by (a page keeps the card's name's size when the full name comes in, so
     /// the font doesn't jump from 52 to 40 mid-page).
     var titleSizeBasis: String?
+    /// Over the picture and under the shades: the banner's trailer.
+    var video: AnyView? = nil
     @ViewBuilder var art: () -> Art
     @ViewBuilder var actions: () -> Actions
 
@@ -337,6 +384,12 @@ struct KPHero<Art: View, Actions: View>: View {
                             // Eased, not linear: a straight ramp shows as an edge where the picture starts.
                             LinearGradient(stops: KP.easedStops(.black, from: 0, to: 1, start: 0, end: 0.62), startPoint: .leading, endPoint: .trailing)
                         }
+
+                    if let video {
+                        video
+                            .frame(width: w, height: h)
+                            .clipped()
+                    }
                 }
                 .frame(width: w, height: h)
                 .overlay {
@@ -345,8 +398,9 @@ struct KPHero<Art: View, Actions: View>: View {
                     LinearGradient(stops: [.init(color: KP.bg.opacity(0.94), location: 0)] + KP.easedStops(KP.bg, from: 0.9, to: 0, start: 0.2, end: 0.72), startPoint: .leading, endPoint: .trailing)
                 }
                 .overlay {
+                    // Only the top softens (under the window's bar); the bottom ends on a clear edge, as on Apple TV.
                     LinearGradient(
-                        stops: KP.easedStops(KP.bg, from: 0.55, to: 0, start: 0, end: 0.24) + KP.easedStops(KP.bg, from: 0, to: 1, start: 0.55, end: 1),
+                        stops: KP.easedStops(KP.bg, from: 0.55, to: 0, start: 0, end: 0.24),
                         startPoint: .top, endPoint: .bottom
                     )
                 }
@@ -446,6 +500,8 @@ struct KPHero<Art: View, Actions: View>: View {
                 HStack(spacing: 12) {
                     actions()
                 }
+                // Over the picture: the buttons get a frosted backing so they read on any frame.
+                .environment(\.kpOnPicture, true)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.top, 6)
@@ -455,7 +511,7 @@ struct KPHero<Art: View, Actions: View>: View {
             .padding(.bottom, metrics.heroBottom)
             .offset(y: shown || reduceMotion ? 0 : 12)
         }
-        .frame(height: height ?? (details ? metrics.heroDetails : metrics.heroHome))
+        .modifier(KPHeroHeight(fixed: height, minimum: metrics.heroMin))
         .frame(maxWidth: .infinity)
         // On the theme's own background: white in light mode, dark in dark.
         .background(KP.bg)

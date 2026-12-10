@@ -262,7 +262,9 @@ struct VideoLibApp: App {
                 .environment(cookiesManager)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1440, height: 900)
+        // At the size it had when it was last closed, from its first frame (WindowFrameMemory then puts it back in place):
+        // opening at a default size and shrinking a moment later would lay every page out twice.
+        .defaultSize(WindowFrameMemory.savedSize(name: WindowFrameMemory.mainWindow) ?? CGSize(width: 1440, height: 900))
         .windowResizability(.contentMinSize)
         .defaultPosition(.center)
         .restorationBehavior(.disabled)

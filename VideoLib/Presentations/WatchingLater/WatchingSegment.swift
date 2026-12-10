@@ -43,11 +43,12 @@ enum WatchingSegment: String, CaseIterable, Sendable, Hashable, Identifiable {
         let filmOfUnknownProgress = !facts.isSeries && facts.filmFraction == nil && !facts.playedHere
         guard facts.isStarted || filmOfUnknownProgress else { return .planned }
         if facts.hasNewEpisode { return .watching }
+        // A series watched up to the last episode out (the season's end, nothing more to play) isn't «Смотрю»: it's
+        // watched so far, and comes back to «Смотрю» when a new episode comes out.
+        if facts.caughtUp { return .watched }
         guard let last = facts.lastActivity else { return .watching }
         guard now.timeIntervalSince(last) / 86400 > Double(droppedAfterDays) else { return .watching }
-        // A long pause after the last episode out isn't dropping it: it's watched so far (back to «Смотрю» when a new
-        // one comes out).
-        return facts.caughtUp ? .watched : .dropped
+        return .dropped
     }
 
     /// The list a title was put in by hand, unless it was played since (then it's sorted on its own again) or it's

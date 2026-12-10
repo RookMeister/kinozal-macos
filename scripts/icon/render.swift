@@ -4,63 +4,39 @@
 import AppKit
 import CoreGraphics
 
-// Variant 5, dark: a cream curved screen over two rows of orange seats. Coordinates in a 112-unit tile.
+// The projector's beam: an orange stem with a bright lens on it, two beams of light fanning out to the right as the
+// arms of a К. Coordinates in a 112-unit tile, y down.
 let cream = CGColor(red: 1.0, green: 0.957, blue: 0.886, alpha: 1)
 let orange = CGColor(red: 1.0, green: 0.541, blue: 0.122, alpha: 1)
-let orangeDeep = CGColor(red: 0.85, green: 0.40, blue: 0.08, alpha: 1)
+let orangeLight = CGColor(red: 1.0, green: 0.70, blue: 0.30, alpha: 1)
 let bgTop = CGColor(red: 0.102, green: 0.078, blue: 0.063, alpha: 1)
 let bgBottom = CGColor(red: 0.043, green: 0.043, blue: 0.051, alpha: 1)
 
 func glyph(_ c: CGContext, _ s: CGFloat) {
-    // y grows downward in the design; flip.
     c.saveGState()
-    let k: CGFloat = 0.84
-    c.translateBy(x: 56 * s * (1 - k), y: 112 * s - 56 * s * (1 - k) + 2 * s)
-    c.scaleBy(x: s * k, y: -s * k)
-    let screen = CGMutablePath()
-    screen.move(to: CGPoint(x: 18, y: 27))
-    screen.addQuadCurve(to: CGPoint(x: 94, y: 27), control: CGPoint(x: 56, y: 13))
-    screen.addLine(to: CGPoint(x: 92, y: 47))
-    screen.addQuadCurve(to: CGPoint(x: 20, y: 47), control: CGPoint(x: 56, y: 36))
-    screen.closeSubpath()
-    // Warm light from the screen falling on the hall: a soft oval glow under the seats.
-    c.saveGState()
-    // Centred on the seats and fading out before it reaches the screen, so only the hall is lit.
-    c.translateBy(x: 56, y: 74)
-    c.scaleBy(x: 1.3, y: 0.78)
-    let glow = CGGradient(colorsSpace: nil, colors: [
-        CGColor(red: 1.0, green: 0.72, blue: 0.36, alpha: 0.58),
-        CGColor(red: 1.0, green: 0.56, blue: 0.16, alpha: 0.22),
-        CGColor(red: 1.0, green: 0.56, blue: 0.16, alpha: 0.0),
-    ] as CFArray, locations: [0, 0.5, 1])!
-    c.drawRadialGradient(glow, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 40, options: [])
-    c.restoreGState()
-
-    c.addPath(screen); c.setFillColor(cream); c.fillPath()
-    // ▶ in the middle of the screen, a little rounded.
-    let play = CGMutablePath()
-    play.move(to: CGPoint(x: 52.5, y: 24.5))
-    play.addLine(to: CGPoint(x: 61.5, y: 30))
-    play.addLine(to: CGPoint(x: 52.5, y: 35.5))
-    play.closeSubpath()
-    c.addPath(play)
-    c.setLineJoin(.round); c.setLineWidth(2.2)
-    c.setFillColor(orange); c.setStrokeColor(orange)
-    c.drawPath(using: .fillStroke)
-    // A seat: a backrest arched at the top, the cushion a little wider under it.
-    func seats(y: CGFloat, w: CGFloat, h: CGFloat, gap: CGFloat, color: CGColor) {
-        let total = 4 * w + 3 * gap
-        var x = (112 - total) / 2
-        for _ in 0..<4 {
-            // Backrest: a tall rounded block; armrests-and-cushion: a wider, lower bar joined to it.
-            c.addPath(CGPath(roundedRect: CGRect(x: x + w * 0.14, y: y, width: w * 0.72, height: h * 0.78), cornerWidth: w * 0.26, cornerHeight: w * 0.26, transform: nil))
-            c.addPath(CGPath(roundedRect: CGRect(x: x, y: y + h * 0.52, width: w, height: h * 0.48), cornerWidth: w * 0.16, cornerHeight: w * 0.16, transform: nil))
-            x += w + gap
-        }
-        c.setFillColor(color); c.fillPath()
+    c.translateBy(x: 0, y: 112 * s)
+    c.scaleBy(x: s, y: -s)
+    let lens = CGPoint(x: 42, y: 56)
+    // A beam: a wedge from the lens, bright at it and fading out towards the edge.
+    func beam(_ a: CGPoint, _ b: CGPoint) {
+        c.saveGState()
+        let wedge = CGMutablePath()
+        wedge.move(to: lens); wedge.addLine(to: a); wedge.addLine(to: b); wedge.closeSubpath()
+        c.addPath(wedge); c.clip()
+        let fade = CGGradient(colorsSpace: nil, colors: [orangeLight, CGColor(red: 1, green: 0.55, blue: 0.15, alpha: 0.05)] as CFArray, locations: [0, 1])!
+        c.drawLinearGradient(fade, start: lens, end: CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), options: [])
+        c.restoreGState()
     }
-    seats(y: 60, w: 15, h: 14, gap: 5, color: orange)
-    seats(y: 79, w: 17.5, h: 16, gap: 4.5, color: orangeDeep)
+    beam(CGPoint(x: 80, y: 14), CGPoint(x: 96, y: 28))
+    beam(CGPoint(x: 96, y: 84), CGPoint(x: 80, y: 98))
+    // The lens's glow.
+    let glow = CGGradient(colorsSpace: nil, colors: [CGColor(red: 1, green: 0.62, blue: 0.2, alpha: 0.7), CGColor(red: 1, green: 0.55, blue: 0.15, alpha: 0)] as CFArray, locations: [0, 1])!
+    c.drawRadialGradient(glow, startCenter: lens, startRadius: 0, endCenter: lens, endRadius: 22, options: [])
+    // The stem, then the lens on it.
+    c.addPath(CGPath(roundedRect: CGRect(x: 24, y: 20, width: 16, height: 72), cornerWidth: 8, cornerHeight: 8, transform: nil))
+    c.setFillColor(orange); c.fillPath()
+    c.addEllipse(in: CGRect(x: lens.x - 6, y: lens.y - 6, width: 12, height: 12))
+    c.setFillColor(cream); c.fillPath()
     c.restoreGState()
 }
 

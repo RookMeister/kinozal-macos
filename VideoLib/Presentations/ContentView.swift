@@ -15,15 +15,31 @@ struct ContentView: View {
 
     @Bindable private var ui = AppUI.shared
     @State private var isOnboardingPresented = false
+    /// The window's width: less what the sidebar covers, the page's (see kpPageWidth).
+    @State private var windowWidth: CGFloat = 0
+    /// Always both columns: the sidebar never folds away, not even while a wide page is laid out in a narrow window.
+    @State private var columns: NavigationSplitViewVisibility = .all
+    /// How far the sidebar covers the page (macOS 26's sidebar floats over it). Kept here rather than read from the
+    /// system each time: a page's first frame gets none, so it would start under the sidebar and slide out.
+    @State private var sidebarCover: CGFloat = 0
 
     /// The sidebar on the left (sections, the library, the account), the open section or page on the right; a title,
     /// list or person opened from a section is pushed on the shared stack, with a back button over its top-left.
     private var shell: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             KPSidebar(store: store)
+                // The sidebar stays: no button in the title bar to hide it.
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             detail
+                .environment(\.kpPageWidth, windowWidth > 0 && sidebarCover > 0 ? windowWidth - sidebarCover : 0)
+                // The page takes whatever width is left: it never pushes the sidebar out.
+                .frame(minWidth: 0, maxWidth: .infinity)
         }
+        .onChange(of: columns) { _, now in
+            if now != .all { columns = .all }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .frame(minWidth: 1100, minHeight: 680)
         .kpMetricsFromWindow()
         .environment(\.kpScrollState, scrollState)
@@ -37,10 +53,22 @@ struct ContentView: View {
                     .id(store.selectedTab)
                     .transition(.opacity)
                     .kpScreenChrome()
+                    .toolbar {
+                        // The window's bar is there on every page (as Apple TV's), so the traffic lights and the
+                        // sidebar don't move when a page with a back button opens: an empty, invisible item holds it.
+                        ToolbarItem(placement: .navigation) {
+                            Color.clear.frame(width: 1, height: 1)
+                                .accessibilityHidden(true)
+                        }
+                        .kpHiddenToolbarBackground()
+                    }
             } destination: { pathStore in
                 PathView(store: pathStore)
                     .kpScreenChrome()
-                    .overlay(alignment: .topLeading) { backButton }
+                    .toolbar {
+                        // In the window's own bar, as Apple TV's: on the traffic lights' line, the system's glass circle.
+                        ToolbarItem(placement: .navigation) { backButton }
+                    }
             }
             .environment(\.kpNavigate, KPNavigateAction(id: ObjectIdentifier(pageFade)) { [store, pageFade] route in
                 pageFade.run(key: route) { store.send(.pushRoute(route)) }
@@ -59,12 +87,26 @@ struct ContentView: View {
                 .allowsHitTesting(pageFade.blocking)
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: store.path.isEmpty)
-        // Under the title bar, not under the sidebar: only the top edge.
-        .ignoresSafeArea(edges: .top)
+        // Under the title bar; clear of the sidebar by the last width it covered (see sidebarCover).
+        .padding(.leading, sidebarCover)
+        .ignoresSafeArea(edges: [.top, .leading])
+        // Not shown before the sidebar's width is known: no first frame under it.
+        .opacity(sidebarCover > 0 ? 1 : 0)
+        .background {
+            Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { cover in
+                guard cover > 1, cover != sidebarCover else { return }
+                // Straight there: never slid, whatever animation is running around it.
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { sidebarCover = cover }
+            }
+        }
+        // The window bar is see-through: the banner runs up under the back button, as on Apple TV.
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .background(KP.bg)
     }
 
-    /// Back, on every pushed page: a round button at its top-left, beside the window's own controls (⌘[ too).
+    /// Back, on every pushed page: the window bar's round button at the page's top-left (⌘[ too).
     private var backButton: some View {
         Button {
             pageFade.run {
@@ -72,22 +114,16 @@ struct ContentView: View {
             }
         } label: {
             Image(systemName: "chevron.left")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(.black.opacity(0.35)))
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
         .keyboardShortcut("[", modifiers: .command)
         .help("Назад")
         .accessibilityLabel("Назад")
-        .padding(.leading, 20)
-        .padding(.top, 10)
     }
 
     var body: some View {
         shell
+        // The window opens at the size and place it was left at.
+        .background(WindowFrameMemory(name: WindowFrameMemory.mainWindow))
         .kpFocusRingOnTab()
         .onChange(of: isLoggedIn) {
             store.send(.loggedInChanged(isLoggedIn))
@@ -193,6 +229,19 @@ private struct PathView: View {
             case let .comments(store):
                 CommentsView(store: store)
             }
+        }
+    }
+}
+
+@MainActor
+private extension ToolbarItem {
+    /// No glass behind the item (macOS 26): for the bar's invisible placeholder.
+    @ToolbarContentBuilder
+    func kpHiddenToolbarBackground() -> some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            sharedBackgroundVisibility(.hidden)
+        } else {
+            self
         }
     }
 }

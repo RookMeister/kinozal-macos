@@ -120,6 +120,7 @@ struct PlayerSettings: View {
     @Default(.defaultQuality) private var defaultQuality
     @Default(.playerFullscreen) private var playerFullscreen
     @Default(.autoNextEpisode) private var autoNextEpisode
+    @Default(.bannerTrailers) private var bannerTrailers
     @Default(.hideMainWindow) private var hideMainWindow
     @Default(.videoGravity) private var videoGravity
     @Default(.ambientLight) private var ambientLight
@@ -145,6 +146,7 @@ struct PlayerSettings: View {
             SettingsToggle(title: "Открывать плеер на весь экран", isOn: $playerFullscreen)
             SettingsToggle(title: "Автопереход на следующую серию", subtitle: "В последнюю минуту — отсчёт, потом следующая серия. Выключите, чтобы плеер останавливался в конце", isOn: $autoNextEpisode)
             SettingsToggle(title: "Прятать главное окно, пока открыт плеер", subtitle: "Оно вернётся, когда плеер закроется", isOn: $hideMainWindow)
+            SettingsToggle(title: "Трейлер в баннере", subtitle: "На странице фильма или сериала трейлер играет без звука вместо картинки. Видео идёт с Rutube", isOn: $bannerTrailers)
         }
 
         SettingsGroup(title: "Картинка и звук") {

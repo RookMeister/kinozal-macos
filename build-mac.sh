@@ -41,5 +41,9 @@ else
   defaults write "$APP_ID" AppleLanguages -array ru
 fi
 
+# Over an older copy the Dock and Finder keep the old icon from their cache: re-register the app so they read the new one.
+touch "$DEST"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" >/dev/null 2>&1 || true
+
 echo "Installed: $DEST"
 [ "${1:-}" = "--no-launch" ] || open "$DEST"

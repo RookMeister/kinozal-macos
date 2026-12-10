@@ -31,7 +31,6 @@ struct DetailsComponentView: View {
     @Default(.isLoggedIn) private var isLoggedIn
     @Default(.mirror) private var mirror
 
-    @State private var hasExternalPlayer = false
     @State private var franchiseExpanded = false
     /// «Смотреть» or an episode was pressed before its stream was in: play once it is.
     @State private var pendingPlay = false
@@ -39,6 +38,11 @@ struct DetailsComponentView: View {
     @State private var pendingStartOver = false
     /// The minute «закончится в 23:40» is worked out from.
     @State private var now = Date.now
+    /// The trailer playing in the banner (see BannerTrailer).
+    @State private var bannerTrailer: BannerTrailer?
+    /// Where the banner is in the window: the trailer's own window opens from there.
+    @State private var bannerFrame: CGRect = .zero
+    @Default(.bannerTrailers) private var bannerTrailers
 
     var body: some View {
         @Bindable var store = store
@@ -55,7 +59,13 @@ struct DetailsComponentView: View {
                 details: true,
                 isPlaceholder: details == nil,
                 entrance: true,
-                titleSizeBasis: previewTitle.isEmpty ? nil : previewTitle
+                titleSizeBasis: previewTitle.isEmpty ? nil : previewTitle,
+                video: bannerTrailer.map { trailer in
+                    AnyView(
+                        BannerTrailerVideo(player: trailer.player)
+                            .opacity(trailer.isShowing && bannerTrailers ? 1 : 0)
+                    )
+                }
             ) {
                 // The card's picture (decoded at the card's size, so straight from memory, in the first frame) stays
                 // underneath; the large one fades in over it, so the picture only sharpens, never dims.
@@ -89,6 +99,23 @@ struct DetailsComponentView: View {
                 }
             }
 
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bannerFrame = $0 }
+            .onScrollVisibilityChange(threshold: 0.35) { visible in
+                bannerTrailer?.hold("scroll", !visible)
+            }
+            .toolbar {
+                // In the window's bar, as Apple TV's: one glass capsule with the sound and full screen, fixed at the top.
+                if let trailer = bannerTrailer, trailer.isShowing, bannerTrailers {
+                    // Pushed to the bar's right edge, as Apple TV's.
+                    if #available(macOS 26.0, *) {
+                        ToolbarSpacer(.flexible)
+                    }
+                    ToolbarItemGroup(placement: .automatic) {
+                        trailerControls(trailer)
+                    }
+                }
+            }
+
             ZStack(alignment: .topLeading) {
                 if let details {
                     sections(details)
@@ -101,14 +128,27 @@ struct DetailsComponentView: View {
         }
         .padding(.bottom, metrics.screenBottom)
         .onAppear {
-            hasExternalPlayer = ExternalPlayers.isAnyInstalled
             // Back on the page (from a person's page, say): where things were left may have moved.
             refreshPositions()
         }
         .onChange(of: controlActiveState) { _, state in
             // The window is in front again, the player closed: «Продолжить с …» and the ticks catch up.
             if state == .key { refreshPositions() }
+            // The banner's trailer holds while the window is behind (a sheet, the player, another app).
+            bannerTrailer?.hold("window", state != .key)
         }
+        .onChange(of: store.bannerTrailer, initial: true) { _, url in
+            guard bannerTrailer == nil, let url, bannerTrailers else { return }
+            let trailer = BannerTrailer(url: url)
+            trailer.hold("window", controlActiveState != .key)
+            bannerTrailer = trailer
+            trailer.begin()
+        }
+        .onChange(of: bannerTrailers) { _, on in
+            bannerTrailer?.hold("setting", !on)
+        }
+        .onAppear { bannerTrailer?.hold("page", false) }
+        .onDisappear { bannerTrailer?.hold("page", true) }
         .task {
             // On the minute, so «закончится в» stays true while the page is open.
             while !Task.isCancelled {
@@ -137,9 +177,32 @@ struct DetailsComponentView: View {
         .sheet(item: $store.scope(state: \.destination?.download, action: \.destination.download)) { store in
             DownloadSheetView(store: store)
         }
-        .sheet(item: $store.scope(state: \.destination?.openExternalPlayer, action: \.destination.openExternalPlayer)) { store in
-            OpenExternalPlayerSheetView(store: store)
+    }
+
+    /// The banner trailer's buttons (in the window's bar): sound on or off, and full screen.
+    @ViewBuilder
+    private func trailerControls(_ trailer: BannerTrailer) -> some View {
+        Button {
+            trailer.toggleMute()
+        } label: {
+            Image(systemName: trailer.isMuted ? "speaker.slash" : "speaker.wave.2")
+                .contentTransition(.symbolEffect(.replace))
         }
+        .help(trailer.isMuted ? "Включить звук" : "Выключить звук")
+        .accessibilityLabel(trailer.isMuted ? "Включить звук" : "Выключить звук")
+
+        Button {
+            expandTrailer(trailer)
+        } label: {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+        }
+        .help("Трейлер на весь экран")
+        .accessibilityLabel("Трейлер на весь экран")
+    }
+
+    /// The banner's trailer out of the banner into full screen, from the banner's place on screen.
+    private func expandTrailer(_ trailer: BannerTrailer) {
+        trailer.expand(from: bannerFrame, in: NSApp.keyWindow, title: details?.nameRussian ?? previewTitle)
     }
 
     /// Everything under the banner, once the page is in.
@@ -152,7 +215,6 @@ struct DetailsComponentView: View {
                 WatchOptionsView(store: selection, pageActings: details.voiceActing ?? [], pageIsSeries: details.series != nil, popularity: details.voiceActingRating ?? []) { episode in
                     playEpisode(episode)
                 }
-                .padding(.top, -(metrics.sectionGap * 0.4).rounded())
             }
 
             let cast = castMembers(details)
@@ -358,7 +420,8 @@ struct DetailsComponentView: View {
 
         if store.trailer != nil || store.trailerSearching {
             Button {
-                store.send(.trailerTapped)
+                // The banner's own trailer when there is one (from where it is, with sound), else a window of its own.
+                if let bannerTrailer, bannerTrailers { expandTrailer(bannerTrailer) } else { store.send(.trailerTapped) }
             } label: {
                 HStack(spacing: 8) {
                     ZStack {
@@ -418,16 +481,6 @@ struct DetailsComponentView: View {
             }
             .buttonStyle(KPIconButtonStyle())
             .help("Скачать")
-        }
-
-        if details.available, hasExternalPlayer {
-            Button {
-                store.send(.openExternalPlayerTapped)
-            } label: {
-                Image(systemName: "arrow.up.forward.app")
-            }
-            .buttonStyle(KPIconButtonStyle())
-            .help("Открыть во внешнем плеере")
         }
 
         Button {
@@ -913,6 +966,9 @@ private struct DetailsSectionsPlaceholder: View {
                     }
                 }
                 .padding(.vertical, 12)
+                // As wide as the page, whatever the window: the circles that don't fit are cut off, the sidebar stays.
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .clipped()
             }
 
             VStack(alignment: .leading, spacing: metrics.stackGap + 4) {
@@ -923,7 +979,7 @@ private struct DetailsSectionsPlaceholder: View {
             }
         }
         .padding(.horizontal, KP.gutter)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
     }
 }

@@ -34,6 +34,9 @@ struct ListView: View {
                         ForEach(0 ..< 6, id: \.self) { _ in KPPosterPlaceholder() }
                     }
                     .padding(.horizontal, KP.gutter)
+                    // As wide as the page and no wider: the cards that don't fit are cut off, nothing is pushed aside.
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .clipped()
                 }
             }
             .kpBelowTopBar()

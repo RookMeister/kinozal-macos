@@ -30,4 +30,6 @@ extension Defaults.Keys {
     /// The next episode starts on its own when one ends (the last minute counts down to it).
     static let autoNextEpisode = Key<Bool>("auto_next_episode", default: true)
     static let showLogo = Key<Bool>("show_logo", default: true)
+    /// A title's page plays its trailer in the banner, without sound, as Apple TV does.
+    static let bannerTrailers = Key<Bool>("banner_trailers", default: true)
 }

@@ -61,21 +61,19 @@ struct WatchOptionsView: View {
             if store.details.map({ $0.series != nil }) ?? (loading && pageIsSeries) {
                 let schedule = EpisodeSchedule(store.details?.schedule)
 
-                if let seasons = store.seasons, seasons.count > 1 {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(seasons) { season in
-                                KPPill(title: season.name.first?.isNumber == true ? "\(season.name) сезон" : season.name, selected: season == store.selectedSeason) {
-                                    if season != store.selectedSeason {
-                                        withAnimation(.snappy) { store.selectedSeason = season }
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, KP.gutter)
-                        .padding(.vertical, 2)
+                // «Сезон 2 ›» over the episodes, as on Apple TV: the title opens the other seasons (one season: just
+                // its title).
+                if let seasons = store.seasons, let current = store.selectedSeason ?? seasons.first {
+                    KPSeasonMenu(seasons: seasons, current: current) { season in
+                        withAnimation(.snappy) { store.selectedSeason = season }
                     }
-                    .scrollIndicators(.never)
+                    .padding(.horizontal, KP.gutter)
+                } else {
+                    // The title's place while the seasons load (a grey bar at its height): the episodes don't move down.
+                    KPSectionTitle(title: "Сезон 1")
+                        .redacted(reason: .placeholder)
+                        .padding(.horizontal, KP.gutter)
+                        .accessibilityHidden(true)
                 }
 
                 // «Новая серия 26 ноября · 1 сезон 8 серия»: what's coming next, from the site's schedule (with the
@@ -135,6 +133,9 @@ struct WatchOptionsView: View {
                         }
                     }
                     .padding(.horizontal, KP.gutter)
+                    // As wide as the page and no wider: the cards that don't fit are cut off, nothing is pushed aside.
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .clipped()
                 }
             }
         }

@@ -15,6 +15,8 @@ struct DetailsView: View {
             if store.details.error == nil {
                 DetailsComponentView(details: store.details.data, previewTitle: store.title ?? "", previewPoster: store.poster, isSchedulePresented: $isSchedulePresented)
                     .environment(store)
+                    // Never wider than the window gives it: nothing in the page pushes the sidebar out.
+                    .frame(minWidth: 0, maxWidth: .infinity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -46,59 +48,18 @@ struct DetailsView: View {
                 ScheduleSheetView(schedule: schedule)
             }
         }
-        .sheet(isPresented: Binding(get: { store.trailerStream != nil }, set: { if !$0 { store.trailerStream = nil } })) {
-            if let url = store.trailerStream {
-                TrailerPlayerView(url: url, title: store.details.data?.nameRussian ?? store.title ?? "")
+        .onChange(of: store.trailerStream) { _, url in
+            // The trailer in a window of its own, straight into full screen (as the banner's goes).
+            guard let url else { return }
+            store.trailerStream = nil
+            let player = AVPlayer(url: url)
+            player.play()
+            TrailerWindow.present(player: player, from: nil, title: store.details.data?.nameRussian ?? store.title ?? "") {
+                player.pause()
             }
         }
         .alert($store.scope(state: \.alert, action: \.alert))
         .dialogSeverity(.critical)
         .kpScreenBackground()
-    }
-}
-
-/// The trailer in the system player (Rutube's HLS: the picture size adapts to the network by itself).
-private struct TrailerPlayerView: View {
-    let url: URL
-    let title: String
-
-    @State private var player: AVPlayer?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(verbatim: title)
-                    .font(KP.font(16, .bold))
-                    .foregroundStyle(KP.fg)
-                Text(verbatim: "Трейлер")
-                    .font(KP.font(14, .medium))
-                    .foregroundStyle(KP.fg55)
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                }
-                .buttonStyle(KPIconButtonStyle(diameter: 30))
-                .keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-
-            VideoPlayer(player: player)
-                .aspectRatio(16 / 9, contentMode: .fit)
-        }
-        .frame(width: 1040)
-        .background(KP.bg)
-        .onAppear {
-            let player = AVPlayer(url: url)
-            self.player = player
-            player.play()
-        }
-        .onDisappear {
-            player?.pause()
-        }
-        .preferredColorScheme(.dark)
     }
 }

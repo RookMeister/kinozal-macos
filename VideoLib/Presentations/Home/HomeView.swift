@@ -10,6 +10,8 @@ struct HomeView: View {
 
     @Environment(\.kpMetrics) private var metrics
     @Environment(\.appearsActive) private var appearsActive
+    /// Signed in: «Далее» keeps its place while it loads.
+    @Default(.isLoggedIn) private var isLoggedIn
     @State private var heroOnScreen = true
 
     /// The banner's picture decoded at about its drawn size (see `hero`).
@@ -36,6 +38,14 @@ struct HomeView: View {
                                 store.send(.remove(movie))
                             }
                     }
+                    .transition(.opacity)
+                } else if !store.continueReady, isLoggedIn {
+                    // «Далее» keeps its place while the list loads: the rows under it don't jump down when it comes.
+                    // With the title's chevron, as the real row has (nothing to open yet: the row takes no clicks).
+                    KPRow(title: "Далее", items: (0 ..< 10).map(HomeRowSlot.init), seeAll: {}) { _ in
+                        KPPosterPlaceholder()
+                    }
+                    .allowsHitTesting(false)
                     .transition(.opacity)
                 }
 
@@ -84,6 +94,9 @@ struct HomeView: View {
                         ForEach(0 ..< 7, id: \.self) { _ in KPPosterPlaceholder() }
                     }
                     .padding(.horizontal, KP.gutter)
+                    // As wide as the page and no wider: the cards that don't fit are cut off, nothing is pushed aside.
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .clipped()
                 }
             }
             .padding(.bottom, metrics.screenBottom)
@@ -177,7 +190,7 @@ struct HomeView: View {
                         store.send(.heroSelected(index), animation: .easeInOut(duration: 0.5))
                     }
                     .padding(.trailing, KP.gutter)
-                    .padding(.bottom, metrics.heroBottom + 8) // level with the buttons' row
+                    .padding(.bottom, metrics.heroBottom + 3) // level with the buttons' row (the capsule is 22 pt, they're 38)
                 }
             }
             .task(id: store.slides.map(\.id)) {
@@ -190,7 +203,7 @@ struct HomeView: View {
         } else {
             // The first titles' pages are still coming: the banner's space, so the rows don't jump.
             KPLoadingView()
-                .frame(height: metrics.heroHome)
+                .modifier(KPHeroHeight(fixed: nil, minimum: metrics.heroMin))
         }
     }
 
@@ -268,12 +281,13 @@ private struct HeroDots: View {
                 Button {
                     select(i)
                 } label: {
+                    // White in either theme: they're over the picture, not the page.
                     Capsule()
-                        .fill(KP.fg38)
+                        .fill(.white.opacity(0.45))
                         .overlay(alignment: .leading) {
                             if i == index {
                                 Capsule()
-                                    .fill(KP.fg)
+                                    .fill(.white)
                                     .frame(width: max(8, 26 * progress))
                             }
                         }
@@ -283,14 +297,12 @@ private struct HeroDots: View {
                 .buttonStyle(.plain)
             }
         }
-        // A soft shade under them (no edge): the dots stay readable over a poster's own lettering.
-        .background {
-            Capsule()
-                .fill(.black.opacity(0.45))
-                .padding(.horizontal, -10)
-                .padding(.vertical, -6)
-                .blur(radius: 9)
-        }
+        // On a dark glass capsule: readable over any part of the picture, the light edge where it fades included.
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Capsule().fill(.black.opacity(0.32)))
+        .background(Capsule().fill(.ultraThinMaterial))
+        .environment(\.colorScheme, .dark)
         .task(id: "\(index)-\(held)") {
             var reset = Transaction()
             reset.disablesAnimations = true
@@ -330,4 +342,9 @@ extension NewEpisodeCardView: Equatable {
     nonisolated static func == (lhs: NewEpisodeCardView, rhs: NewEpisodeCardView) -> Bool {
         lhs.episode == rhs.episode
     }
+}
+
+/// A place in a stand-in row.
+private struct HomeRowSlot: Identifiable {
+    let id: Int
 }

@@ -410,9 +410,14 @@ struct PlayerOverlayView: View {
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center) {
-                Text(verbatim: "Серии")
-                    .font(KP.font(17, .bold))
-                    .foregroundStyle(KP.fg)
+                // «Сезон 2 ›», as on the title's page: the title opens the other seasons.
+                if let season {
+                    KPSeasonMenu(seasons: seasons, current: season) { item in
+                        withAnimation(.snappy) { panelSeason = item }
+                    }
+                } else {
+                    KPSectionTitle(title: "Серии")
+                }
                 Spacer()
                 Button {
                     closeEpisodes()
@@ -421,19 +426,6 @@ struct PlayerOverlayView: View {
                 }
                 .buttonStyle(KPGlassIconButtonStyle(diameter: 28))
                 .keyboardShortcut(.cancelAction)
-            }
-
-            if seasons.count > 1 {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(seasons) { item in
-                            KPPill(title: item.name.first?.isNumber == true ? "\(item.name) сезон" : item.name, selected: item == season) {
-                                withAnimation(.snappy) { panelSeason = item }
-                            }
-                        }
-                    }
-                }
-                .scrollIndicators(.never)
             }
 
             if let season {

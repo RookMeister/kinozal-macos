@@ -101,7 +101,8 @@ struct KPSidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             account
         }
-        .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
+        // One width, always: the sidebar can't be dragged wider or narrower, nor hidden (no button, no menu item).
+        .navigationSplitViewColumnWidth(220)
         .task(id: isLoggedIn) {
             // The nickname and avatar from the site's account page; gone on signing out.
             guard isLoggedIn else {
