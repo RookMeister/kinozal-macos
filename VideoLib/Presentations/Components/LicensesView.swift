@@ -2,7 +2,7 @@ import LicensesList
 import SwiftUI
 
 /// «Лицензии»: first the app itself and what ships inside it besides Swift packages (the upstream MIT notice, aria2,
-/// Inter, the license-list code), then every Swift package found at build time. Each row unfolds its full text.
+/// the license-list code), then every Swift package found at build time. Each row unfolds its full text.
 struct LicensesView: View {
     private let groups: [LicenseGroup] = [
         LicenseGroup(title: "Приложение и встроенные компоненты", entries: LicenseEntry.bundled),
@@ -178,14 +178,14 @@ struct LicenseEntry: Identifiable, Hashable {
     }
 
     /// The app (MIT, with the upstream author's notice kept as the license asks), aria2 (GPL: where its source is),
-    /// Inter (OFL) and the code behind this list (MIT). The same list as THIRD_PARTY_NOTICES.md in the repository.
+    /// and the code behind this list (MIT). The same list as THIRD_PARTY_NOTICES.md in the repository.
     static var bundled: [LicenseEntry] {
         [
             LicenseEntry(
                 name: AppInfo.name,
-                note: "Лицензия MIT. Основано на открытом проекте voidboost: его уведомление об авторских правах сохранено.",
-                url: AppLinks.repository,
-                licenseBody: text("KinoPohuy-MIT")
+                note: "Лицензия MIT. Основано на открытом проекте «КиноПохуй», который вырос из кода voidboost: их уведомления об авторских правах сохранены.",
+                url: AppLinks.isSet(AppLinks.repository) ? AppLinks.repository : nil,
+                licenseBody: text("KinoZal-MIT")
             ),
             LicenseEntry(
                 name: "aria2",
@@ -195,12 +195,6 @@ struct LicenseEntry: Identifiable, Hashable {
                     + "и лежит по ссылке ниже. Внутри — UTF-8-декодер Бьёрна Хёрманна (MIT), его текст — под GPL.",
                 url: URL(string: "https://github.com/aria2/aria2/releases/tag/release-1.37.0"),
                 licenseBody: "aria2 1.37.0 — Copyright (C) 2006, 2019 Tatsuhiro Tsujikawa\n\n" + text("GPL-2.0") + "\n\n" + text("aria2-utf8-decoder-MIT")
-            ),
-            LicenseEntry(
-                name: "Inter",
-                note: "Шрифт интерфейса, SIL Open Font License 1.1.",
-                url: URL(string: "https://github.com/rsms/inter"),
-                licenseBody: text("Inter-OFL")
             ),
             LicenseEntry(
                 name: "LicenseList",

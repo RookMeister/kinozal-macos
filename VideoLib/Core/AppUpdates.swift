@@ -5,7 +5,7 @@ import Foundation
 /// asks a placeholder address, and a Debug build never replaces itself with a public release (same bundle id and
 /// container as the installed app).
 enum AppUpdates {
-    /// SUPublicEDKey until the key is generated (`generate_keys --account kinopohuy`); scripts/release.sh won't ship it.
+    /// SUPublicEDKey until an update key is generated: no updates are looked for until then.
     static let publicKeyPlaceholder = "SPARKLE_PUBLIC_KEY_PLACEHOLDER"
 
     /// Info.plist's SUFeedURL.

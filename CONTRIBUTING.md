@@ -1,15 +1,15 @@
 # Как помочь проекту
 
-Спасибо, что заглянули! Ошибки и идеи присылайте через [Issues](https://github.com/SashaEee/kinopohuy-macos/issues/new/choose), код — через pull request.
+Спасибо, что заглянули! Ошибки и идеи присылайте через [Issues](https://github.com/RookMeister/kinozal/issues/new/choose), код — через pull request.
 
 ## Сборка
 
 - Для сборки: macOS 15.6 или новее, Xcode 26 или новее (проверено на Xcode 27.2). Готовое приложение работает на macOS 15 и новее. Аккаунт разработчика Apple не нужен.
-- Проект: `VideoLib.xcodeproj`, схема `VideoLib`. `VideoLib` — внутреннее имя, приложение называется «КиноПохуй» (`KinoPohuy.app`, bundle id `com.kinopohuy.mac`).
+- Проект: `VideoLib.xcodeproj`, схема `VideoLib`. `VideoLib` — внутреннее имя, приложение называется «КиноЗал» (`KinoZal.app`, bundle id `com.kinozal.mac`).
 - Из командной строки:
 
   ```bash
-  ./build-mac.sh --no-launch    # Release для этого Mac, установка в /Applications/КиноПохуй.app
+  ./build-mac.sh --no-launch    # Release для этого Mac, установка в /Applications/КиноЗал.app
   ```
 
   Или вручную, без подписи разработчика:
@@ -25,9 +25,9 @@
 ## Как устроен код
 
 - Swift 6, SwiftUI, [The Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture).
-- `VideoLib/Core` — общие вещи: адрес сайта, ссылки проекта (`AppLinks.swift`), загрузки, обновления.
+- `VideoLib/Core` — общие вещи: адрес сайта, ссылки проекта (`AppLinks.swift`), загрузки, MyShows.
 - `VideoLib/Data` — сеть и разбор страниц сайта, `VideoLib/Domain` — модели, протоколы репозиториев и сценарии (use cases).
-- `VideoLib/Presentations` — экраны. Общий вид: `Presentations/Theme` (цвета `KP`, шрифт `KP.font`, размеры `KPMetrics`, кнопки и листы `KP…`).
+- `VideoLib/Presentations` — экраны. Общий вид: `Presentations/Theme` (цвета `KP`, системный шрифт `KP.font`, размеры `KPMetrics`, кнопки и листы `KP…`).
 
 ## Правила
 
@@ -40,6 +40,6 @@
 
 ## Релизы
 
-Релизы собирает мейнтейнер скриптом `scripts/release.sh ВЕРСИЯ`: universal-сборка, DMG, архив для Sparkle и подпись ленты обновлений. Описание шагов — в начале скрипта. Встроенный загрузчик `aria2c` собирается отдельно скриптом `scripts/aria2/build.sh` из официального архива aria2; чужие готовые сборки в репозиторий не кладём.
+Релиз собирает мейнтейнер: `scripts/release.sh ВЕРСИЯ` делает universal-сборку, DMG и (если заведён ключ обновлений) архив и ленту для Sparkle, а в конце печатает команды публикации. Перед этим пишется `release-notes/ВЕРСИЯ.md`. Подробности — в начале скрипта. Встроенный загрузчик `aria2c` собирается отдельно скриптом `scripts/aria2/build.sh` из официального архива aria2; чужие готовые сборки в репозиторий не кладём.
 
 Отправляя код, вы соглашаетесь, что он распространяется под лицензией [MIT](LICENSE).

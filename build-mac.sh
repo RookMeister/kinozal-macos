@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds КиноЗал for this Mac (Release, only this Mac's architecture, signed to run here) and installs it as
-# /Applications/КиноЗал.app. The public universal build with the DMG and the update is scripts/release.sh.
+# /Applications/КиноЗал.app.
 # Needs Xcode at /Applications/Xcode.app (or DEVELOPER_DIR=…/Contents/Developer); it doesn't have to be the selected
 # one. Usage: ./build-mac.sh [--no-launch]
 set -euo pipefail

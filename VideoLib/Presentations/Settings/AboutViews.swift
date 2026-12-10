@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - Pieces shared by the About window and Settings → «О программе»
 
-/// The icon with a warm glow, «КиноПохуй», the version, what the app is, the copyright.
+/// The icon with a warm glow, «КиноЗал», the version, what the app is, the copyright.
 struct AboutHero: View {
     var iconSize: CGFloat = 96
 
@@ -44,7 +44,8 @@ struct AboutHero: View {
     }
 }
 
-/// The project's links that are filled in (`AppLinks`): source code, the Telegram channel, the issue tracker.
+/// The project's links: GitHub and «Сообщить о проблеме» always (greyed out until their address is decided), the
+/// Telegram channel once it's set.
 struct AboutLinks: View {
     private struct Item: Identifiable {
         let id: String
@@ -58,12 +59,10 @@ struct AboutLinks: View {
             Item(id: "Telegram", symbol: "paperplane.fill", url: AppLinks.telegram),
             Item(id: "Сообщить о проблеме", symbol: "exclamationmark.bubble.fill", url: AppLinks.issues),
         ]
-        .filter { AppLinks.isSet($0.url) }
+        .filter { $0.id != "Telegram" || AppLinks.isSet($0.url) }
     }
 
-    static var isAvailable: Bool {
-        [AppLinks.repository, AppLinks.telegram, AppLinks.issues].contains(where: AppLinks.isSet)
-    }
+    static var isAvailable: Bool { true }
 
     var body: some View {
         // One row when it fits; in a narrow window the third link goes under the first two.
@@ -80,21 +79,28 @@ struct AboutLinks: View {
     private func row(_ items: [Item]) -> some View {
         HStack(spacing: 8) {
             ForEach(items) { item in
-                Link(destination: item.url) {
-                    Label {
-                        Text(verbatim: item.id)
-                    } icon: {
-                        Image(systemName: item.symbol)
-                    }
+                let label = Label {
+                    Text(verbatim: item.id)
+                } icon: {
+                    Image(systemName: item.symbol)
                 }
-                .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                .help(item.url.absoluteString)
+                if AppLinks.isSet(item.url) {
+                    Link(destination: item.url) { label }
+                        .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                        .help(item.url.absoluteString)
+                } else {
+                    Button {} label: { label }
+                        .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                        .disabled(true)
+                        .opacity(0.5)
+                        .help("Ссылка появится позже")
+                }
             }
         }
     }
 }
 
-/// «© 2025 voidboost, MIT»: the notice the license asks to keep, as plain text.
+/// The projects this one grew from, as the MIT license asks to keep their notices.
 struct UpstreamCredit: View {
     var body: some View {
         Text(verbatim: AppInfo.upstreamCredit)

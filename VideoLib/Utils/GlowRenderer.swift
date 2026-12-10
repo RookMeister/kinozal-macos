@@ -7,7 +7,7 @@ final class GlowRenderer: @unchecked Sendable {
     var onImage: ((CGImage) -> Void)?
 
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
-    private let queue = DispatchQueue(label: "com.kinopohuy.glowQueue", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.kinozal.glowQueue", qos: .userInitiated)
     private var isRendering = false
 
     func render(at time: CMTime) {

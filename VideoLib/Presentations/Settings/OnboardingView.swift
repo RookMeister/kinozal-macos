@@ -81,7 +81,7 @@ struct OnboardingView: View {
         VStack(spacing: 0) {
             Spacer(minLength: 12)
 
-            Image(.kinoPohuySun)
+            Image(.kinoZalMark)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 76, height: 76)

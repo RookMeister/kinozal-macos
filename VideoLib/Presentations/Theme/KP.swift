@@ -58,9 +58,6 @@ enum KP {
         let weight: Font.Weight = (weight == .heavy || weight == .black) ? .bold : weight
         return .system(size: size, weight: weight)
     }
-
-    /// Kept for the call at launch; the bundled Inter isn't used any more.
-    static func registerFonts(in _: Bundle = .main) {}
 }
 
 // MARK: - Buttons

@@ -421,7 +421,7 @@ struct KPHero<Art: View, Actions: View>: View {
                 if isPlaceholder || description?.isEmpty == false {
                     ZStack(alignment: .topLeading) {
                         if isPlaceholder {
-                            // As many bars as the description's lines, on its line pitch (Inter's line is ~1.21 of its size,
+                            // As many bars as the description's lines, on its line pitch (the font's line is ~1.21 of its size,
                             // plus the line spacing): a long description, the usual case, then takes exactly their place.
                             let line = metrics.body * 1.21
                             VStack(alignment: .leading, spacing: line + 3 - 11) {

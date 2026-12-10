@@ -47,7 +47,7 @@ struct WatchSheetView: View {
     var body: some View {
         VStack(alignment: .center, spacing: 25) {
             VStack(alignment: .center, spacing: 8) {
-                Image(.kinoPohuySun)
+                Image(.kinoZalMark)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 54, height: 54)

@@ -75,7 +75,7 @@ struct SettingsSidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                Image(.kinoPohuySun)
+                Image(.kinoZalMark)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 30, height: 30)

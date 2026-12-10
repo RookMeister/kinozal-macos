@@ -8,7 +8,7 @@
 # or keep patched. The complete corresponding source is that tarball plus this script.
 #
 # Usage: scripts/aria2/build.sh   (needs Xcode or its command line tools; a few minutes)
-# The tarball is kept in build/aria2/ — scripts/release.sh attaches it to the GitHub release (GPL source).
+# The tarball is kept in build/aria2/ (the GPL source, to hand out with any public build).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

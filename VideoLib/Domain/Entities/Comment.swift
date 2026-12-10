@@ -80,6 +80,6 @@ extension Comment {
     enum SpoilerKey: AttributedStringKey {
         typealias Value = UUID
 
-        static let name = "com.kinopohuy.spoiler"
+        static let name = "com.kinozal.spoiler"
     }
 }

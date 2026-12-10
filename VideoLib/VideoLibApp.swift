@@ -10,7 +10,7 @@ import UserNotifications
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
-    private nonisolated let updateNotificationIdentifier = "kinopohuy.update-available"
+    private nonisolated let updateNotificationIdentifier = "kinozal.update-available"
     var updaterController: SPUStandardUpdaterController!
 
     /// Sparkle's relaunch into the new version, held while downloads are running (it would cut them short).
@@ -225,7 +225,6 @@ struct VideoLibApp: App {
     @Default(.mirror) private var mirror
 
     init() {
-        KP.registerFonts()
 
         prepareDependencies {
             $0.defaultDatabase = try! Self.appDatabase()

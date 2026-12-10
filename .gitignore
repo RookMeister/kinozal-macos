@@ -1,10 +1,7 @@
 # ── Never publish ─────────────────────────────────────────────────────────────────────────────────────────────────
 # Local folders are excluded in .git/info/exclude. These patterns guard secrets wherever they turn up.
-*.wgt
-secrets.js
-**/server/config.js
 
-# Signing and update keys: the Sparkle private key must live offline, never in this folder.
+# Signing and update keys: the Sparkle private key lives in the login keychain, never in this folder.
 *.priv
 *.p12
 *.pem
@@ -20,7 +17,6 @@ secrets.js
 .netrc
 
 # ── Build output ──────────────────────────────────────────────────────────────────────────────────────────────────
-# scripts/release.sh writes to build/release/; the DMG and the zip go to GitHub Releases, not into git.
 build/
 DerivedData/
 *.dmg
@@ -54,7 +50,3 @@ xcuserdata/
 *.bak
 scratch/
 tmp/
-
-# MovieLens data stays local until GroupLens grants permission (see the recommender plan).
-movielens/
-*.movielens.sqlite
