@@ -284,20 +284,9 @@ struct HomeFeature {
                 guard let watchLaterId = movie.watchLaterId.id else { return .none }
 
                 // This Mac's saved places for it go too, as on «Досмотреть».
-                return .merge(
-                    .run { _ in
-                        try? await database.write { db in
-                            try PlayerPosition
-                                .where { $0.id.id.eq(watchLaterId) }
-                                .delete()
-                                .execute(db)
-                            try WatchHistory
-                                .where { $0.id.eq(watchLaterId) }
-                                .delete()
-                                .execute(db)
-                        }
-                    }
-                )
+                return .run { _ in
+                    try? await database.write { try WatchHistory.forget(watchLaterId, in: $0) }
+                }
 
             case let .watchedSwitched(_, .failure(error)), let .removed(_, .failure(error)):
                 state.alert = .error(error)
@@ -350,9 +339,9 @@ struct HomeFeature {
             guard !movie.watched else { return false }
             if let id = movie.watchLaterId.id, withNew.contains(id) { return true }
             // Watched up to the last episode out: nothing to continue until a new one comes out.
-            if movie.isSeries, movie.buttonText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true { return false }
+            if movie.isCaughtUp { return false }
             guard let date = ActivityDate.parse(movie.date, now: now) else { return true }
-            return now.timeIntervalSince(date) / 86400 <= Double(WatchingSegment.droppedAfterDays)
+            return WatchingSegment.isRecent(date, now: now)
         }
     }
 
@@ -392,12 +381,11 @@ struct HomeFeature {
     /// The TV's pick: the newest release per series, for series in the continue list (not watched, past where you
     /// are) or ones the account follows; twenty at most.
     static func newEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater], posters: [String: String]) -> [NewEpisode] {
-        var places: [String: (season: Int, episode: Int)] = [:]
+        let places = MovieWatchLater.places(in: watchList)
         var covers: [String: String] = [:]
         for movie in watchList {
             guard let id = movie.watchLaterId.id else { continue }
             if covers[id] == nil, !movie.cover.isEmpty { covers[id] = movie.cover }
-            if !movie.watched, let place = movie.watchingEpisode { places[id] = place }
         }
 
         var seen: Set<String> = []
@@ -408,14 +396,11 @@ struct HomeFeature {
                 let place = places[id]
                 guard place != nil || item.tracked else { continue }
 
+                // Already watched past it.
+                if let place, let released = item.place, released <= place { continue }
+
                 let season = item.season.trimmingCharacters(in: CharacterSet(charactersIn: "() "))
                 let episode = item.releasedEpisode.trimmingCharacters(in: .whitespacesAndNewlines)
-                // Already watched past it.
-                if let place, let s = firstNumber(season), let e = firstNumber(episode),
-                   s < place.season || (s == place.season && e <= place.episode)
-                {
-                    continue
-                }
 
                 seen.insert(id)
                 let voice = item.chosenVoiceActing.trimmingCharacters(in: CharacterSet(charactersIn: "() "))
@@ -430,10 +415,6 @@ struct HomeFeature {
             }
         }
         return picks
-    }
-
-    private static func firstNumber(_ text: String) -> Int? {
-        text.range(of: "\\d+", options: .regularExpression).flatMap { Int(text[$0]) }
     }
 
     /// «30 октября 2026 (сегодня)» → «Сегодня»; «28 октября 2026» → «28 октября».

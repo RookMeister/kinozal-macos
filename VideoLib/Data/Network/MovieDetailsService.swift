@@ -4,7 +4,6 @@ import Foundation
 
 enum MovieDetailsService {
     case getMovieDetails(type: String, genre: String, name: String)
-    case getMovieTrailer(id: String)
     case getMovieVideo(voiceActing: MovieVoiceActing, season: MovieSeason?, episode: MovieEpisode?, favs: String)
     case getMovieThumbnails(path: String)
     case getSeriesSeasons(movieId: String, voiceActing: MovieVoiceActing, favs: String)
@@ -32,8 +31,6 @@ extension MovieDetailsService: URLRequestConvertible {
         switch self {
         case let .getMovieDetails(type, genre, name):
             "\(type)/\(genre)/\(name)"
-        case .getMovieTrailer:
-            "engine/ajax/gettrailervideo.php"
         case let .getSeriesSeasons(_, voiceActing, _):
             if let path = voiceActing.url {
                 path
@@ -67,7 +64,7 @@ extension MovieDetailsService: URLRequestConvertible {
 
     var method: HTTPMethod {
         switch self {
-        case .getMovieTrailer, .toggleCommentLike, .reportComment, .sendComment, .getlikes, .rate:
+        case .toggleCommentLike, .reportComment, .sendComment, .getlikes, .rate:
             .post
         case let .getMovieVideo(voiceActing, _, episode, _):
             if episode?.url == nil, voiceActing.url == nil {
@@ -94,8 +91,6 @@ extension MovieDetailsService: URLRequestConvertible {
         request.headers = Const.headers
 
         switch self {
-        case let .getMovieTrailer(id):
-            return try URLEncoding.httpBody.encode(request, with: ["id": id])
         case let .getMovieVideo(voiceActing, season, episode, favs):
             guard episode?.url == nil, voiceActing.url == nil else {
                 return request

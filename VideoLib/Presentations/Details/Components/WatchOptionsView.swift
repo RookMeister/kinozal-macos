@@ -100,6 +100,7 @@ struct WatchOptionsView: View {
                                 episode: episode,
                                 entry: schedule.entry(season: season.seasonId, episode: episode.episodeId),
                                 current: episode == store.selectedEpisode,
+                                started: store.state.isStarted,
                                 loading: episode == store.selectedEpisode && store.movie == nil,
                                 watched: store.state.isWatched(season, episode),
                                 progress: store.state.progress(season, episode)
@@ -107,12 +108,12 @@ struct WatchOptionsView: View {
                                 play(episode)
                             }
                             .contextMenu {
+                                let watched = store.state.isWatched(season, episode)
                                 Button {
-                                    store.send(.markWatched(season, episode))
+                                    store.send(.setWatched(!watched, season, episode))
                                 } label: {
-                                    Label("Отметить просмотренной", systemImage: "checkmark.circle")
+                                    Label(watched ? "Снять отметку «Просмотрено»" : "Отметить просмотренной", systemImage: watched ? "xmark.circle" : "checkmark.circle")
                                 }
-                                .disabled(store.state.isWatched(season, episode))
                             }
                         case let .announced(entry):
                             AnnouncedEpisodeTile(entry: entry)
@@ -176,6 +177,8 @@ private struct EpisodeTile: View {
     let episode: MovieEpisode
     let entry: EpisodeSchedule.Entry?
     let current: Bool
+    /// The series was begun: only then is the chosen episode marked as where you are (unless it's watched through).
+    let started: Bool
     let loading: Bool
     let watched: Bool
     let progress: Double?
@@ -232,7 +235,7 @@ private struct EpisodeTile: View {
                 .padding(inset)
 
                 Group {
-                    if current {
+                    if current, started, !watched {
                         Capsule()
                             .fill(Color.accentColor)
                             .frame(width: 32, height: 4)

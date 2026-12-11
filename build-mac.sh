@@ -30,13 +30,21 @@ ditto "$BUILT" "$DEST"
 # The executable keeps a Latin name (codesign trips over Cyrillic ones); the menu bar shows CFBundleName.
 /usr/libexec/PlistBuddy -c "Set :CFBundleName КиноЗал" "$DEST/Contents/Info.plist"
 codesign -d --entitlements :- "$BUILT" > "$DERIVED/entitlements.plist" 2>/dev/null
+# Signed with this Mac's own development certificate when there is one: the signature then stays the same from build to
+# build, so the keychain's «Разрешать всегда» for the MyShows token holds. An ad-hoc signature is new every build and
+# the keychain asks again after each install. SIGN_IDENTITY=- forces ad-hoc.
+SIGN_IDENTITY=${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development/ { print $2; exit }')}
+SIGN_IDENTITY=${SIGN_IDENTITY:--}
 # --generate-entitlement-der as Xcode does: without the DER copy the sandbox ignores the entitlements (no network).
-codesign --force --sign - --generate-entitlement-der --entitlements "$DERIVED/entitlements.plist" "$DEST" 2>/dev/null
+codesign --force --sign "$SIGN_IDENTITY" --generate-entitlement-der --entitlements "$DERIVED/entitlements.plist" "$DEST" 2>/dev/null \
+  || codesign --force --sign - --generate-entitlement-der --entitlements "$DERIVED/entitlements.plist" "$DEST"
 
 # Russian whatever the system's first language is (the app has its own strings in Russian).
 PREFS="$HOME/Library/Containers/$APP_ID/Data/Library/Preferences/$APP_ID"
+# With a stable signature macOS guards the app's container from other programs: there the write can be refused (the
+# setting is already in place from an earlier install), which isn't a reason to stop.
 if [ -d "$(dirname "$PREFS")" ]; then
-  defaults write "$PREFS" AppleLanguages -array ru
+  defaults write "$PREFS" AppleLanguages -array ru 2>/dev/null || true
 else
   defaults write "$APP_ID" AppleLanguages -array ru
 fi

@@ -194,7 +194,7 @@ struct KPRow<Item: Identifiable, Card: View>: View where Item.ID: Hashable {
                     arrow(left: false)
                         .opacity(currentIndex + perPage < items.count ? 1 : 0)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 6)
                 .padding(.bottom, captioned ? metrics.captionHeight + 8 : 0) // centred on the posters, not the names under them
                 .opacity(hover && items.count > perPage ? 1 : 0)
                 .animation(.easeOut(duration: 0.15), value: hover)
@@ -212,17 +212,12 @@ struct KPRow<Item: Identifiable, Card: View>: View where Item.ID: Hashable {
     }
 
     private func arrow(left: Bool) -> some View {
-        Button {
+        KPEdgeArrow(left: left, help: left ? "Назад" : "Дальше") {
             let ids = items.map(\.id)
             let current = currentIndex
             let target = left ? max(0, current - perPage) : min(ids.count - 1, current + perPage)
             withAnimation(.smooth(duration: 0.45)) { position = ids[target] }
-        } label: {
-            Image(systemName: left ? "chevron.left" : "chevron.right")
         }
-        .buttonStyle(KPIconButtonStyle(diameter: metrics.rowArrow))
-        .background(Circle().fill(.black.opacity(0.55)))
-        .shadow(color: .black.opacity(0.5), radius: 10)
     }
 }
 
@@ -590,122 +585,6 @@ extension KP {
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
         )
     }()
-}
-
-// MARK: - Top bar
-
-/// Logo, the sections, and what's on the right (search, settings, the account), over the top of the window on a
-/// frosted dark band, so posters and buttons scrolling under it never show through; the window's traffic lights are
-/// to its left. The chosen section's underline slides to the next one.
-struct KPTopBar<Tab: Hashable & Identifiable, Trailing: View>: View {
-    let tabs: [Tab]
-    let selected: Tab
-    let title: (Tab) -> String
-    let select: (Tab) -> Void
-    var canGoBack = false
-    var back: () -> Void = {}
-    var logo: Image?
-    /// The logo and name after the back button (off by default; Settings turns it on).
-    var showsLogo = false
-    @ViewBuilder var trailing: () -> Trailing
-
-    @Namespace private var underline
-    @State private var backShown = false
-    @Environment(\.kpMetrics) private var metrics
-
-    var body: some View {
-        HStack(spacing: 20) {
-            // Its place is kept when there's nowhere to go back to, so the logo and sections never shift.
-            ZStack {
-                if backShown {
-                    Button(action: back) {
-                        Image(systemName: "chevron.left")
-                    }
-                    .buttonStyle(KPIconButtonStyle(diameter: metrics.topBarControl))
-                    .keyboardShortcut("[", modifiers: .command)
-                    .help("Назад")
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
-            }
-            .frame(width: metrics.topBarControl, height: metrics.topBarControl)
-            .padding(.trailing, -6)
-            // Its own transaction: the page fade swaps the stack with animations off, which would make it pop.
-            .onChange(of: canGoBack, initial: true) {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { backShown = canGoBack }
-            }
-
-            if showsLogo {
-                KPLogo(height: 20, sun: logo)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
-            }
-
-            HStack(spacing: metrics.compact ? 18 : 20) {
-                ForEach(tabs) { tab in
-                    KPTabButton(title: title(tab), selected: tab == selected, underline: underline) { select(tab) }
-                }
-            }
-
-            Spacer(minLength: 12)
-
-            HStack(spacing: 10) {
-                trailing()
-            }
-        }
-        .animation(.smooth(duration: 0.3), value: showsLogo)
-        .padding(.leading, 86) // the traffic lights
-        .padding(.trailing, KP.gutter - 12)
-        .frame(height: KP.topBarHeight)
-        .background {
-            // The window has no title bar: it's moved by the empty parts of this one.
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(WindowDragGesture())
-                .allowsWindowActivationEvents(true)
-        }
-        .background {
-            // A plain gradient, not a material: a backdrop blur across the window's width would be sampled again on
-            // every frame of scrolling under it.
-            // Solid under the bar, then a long eased fade: no line where the band ends.
-            LinearGradient(
-                stops: [.init(color: KP.bg.opacity(0.95), location: 0)]
-                    + KP.easedStops(KP.bg, from: 0.9, to: 0, start: KP.topBarHeight * 0.75 / (KP.topBarHeight + 36), end: 1),
-                startPoint: .top, endPoint: .bottom
-            )
-            .frame(height: KP.topBarHeight + 36)
-            .frame(maxHeight: .infinity, alignment: .top)
-            .allowsHitTesting(false)
-        }
-    }
-}
-
-struct KPTabButton: View {
-    let title: String
-    let selected: Bool
-    let underline: Namespace.ID
-    let action: () -> Void
-    @State private var hover = false
-    @Environment(\.kpMetrics) private var metrics
-
-    var body: some View {
-        Button(action: action) {
-            Text(verbatim: title)
-                .font(KP.font(metrics.tabFont, selected ? .bold : .medium))
-                .foregroundStyle(selected ? KP.fg : hover ? KP.fg80 : KP.fg55)
-                .overlay(alignment: .bottom) {
-                    if selected {
-                        Capsule()
-                            .fill(KP.fg)
-                            .frame(height: 2)
-                            .offset(y: 7)
-                            .matchedGeometryEffect(id: "underline", in: underline)
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .animation(.snappy(duration: 0.15), value: hover)
-    }
 }
 
 // MARK: - States

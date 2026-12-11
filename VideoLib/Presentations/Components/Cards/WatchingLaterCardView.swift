@@ -42,8 +42,7 @@ struct WatchingLaterCardView: View {
         guard !movie.watched, let entry = history[movie.watchLaterId.id], entry.fraction != nil else { return nil }
         guard let place = movie.place else { return entry }
         // By number: the site writes «1 сезон», its ids may read «01».
-        func same(_ a: String, _ b: String) -> Bool { Int(a).map { $0 == Int(b) } ?? (a == b) }
-        return same(entry.season, place.season) && same(entry.episode, place.episode) ? entry : nil
+        return EpisodePlace(season: entry.season, episode: entry.episode) == place ? entry : nil
     }
 
     /// «Осталось 42 мин · 12.10.2026», or «2017–2021 · 12.10.2026».
@@ -80,74 +79,6 @@ extension WatchingLaterCardView: Equatable {
     }
 }
 
-extension MovieWatchLater {
-    /// A fresh copy of the list with the ids the titles had in `old`: each fetch makes new ones, which would redraw
-    /// every card and lose a row's scroll position although nothing changed.
-    static func keepingIds(_ movies: [MovieWatchLater], from old: [MovieWatchLater]) -> [MovieWatchLater] {
-        guard !old.isEmpty else { return movies }
-        let ids = Dictionary(old.map { ($0.watchLaterId, $0.id) }, uniquingKeysWith: { first, _ in first })
-        var used: Set<UUID> = []
-        return movies.map { movie in
-            guard let id = ids[movie.watchLaterId], used.insert(id).inserted else { return movie }
-            return MovieWatchLater(
-                watchLaterId: movie.watchLaterId, name: movie.name, cover: movie.cover, details: movie.details,
-                watchingInfo: movie.watchingInfo, date: movie.date, buttonText: movie.buttonText, dataId: movie.dataId,
-                watched: movie.watched, id: id
-            )
-        }
-    }
-
-    /// The title as a link target (its page, or straight into the player).
-    var simple: MovieSimple {
-        MovieSimple(movieId: watchLaterId, name: name, poster: cover)
-    }
-
-    /// The season and episode in «1 сезон 7 серия (Дубляж)»: the site's numbers, as the player saves them. nil for a film.
-    var place: (season: String, episode: String)? {
-        guard let match = watchingInfo.range(of: "(\\d+)\\s*сезон\\s*(\\d+)\\s*серия", options: .regularExpression) else { return nil }
-        let numbers = watchingInfo[match].split(whereSeparator: { !$0.isNumber }).map(String.init)
-        return numbers.count >= 2 ? (numbers[0], numbers[1]) : nil
-    }
-
-    /// «смотреть ещё 12 серий в 2 сезоне» → «Ещё 12 серий»; «смотреть следующий 4 сезон», «доступен 2 сезон от …» →
-    /// «След. 4 сезон».
-    var episodesLeft: String? {
-        guard let text = buttonText else { return nil }
-        if let match = text.range(of: "(следующий|доступен)\\s+\\d+\\s+сезон", options: [.regularExpression, .caseInsensitive]),
-           let number = text[match].range(of: "\\d+", options: .regularExpression)
-        {
-            return "След. \(text[match][number]) сезон"
-        }
-        guard let match = text.range(of: "ещ[её]\\s+\\d+\\s+\\S+", options: [.regularExpression, .caseInsensitive])
-        else { return nil }
-        let words = text[match].split(whereSeparator: \.isWhitespace).dropFirst()
-        return (["Ещё"] + words.map(String.init)).joined(separator: " ")
-    }
-
-    /// «(2017-2021, проект завершен)» → «2017–2021», «(2011 - ...)» → «2011–…».
-    var years: String {
-        details
-            .replacingOccurrences(of: "[()]", with: "", options: .regularExpression)
-            .replacingOccurrences(of: ",\\s*проект завершен", with: "", options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: "\\s*-\\s*\\.\\.\\.", with: "–…", options: .regularExpression)
-            .replacingOccurrences(of: "\\s*-\\s*", with: "–", options: .regularExpression)
-            .trim()
-    }
-
-    /// A series: it has a season in «where you are», or its years are still open («2011–…»).
-    var isSeries: Bool {
-        watchingInfo.contains("сезон") || details.contains("...") || details.contains("–…")
-    }
-
-    /// «1 сезон 7 серия (Дубляж)» → season 1, episode 7.
-    var watchingEpisode: (season: Int, episode: Int)? {
-        guard let match = watchingInfo.range(of: "\\d+\\s*сезон\\s*\\d+\\s*серия", options: .regularExpression) else { return nil }
-        let numbers = watchingInfo[match].split { !$0.isNumber }.compactMap { Int($0) }
-        guard numbers.count == 2 else { return nil }
-        return (numbers[0], numbers[1])
-    }
-}
-
 extension View {
     /// The continue list's right-click menu: go on watching, open the page, move it to another list, mark it watched
     /// (or not), take it off the list.
@@ -179,7 +110,7 @@ private struct WatchingMenu: ViewModifier {
                 Button {
                     navigate(.watch(movie.simple))
                 } label: {
-                    Label { Text(verbatim: "Продолжить просмотр") } icon: { Image(systemName: "play.fill") }
+                    Label { Text(verbatim: movie.isFromBookmarks ? "Смотреть" : "Продолжить просмотр") } icon: { Image(systemName: "play.fill") }
                 }
             }
             Button {
@@ -189,7 +120,7 @@ private struct WatchingMenu: ViewModifier {
             }
             Divider()
             // «Просмотрен» is the site's mark, below; the other lists are this Mac's.
-            if let moveTo, !movie.watched {
+            if let moveTo, !movie.watched, !movie.isFromBookmarks {
                 Menu {
                     ForEach(WatchingSegment.allCases.filter { $0 != .watched }) { target in
                         Button {
@@ -211,13 +142,16 @@ private struct WatchingMenu: ViewModifier {
                     Label { Text(verbatim: "Перенести в…") } icon: { Image(systemName: "arrow.right.circle") }
                 }
             }
-            Button {
-                switchWatched()
-            } label: {
-                Label {
-                    Text(verbatim: movie.watched ? "Отметить как непросмотренное" : "Отметить как просмотренное")
-                } icon: {
-                    Image(systemName: movie.watched ? "eye.slash" : "checkmark.circle")
+            // The tick is the continue list's: a title only bookmarked has none.
+            if !movie.isFromBookmarks {
+                Button {
+                    switchWatched()
+                } label: {
+                    Label {
+                        Text(verbatim: movie.watched ? "Отметить как непросмотренное" : "Отметить как просмотренное")
+                    } icon: {
+                        Image(systemName: movie.watched ? "eye.slash" : "checkmark.circle")
+                    }
                 }
             }
             Button(role: .destructive) {

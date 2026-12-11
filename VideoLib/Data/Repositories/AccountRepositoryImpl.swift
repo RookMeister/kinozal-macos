@@ -61,15 +61,18 @@ struct AccountRepositoryImpl: AccountRepository {
     }
 
     func saveWatchingState(voiceActing: MovieVoiceActing, season: MovieSeason?, episode: MovieEpisode?, position: Int?, total: Int?) async throws -> Bool {
-        try await session.success(AccountService.sendWatching(postId: voiceActing.voiceId, translatorId: voiceActing.translatorId, season: season?.seasonId, episode: episode?.episodeId, currentTime: position, duration: total != 1 ? total : nil), function: "saveWatchingState")
+        defer { SiteRevision.bump() }
+        return try await session.success(AccountService.sendWatching(postId: voiceActing.voiceId, translatorId: voiceActing.translatorId, season: season?.seasonId, episode: episode?.episodeId, currentTime: position, duration: total != 1 ? total : nil), function: "saveWatchingState")
     }
 
     func switchWatchedItem(item: MovieWatchLater) async throws -> Bool {
-        try await session.success(AccountService.switchWatchedItem(id: item.dataId), function: "switchWatchedItem")
+        defer { SiteRevision.bump() }
+        return try await session.success(AccountService.switchWatchedItem(id: item.dataId), function: "switchWatchedItem")
     }
 
     func removeWatchingItem(item: MovieWatchLater) async throws -> Bool {
-        try await session.success(AccountService.removeWatchingItem(id: item.dataId), function: "removeWatchingItem")
+        defer { SiteRevision.bump() }
+        return try await session.success(AccountService.removeWatchingItem(id: item.dataId), function: "removeWatchingItem")
     }
 
     func getProfile() async throws -> SiteProfile {
@@ -99,35 +102,42 @@ struct AccountRepositoryImpl: AccountRepository {
     }
 
     func createBookmarksCategory(name: String) async throws -> Bookmark {
-        try await session.json(AccountService.createBookmarkCategory(name: name), function: "createBookmarksCategory") { json in
+        defer { SiteRevision.bump() }
+        return try await session.json(AccountService.createBookmarkCategory(name: name), function: "createBookmarksCategory") { json in
             try Bookmark(bookmarkId: json.require("id"), name: name, count: 0)
         }
     }
 
     func changeBookmarksCategoryName(id: Int, newName: String) async throws -> Bool {
-        try await session.success(AccountService.changeBookmarkCategoryName(newName: newName, catId: id), function: "changeBookmarksCategoryName")
+        defer { SiteRevision.bump() }
+        return try await session.success(AccountService.changeBookmarkCategoryName(newName: newName, catId: id), function: "changeBookmarksCategoryName")
     }
 
     func deleteBookmarksCategory(id: Int) async throws -> Bool {
-        try await session.perform(AccountService.deleteBookmarkCategory(catId: id))
+        defer { SiteRevision.bump() }
+        return try await session.perform(AccountService.deleteBookmarkCategory(catId: id))
     }
 
     func addToBookmarks(movieId: String, bookmarkUserCategory: Int) async throws -> Bool {
-        try await session.success(AccountService.addToBookmarks(movieId: movieId, catId: bookmarkUserCategory), function: "addToBookmarks")
+        defer { SiteRevision.bump() }
+        return try await session.success(AccountService.addToBookmarks(movieId: movieId, catId: bookmarkUserCategory), function: "addToBookmarks")
     }
 
     func removeFromBookmarks(movies: [String], bookmarkUserCategory: Int) async throws -> Bool {
-        try await session.success(AccountService.removeFromBookmarks(movies: movies, catId: bookmarkUserCategory), function: "removeFromBookmarks")
+        defer { SiteRevision.bump() }
+        return try await session.success(AccountService.removeFromBookmarks(movies: movies, catId: bookmarkUserCategory), function: "removeFromBookmarks")
     }
 
     func moveBetweenBookmarks(movies: [String], fromBookmarkUserCategory: Int, toBookmarkUserCategory: Int) async throws -> Int {
-        try await session.json(AccountService.moveBetweenBookmarks(movies: movies, fromCatId: fromBookmarkUserCategory, toCatId: toBookmarkUserCategory), function: "moveBetweenBookmarks") { json in
+        defer { SiteRevision.bump() }
+        return try await session.json(AccountService.moveBetweenBookmarks(movies: movies, fromCatId: fromBookmarkUserCategory, toCatId: toBookmarkUserCategory), function: "moveBetweenBookmarks") { json in
             try json.require("moved")
         }
     }
 
     func reorderBookmarksCategories(newOrder: [Bookmark]) async throws -> Bool {
-        try await session.success(AccountService.reorderBookmarksCategories(newOrder: newOrder), function: "reorderBookmarksCategories")
+        defer { SiteRevision.bump() }
+        return try await session.success(AccountService.reorderBookmarksCategories(newOrder: newOrder), function: "reorderBookmarksCategories")
     }
 
     func getVersion() async throws -> String {

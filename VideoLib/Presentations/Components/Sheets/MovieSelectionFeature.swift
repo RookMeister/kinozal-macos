@@ -28,6 +28,9 @@ struct MovieSelectionFeature {
         /// Where each episode (or the film) of the chosen voice-over was left on this Mac, in seconds (or the player's
         /// `watchedMark`), by `positionKey`: «Продолжить с 12:34», the ticks and the progress bar on the episodes.
         var positions: [String: Double] = [:]
+        /// КиноЗал: the title's «Просмотрен» tick as the site has it (nil: not signed in, or the title isn't in the
+        /// site's list): the watched button on the banner shows this before this Mac's own marks.
+        var siteWatched: Bool?
         /// Each one's real length where the player saved it (by the same key), for the progress bars.
         var durations: [String: Double] = [:]
 
@@ -114,8 +117,19 @@ struct MovieSelectionFeature {
             return episodeIndex < stopEpisode
         }
 
-        /// КиноЗал: the chosen episode (or the film) is already marked watched.
-        var isSelectionWatched: Bool {
+        /// КиноЗал: something of this title was played or chosen here before, it's in the site's continue list, or
+        /// the site's mark is past the very first episode (watched elsewhere) — the chosen episode is then «where you
+        /// are»; before that it's only the first one, picked for you.
+        var isStarted: Bool {
+            if selectPosition != nil || !positions.isEmpty || siteWatched != nil { return true }
+            guard Defaults[.isLoggedIn], let stop = details?.series.map(Stop.init), let first = seasons?.first else { return false }
+            return stop.season != first.seasonId || stop.episode != first.episodes.first?.episodeId
+        }
+
+        /// КиноЗал: the banner's watched button — the title's tick on the site where it has one, else this Mac's mark
+        /// on the film (or, for a series, on the chosen episode).
+        var isTitleWatched: Bool {
+            if let siteWatched { return siteWatched }
             if let season = selectedSeason, let episode = selectedEpisode { return isWatched(season, episode) }
             guard details?.series == nil, let position = positions[Self.positionKey(nil, nil)] else { return false }
             return isFinished(position)
@@ -163,8 +177,16 @@ struct MovieSelectionFeature {
         case refreshPositions
         case positionsRefreshed(SavedPlaces, SelectPosition?)
         case rememberSelection
-        /// КиноЗал: «Отметить просмотренным» без просмотра — на этом Mac и на сайте (nil, nil: фильм).
-        case markWatched(MovieSeason?, MovieEpisode?)
+        /// КиноЗал: marks an episode (nil, nil: the film) watched without playing it, or takes the mark back — on this
+        /// Mac and on the site.
+        case setWatched(Bool, MovieSeason?, MovieEpisode?)
+        /// The banner's button (see isTitleWatched): a film as setWatched; a series in the site's list only ticked
+        /// there, as a whole; one that isn't, by the chosen episode.
+        case setTitleWatched(Bool)
+        /// The title's tick on the site, read when the page opens and after each press.
+        case siteWatchedLoaded(Bool?)
+        /// Back on the page after the app changed something on the site: the tick and the places read again.
+        case refreshSite
         case showError(any Error)
     }
 
@@ -219,8 +241,34 @@ struct MovieSelectionFeature {
                     }
 
                     await send(.detailsLoaded(result), animation: .easeInOut)
+
+                    if case let .success((details, _)) = result, let titleId = details.movieId.id {
+                        await send(.siteWatchedLoaded(await Self.readSiteWatched(titleId)))
+                    }
                 }
                 .cancellable(id: CancelID.details, cancelInFlight: true)
+
+            case let .setTitleWatched(watched):
+                guard state.details?.series != nil else { return setWatched(watched, nil, nil, state: &state) }
+                guard state.siteWatched != nil, let titleId = state.details?.movieId.id else {
+                    return setWatched(watched, state.selectedSeason, state.selectedEpisode, state: &state)
+                }
+                state.siteWatched = watched
+                return .run { send in
+                    let site = await SiteWatchedQueue.shared.run { () async -> Bool? in await SiteWatchedQueue.tick(titleId: titleId, to: watched) }
+                    await send(.siteWatchedLoaded(await site.value))
+                }
+
+            case .refreshSite:
+                guard let titleId = state.details?.movieId.id else { return .none }
+                return .merge(
+                    .send(.refreshPositions),
+                    .run { send in await send(.siteWatchedLoaded(await Self.readSiteWatched(titleId))) }
+                )
+
+            case let .siteWatchedLoaded(watched):
+                state.siteWatched = watched
+                return .none
 
             case let .detailsLoaded(.success((details, selectPosition))):
                 state.details = details
@@ -358,53 +406,8 @@ struct MovieSelectionFeature {
 
                 return .none
 
-            case let .markWatched(season, episode):
-                guard let acting = state.selectedActing else { return .none }
-                let key = State.positionKey(season, episode)
-                // The player's real length where it saved one, else the site's; a guess when neither is known.
-                let duration = state.durations[key] ?? state.nominalDuration ?? 45 * 60
-                state.positions[key] = PlayerFeature.watchedMark
-                // MyShows (with a token and the setting on): marked there as watched too.
-                let myShowsItem = state.details.map { MyShowsItem(details: $0, season: season, episode: episode, acting: acting) }
-
-                return .run { send in
-                    if let myShowsItem {
-                        Task.detached { await MyShowsScrobbler.shared.markWatched(myShowsItem) }
-                    }
-
-                    try? await database.write { db in
-                        try PlayerPosition
-                            .upsert {
-                                PlayerPosition.Draft(
-                                    id: PlayerPosition.ID(id: acting.voiceId, acting: acting.translatorId, season: season?.seasonId, episode: episode?.episodeId),
-                                    position: PlayerFeature.watchedMark,
-                                    duration: duration
-                                )
-                            }
-                            .execute(db)
-                        try WatchHistory
-                            .upsert {
-                                WatchHistory.Draft(
-                                    id: acting.voiceId,
-                                    acting: acting.translatorId,
-                                    season: season?.seasonId ?? "",
-                                    episode: episode?.episodeId ?? "",
-                                    position: PlayerFeature.watchedMark,
-                                    duration: duration,
-                                    updatedAt: Date().timeIntervalSince1970
-                                )
-                            }
-                            .execute(db)
-                    }
-
-                    // The site counts it watched the way it does when the player reaches the end: position = length.
-                    if Defaults[.isLoggedIn] {
-                        let total = Int(duration.rounded())
-                        _ = try? await saveWatchingStateUseCase(voiceActing: acting, season: season, episode: episode, position: total, total: total)
-                    }
-
-                    await send(.refreshPositions)
-                }
+            case let .setWatched(watched, season, episode):
+                return setWatched(watched, season, episode, state: &state)
 
             case .rememberSelection:
                 guard let selectedActing = state.selectedActing else { return .none }
@@ -428,6 +431,73 @@ struct MovieSelectionFeature {
                     }
                 }
             }
+        }
+    }
+
+
+    /// The title's tick as the site has it now (in turn with any being set).
+    private static func readSiteWatched(_ titleId: String) async -> Bool? {
+        await SiteWatchedQueue.shared.run { () async -> Bool? in await SiteWatchedQueue.tick(titleId: titleId, to: nil) }.value
+    }
+
+    /// Watched or not, without playing: this Mac's saved place (and «Продолжить просмотр»), MyShows, and the site — the
+    /// position it keeps and, for a film, its «Просмотрен» tick (see SiteWatchedQueue).
+    private func setWatched(_ watched: Bool, _ season: MovieSeason?, _ episode: MovieEpisode?, state: inout State) -> Effect<Action> {
+        guard let acting = state.selectedActing else { return .none }
+        let key = State.positionKey(season, episode)
+        let isFilm = season == nil && episode == nil
+        let filmId = isFilm ? state.details?.movieId.id : nil
+        let id = PlayerPosition.ID(id: acting.voiceId, acting: acting.translatorId, season: season?.seasonId, episode: episode?.episodeId)
+        // The player's real length where it saved one, else the site's; a guess when neither is known.
+        let duration = state.durations[key] ?? state.nominalDuration ?? 45 * 60
+        let myShowsItem = watched ? state.details.map { MyShowsItem(details: $0, season: season, episode: episode, acting: acting) } : nil
+
+        state.positions[key] = watched ? PlayerFeature.watchedMark : nil
+        if isFilm, state.siteWatched != nil { state.siteWatched = watched }
+
+        return .run { send in
+            if let myShowsItem {
+                Task.detached { await MyShowsScrobbler.shared.markWatched(myShowsItem) }
+            }
+
+            try? await database.write { db in
+                if watched {
+                    try PlayerPosition
+                        .upsert { PlayerPosition.Draft(id: id, position: PlayerFeature.watchedMark, duration: duration) }
+                        .execute(db)
+                    try WatchHistory
+                        .upsert {
+                            WatchHistory.Draft(
+                                id: id.id, acting: id.acting, season: id.season, episode: id.episode,
+                                position: PlayerFeature.watchedMark, duration: duration, updatedAt: Date().timeIntervalSince1970
+                            )
+                        }
+                        .execute(db)
+                } else {
+                    try PlayerPosition
+                        .where { $0.id.id.eq(id.id) && $0.id.acting.eq(id.acting) && $0.id.season.eq(id.season) && $0.id.episode.eq(id.episode) }
+                        .delete()
+                        .execute(db)
+                    try WatchHistory
+                        .where { $0.id.eq(id.id) && $0.season.eq(id.season) && $0.episode.eq(id.episode) }
+                        .delete()
+                        .execute(db)
+                }
+            }
+
+            // Marking: the site counts it watched the way it does when the player reaches the end (position = length).
+            let total = Int(duration.rounded())
+            let site = await SiteWatchedQueue.shared.run { () async -> Bool? in
+                guard Defaults[.isLoggedIn] else { return nil }
+                if watched {
+                    _ = try? await SaveWatchingStateUseCase()(voiceActing: acting, season: season, episode: episode, position: total, total: total)
+                }
+                guard let filmId else { return nil }
+                return await SiteWatchedQueue.tick(titleId: filmId, to: watched)
+            }
+            if filmId != nil { await send(.siteWatchedLoaded(await site.value)) }
+
+            await send(.refreshPositions)
         }
     }
 
@@ -561,3 +631,4 @@ struct SavedPlaces: Equatable, Sendable {
     var positions: [String: Double]
     var durations: [String: Double]
 }
+

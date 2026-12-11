@@ -39,12 +39,16 @@ struct CategoriesTypeView: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                Image(systemName: "trophy.fill")
-                    .foregroundStyle(KP.sun)
-                Text(verbatim: type.best.name)
-                    .font(KP.font(14, .semibold))
-                    .foregroundStyle(KP.fg80)
+            // Wraps onto a second line in a narrow window instead of pushing the page wider than it is.
+            FlowLayout(spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "trophy.fill")
+                        .foregroundStyle(KP.sun)
+                    Text(verbatim: type.best.name)
+                        .font(KP.font(14, .semibold))
+                        .foregroundStyle(KP.fg80)
+                }
+                .frame(height: 30)
 
                 Picker(selection: $bestGenre) {
                     ForEach(type.best.genres) { genre in
@@ -76,9 +80,9 @@ struct CategoriesTypeView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(KP.surface))
-            .fixedSize()
         }
         .padding(.horizontal, KP.gutter)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

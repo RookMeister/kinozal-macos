@@ -47,5 +47,31 @@ expect(LayoutMath.restoredFrame(CGRect(x: 3000, y: 0, width: 2000, height: 1200)
 expect(LayoutMath.restoredFrame(CGRect(x: 3000, y: 100, width: 1200, height: 800), minSize: smallest, screens: [screen], main: screen),
        CGRect(x: 156, y: 72, width: 1200, height: 800), "display gone: same size, centred")
 
+// A season still coming out: watched up to episode 10, the schedule goes on to 13.
+let today = Date(timeIntervalSince1970: 1_800_000_000)
+func day(_ offset: Double) -> Date { today.addingTimeInterval(offset * 86400) }
+let airing = SeasonAiring(season: 2, lastEpisode: 13, lastDay: day(15))
+expect(airing.continues(after: EpisodePlace(season: 2, episode: 10), now: today), true, "more episodes ahead")
+expect(airing.continues(after: EpisodePlace(season: 2, episode: 13), now: today), false, "on the season's last episode")
+expect(airing.continues(after: EpisodePlace(season: 3, episode: 1), now: today), false, "another season")
+expect(airing.continues(after: EpisodePlace(season: 2, episode: 12), now: day(40)), true, "aired lately, still on its way")
+expect(airing.continues(after: EpisodePlace(season: 2, episode: 12), now: day(50)), false, "aired long ago, never came")
+expect(SeasonAiring(season: 2, lastEpisode: nil, lastDay: nil).continues(after: EpisodePlace(season: 2, episode: 1), now: today), false, "no schedule")
+
+// «N сезон M серия».
+expect(EpisodePlace("1 сезон 7 серия (Дубляж)"), EpisodePlace(season: 1, episode: 7), "a card's line")
+expect(EpisodePlace("Дубляж"), nil, "a film's line")
+expect(EpisodePlace(season: "(2 сезон)", episode: "05 серия"), EpisodePlace(season: 2, episode: 5), "a text for each")
+expect(EpisodePlace(season: 1, episode: 12) < EpisodePlace(season: 2, episode: 1), true, "a later season comes after")
+expect(EpisodePlace(season: 2, episode: 3) < EpisodePlace(season: 2, episode: 10), true, "by number, not by letters")
+
+// Bookmark folders that are the «Буду смотреть» list.
+for name in ["Буду смотреть", "  буду   смотреть ", "Посмотреть", "Хочу посмотреть", "Смотреть позже", "На потом", "Watch later"] {
+    expect(PlannedFolder.matches(name), true, "planned: \(name)")
+}
+for name in ["Не буду смотреть", "Посмотрел", "Уже посмотрел", "Любимое", "Аниме", "Пересмотреть", "Смотрю"] {
+    expect(PlannedFolder.matches(name), false, "not planned: \(name)")
+}
+
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)

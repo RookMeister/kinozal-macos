@@ -20,6 +20,7 @@ struct CategoriesView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .kpBelowTopBar()
             .padding(.bottom, metrics.screenBottom)
         }

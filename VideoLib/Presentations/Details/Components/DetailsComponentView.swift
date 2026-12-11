@@ -29,7 +29,6 @@ struct DetailsComponentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Default(.isLoggedIn) private var isLoggedIn
-    @Default(.mirror) private var mirror
 
     @State private var franchiseExpanded = false
     /// «Смотреть» or an episode was pressed before its stream was in: play once it is.
@@ -461,16 +460,18 @@ struct DetailsComponentView: View {
         if details.available, let selection = store.selection, selection.details != nil,
            details.series == nil || selection.selectedEpisode != nil
         {
-            let watched = selection.isSelectionWatched
+            let watched = selection.isTitleWatched
+            // A series in the site's list: ticked there as a whole (its episodes are marked from their own menu).
+            let wholeSeries = details.series != nil && selection.siteWatched != nil
             Button {
-                store.send(.selection(.markWatched(selection.selectedSeason, selection.selectedEpisode)))
+                // A switch: pressed again, it takes the mark back.
+                store.send(.selection(.setTitleWatched(!watched)))
             } label: {
                 Image(systemName: watched ? "checkmark.circle.fill" : "checkmark.circle")
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(KPIconButtonStyle())
-            .disabled(watched)
-            .help(watched ? "Уже просмотрено" : details.series == nil ? "Отметить фильм просмотренным" : "Отметить серию просмотренной")
+            .help(watched ? "Просмотрено: снять отметку" : details.series == nil ? "Отметить фильм просмотренным" : wholeSeries ? "Отметить сериал просмотренным" : "Отметить серию просмотренной")
         }
 
         if details.available, downloader.isRunning {
@@ -504,12 +505,6 @@ struct DetailsComponentView: View {
                 }
             }
         #endif
-
-        ShareLink(item: mirror.appending(path: store.id, directoryHint: .notDirectory)) {
-            Image(systemName: "square.and.arrow.up")
-        }
-        .buttonStyle(KPIconButtonStyle())
-        .help("Поделиться")
     }
 
     // MARK: - Facts

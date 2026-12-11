@@ -170,15 +170,16 @@ struct HomeView: View {
                 // As in the TV app: arrows at the edges, shown while the pointer is on the banner; they go round.
                 if store.slides.count > 1 {
                     HStack {
-                        HeroArrow(symbol: "chevron.left", help: "Предыдущий") {
+                        // As Apple TV's: bare chevrons at the edges, a glass pill under the pointer.
+                        KPEdgeArrow(left: true, help: "Предыдущий", backed: false) {
                             store.send(.heroSelected((store.heroIndex - 1 + store.slides.count) % store.slides.count), animation: .easeInOut(duration: 0.5))
                         }
                         Spacer()
-                        HeroArrow(symbol: "chevron.right", help: "Следующий") {
+                        KPEdgeArrow(left: false, help: "Следующий", backed: false, tint: .white) {
                             store.send(.heroSelected((store.heroIndex + 1) % store.slides.count), animation: .easeInOut(duration: 0.5))
                         }
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 8)
                     .opacity(store.heroHeld ? 1 : 0)
                     .animation(.easeInOut(duration: 0.2), value: store.heroHeld)
                 }
@@ -236,32 +237,6 @@ extension MovieDetailed {
         if let kpRating { ratings.append(("КП", KP.ratingText(kpRating.value))) }
         if ratings.isEmpty, let rating { ratings.append(("Сайт", KP.ratingText(rating))) }
         return ratings
-    }
-}
-
-/// A banner's arrow: a round dark glass button with a chevron.
-private struct HeroArrow: View {
-    let symbol: String
-    let help: String
-    let action: () -> Void
-
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(.black.opacity(hover ? 0.55 : 0.35)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .scaleEffect(hover ? 1.06 : 1)
-        .onHover { hover = $0 }
-        .animation(.snappy(duration: 0.15), value: hover)
-        .help(help)
-        .accessibilityLabel(help)
     }
 }
 

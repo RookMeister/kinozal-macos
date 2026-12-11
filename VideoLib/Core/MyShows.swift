@@ -82,8 +82,6 @@ struct MyShowsItem: Sendable, Hashable {
     var runtime: Int?
     private(set) var dubTeam: String?
 
-    var isEpisode: Bool { season != nil && episode != nil }
-
     /// «Фильм», «2 сезон, 5 серия».
     var label: String {
         if let season, let episode { return "\(title) · \(season) сезон, \(episode) серия" }

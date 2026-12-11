@@ -12,6 +12,8 @@ struct BookmarksFeature {
     @ObservableState
     struct State: Equatable {
         var bookmarks: DataState<[Bookmark]> = .idle
+        /// КиноЗал: SiteRevision when the folders came in; shown again after a change on the site, they're read anew.
+        var siteRevision = 0
         var movies: DataState<[MovieSimple]> = .data([])
         var paginationState: DataPaginationState = .idle
 
@@ -98,7 +100,10 @@ struct BookmarksFeature {
                 return .none
 
             case .onAppear:
-                guard state.bookmarks.needsLoad else { return .none }
+                guard state.bookmarks.needsLoad else {
+                    guard state.bookmarks.data != nil, state.siteRevision != SiteRevision.current else { return .none }
+                    return .send(.reloadBookmarks(reset: false))
+                }
 
                 return .send(.reloadBookmarks(reset: false))
 
@@ -123,6 +128,7 @@ struct BookmarksFeature {
                 )
 
             case let .bookmarksLoaded(.success(bookmarks)):
+                state.siteRevision = SiteRevision.current
                 state.bookmarks = .data(bookmarks)
 
                 return .none

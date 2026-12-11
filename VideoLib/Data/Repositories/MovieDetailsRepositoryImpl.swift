@@ -51,10 +51,6 @@ struct MovieDetailsRepositoryImpl: MovieDetailsRepository {
         try await session.string(MovieDetailsService.getSeriesSeasons(movieId: movieId, voiceActing: voiceActing, favs: favs), parse: MovieDetailsParser.parseSeriesSeasons)
     }
 
-    func getMovieTrailerId(movieId: String) async throws -> String {
-        try await session.string(MovieDetailsService.getMovieTrailer(id: movieId), parse: MovieDetailsParser.parseTrailerId)
-    }
-
     func getCommentsPage(movieId: String, page: Int) async throws -> [Comment] {
         let skin = await SiteSkin.shared.value(using: session)
         return try await session.string(MovieDetailsService.getComments(movieId: movieId, page: page, type: nil, commentId: nil, skin: skin), parse: MovieDetailsParser.parseComments)

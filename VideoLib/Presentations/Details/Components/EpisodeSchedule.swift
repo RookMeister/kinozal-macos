@@ -1,6 +1,6 @@
 import Foundation
 
-/// The site's release schedule, read for a title's page: an episode's name and date by its numbers («1 сезон 5
+/// The site's release schedule, read for a title's page and the player: an episode's name and date by its numbers («1 сезон 5
 /// серия»), the next release, and the episodes announced but not out yet.
 struct EpisodeSchedule: Equatable {
     struct Entry: Equatable {
@@ -15,19 +15,17 @@ struct EpisodeSchedule: Equatable {
         let title: String
     }
 
-    private let entries: [String: Entry]
+    private let entries: [EpisodePlace: Entry]
 
     init(_ schedule: [SeriesScheduleGroup]?) {
-        var entries: [String: Entry] = [:]
+        var entries: [EpisodePlace: Entry] = [:]
         for item in schedule?.flatMap(\.items) ?? [] {
-            guard let match = item.title.firstMatch(of: #/(\d+)\s*сезон\s*(\d+)\s*серия/#.ignoresCase()),
-                  let season = Int(match.1), let episode = Int(match.2)
-            else { continue }
+            guard let place = EpisodePlace(item.title) else { continue }
             let name = [item.russianEpisodeName, item.originalEpisodeName ?? ""]
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first { !$0.isEmpty && $0 != "-" && $0 != "—" && !Self.isGeneric($0) }
             let date = item.releaseDate.trimmingCharacters(in: .whitespacesAndNewlines)
-            entries["\(season)-\(episode)"] = Entry(season: season, episode: episode, name: name, date: date, day: Self.day(from: date), title: item.title)
+            entries[place] = Entry(season: place.season, episode: place.episode, name: name, date: date, day: Self.day(from: date), title: item.title)
         }
         self.entries = entries
     }
@@ -35,7 +33,7 @@ struct EpisodeSchedule: Equatable {
     /// The entry for an episode, its numbers as the site gives them («01» and «1» meet).
     func entry(season: String, episode: String) -> Entry? {
         guard let season = Int(season), let episode = Int(episode) else { return nil }
-        return entries["\(season)-\(episode)"]
+        return entries[EpisodePlace(season: season, episode: episode)]
     }
 
     /// «Новая серия 26 ноября · 1 сезон 8 серия» («сегодня» for today's): the nearest dated entry from today on,
@@ -63,6 +61,12 @@ struct EpisodeSchedule: Equatable {
         return entries.values
             .filter { $0.season == seasonNumber && $0.episode > last && ($0.day ?? .distantFuture) >= since }
             .sorted { $0.episode < $1.episode }
+    }
+
+    /// How far the schedule takes a season: its last dated episode.
+    func airing(season: Int) -> SeasonAiring {
+        let last = entries.values.filter { $0.season == season && $0.day != nil }.max { $0.episode < $1.episode }
+        return SeasonAiring(season: season, lastEpisode: last?.episode, lastDay: last?.day)
     }
 
     /// Whether an entry's day has come (it aired; the voice-over may still be on its way).

@@ -1,14 +1,13 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// «Досмотреть»: the site's continue list, what's started first, narrowed by the pills (not finished, series, films)
-/// and by lists beside them («Смотрю», «Буду смотреть», «Перестал смотреть», «Просмотрен»). A click opens the page;
+/// «Досмотреть»: the site's continue list, what's started first, narrowed by the pills (series, films)
+/// and by the list chosen in the sidebar («Смотрю», «Буду смотреть», «Перестал смотреть», «Просмотрен»). A click opens the page;
 /// right-click a poster to go on watching, move it to another list, mark it watched or take it off.
 struct WatchingLaterView: View {
     @Bindable var store: StoreOf<WatchingLaterFeature>
 
     @Environment(\.kpMetrics) private var metrics
-    @Environment(\.kpWatchHistory) private var history
 
     var body: some View {
         ScrollView(.vertical) {
@@ -67,9 +66,6 @@ struct WatchingLaterView: View {
         .onAppear {
             store.send(.onAppear)
         }
-        .onChange(of: history, initial: true) {
-            store.send(.historyChanged(history))
-        }
         .alert($store.scope(state: \.alert, action: \.alert))
         .dialogSeverity(.critical)
         .kpScreenBackground()
@@ -79,7 +75,7 @@ struct WatchingLaterView: View {
     private var filters: some View {
         let movies = (store.movies.data ?? []).filter { store.segment == nil || store.segments[$0.watchLaterId] == store.segment }
         return FlowLayout(spacing: 8) {
-            ForEach([WatchingLaterFeature.Filter.all, .series, .films]) { filter in
+            ForEach(WatchingLaterFeature.Filter.allCases) { filter in
                 KPPill(
                     title: filter.title,
                     detail: "\(movies.filter(filter.includes).count)",

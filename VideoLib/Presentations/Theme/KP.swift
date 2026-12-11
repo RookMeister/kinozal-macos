@@ -336,10 +336,7 @@ struct KPSectionLink: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 KPSectionTitle(title: title, count: count)
-                Image(systemName: "chevron.right")
-                    .font(KP.font(metrics.section * 0.78, .bold))
-                    .foregroundStyle(hover ? KP.fg : KP.fg38)
-                    .offset(x: hover ? 2 : 0)
+                KPTitleChevron(hover: hover)
             }
             .contentShape(Rectangle())
         }
@@ -347,6 +344,58 @@ struct KPSectionLink: View {
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.15), value: hover)
         .accessibilityLabel(Text(verbatim: "\(title), все"))
+    }
+}
+
+/// Apple TV's arrow at a row's or a banner's edge: a tall, thin chevron on a narrow glass pill (`backed`: the pill is
+/// always there, as on rows; otherwise only under the pointer, as on the banner).
+struct KPEdgeArrow: View {
+    let left: Bool
+    let help: String
+    var backed = true
+    /// The chevron's colour where there's no pill under it (over a picture: white).
+    var tint: Color = KP.fg
+    let action: () -> Void
+
+    @State private var hover = false
+
+    var body: some View {
+        let pill = backed || hover
+        Button(action: action) {
+            Image(systemName: left ? "chevron.left" : "chevron.right")
+                .font(.system(size: 26, weight: .light))
+                .scaleEffect(x: 0.7, y: 1.1)
+                .foregroundStyle(pill ? KP.fg80 : tint)
+                .shadow(color: pill || tint != .white ? .clear : .black.opacity(0.35), radius: 4)
+                .frame(width: 30, height: 56)
+                .background {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(.regularMaterial)
+                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(KP.fg.opacity(hover ? 0.08 : 0)))
+                        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                        .opacity(pill ? 1 : 0)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+/// The chevron after a section title («Далее ›», «Сезон 2 ›»), as Apple TV's: as tall as the title, grey, darker under
+/// the pointer.
+struct KPTitleChevron: View {
+    let hover: Bool
+    @Environment(\.kpMetrics) private var metrics
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(KP.font(metrics.section * 0.9, .semibold))
+            .foregroundStyle(hover ? KP.fg : KP.fg55)
+            .offset(x: hover ? 2 : 0)
     }
 }
 
@@ -364,10 +413,7 @@ struct KPSectionMenu<Items: View>: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 KPSectionTitle(title: title)
-                Image(systemName: "chevron.right")
-                    .font(KP.font(metrics.section * 0.78, .bold))
-                    .foregroundStyle(hover ? KP.fg : KP.fg38)
-                    .offset(x: hover ? 2 : 0)
+                KPTitleChevron(hover: hover)
             }
             .contentShape(Rectangle())
         }

@@ -1,10 +1,10 @@
 #!/bin/bash
-# Compiles the layout arithmetic with its checks and runs them (no app build needed): ./scripts/tests/run.sh
+# Compiles the layout and season arithmetic with its checks and runs them (no app build needed): ./scripts/tests/run.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 # The checks are a script (top-level code): it has to be the file named main.swift.
 cp scripts/tests/LayoutMathTests.swift "$OUT/main.swift"
-swiftc -O VideoLib/Core/LayoutMath.swift "$OUT/main.swift" -o "$OUT/tests"
+swiftc -O VideoLib/Core/LayoutMath.swift VideoLib/Core/EpisodePlace.swift VideoLib/Core/SeasonAiring.swift VideoLib/Core/PlannedFolder.swift "$OUT/main.swift" -o "$OUT/tests"
 "$OUT/tests"

@@ -43,7 +43,15 @@ struct ContentView: View {
         .frame(minWidth: 1100, minHeight: 680)
         .kpMetricsFromWindow()
         .environment(\.kpScrollState, scrollState)
-        .environment(\.kpWatchHistory, KPWatchHistory(byId: Dictionary(watchHistory.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })))
+        .environment(\.kpWatchHistory, history)
+        // Here rather than on the library's page: the sidebar's counts need it from the start.
+        .onChange(of: history, initial: true) {
+            store.send(.watchingLater(.historyChanged(history)))
+        }
+    }
+
+    private var history: KPWatchHistory {
+        KPWatchHistory(byId: Dictionary(watchHistory.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last }))
     }
 
     private var detail: some View {
@@ -64,15 +72,16 @@ struct ContentView: View {
                     }
             } destination: { pathStore in
                 PathView(store: pathStore)
+                    // The stack doesn't hand its environment down to the pages pushed on it: without this, links on a
+                    // title's page (the franchise, the cast) open nothing.
+                    .environment(\.kpNavigate, navigate)
                     .kpScreenChrome()
                     .toolbar {
                         // In the window's own bar, as Apple TV's: on the traffic lights' line, the system's glass circle.
                         ToolbarItem(placement: .navigation) { backButton }
                     }
             }
-            .environment(\.kpNavigate, KPNavigateAction(id: ObjectIdentifier(pageFade)) { [store, pageFade] route in
-                pageFade.run(key: route) { store.send(.pushRoute(route)) }
-            })
+            .environment(\.kpNavigate, navigate)
             .onChange(of: store.pendingRoute) { _, pending in
                 // A push decided by a feature (a banner's «Подробнее», a link on a title's page) goes the same way.
                 guard let pending else { return }
@@ -104,6 +113,13 @@ struct ContentView: View {
         // The window bar is see-through: the banner runs up under the back button, as on Apple TV.
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .background(KP.bg)
+    }
+
+    /// Opening a title, list or person: pushed under the page fade.
+    private var navigate: KPNavigateAction {
+        KPNavigateAction(id: ObjectIdentifier(pageFade)) { [store, pageFade] route in
+            pageFade.run(key: route) { store.send(.pushRoute(route)) }
+        }
     }
 
     /// Back, on every pushed page: the window bar's round button at the page's top-left (⌘[ too).

@@ -97,10 +97,22 @@ struct AppFeature {
 
                 return .none
 
+            // Home asks for the continue list at launch and on every visit: the library (its counts in the sidebar) is
+            // sorted from the same answer, without waiting for its page to open.
+            case let .home(.continueLoaded(.success(movies))):
+                return .send(.watchingLater(.moviesLoaded(.success(movies))))
+
+            case let .home(.updatesLoaded(.success(groups))):
+                return .send(.watchingLater(.updatesLoaded(groups)))
+
             case let .home(.delegate(.push(route))):
                 state.pendingRoute = PendingRoute(route: route)
 
                 return .none
+
+            // «В закладки» on a title's page: its folder may be the «Буду смотреть» one (see PlannedFolder).
+            case .path(.element(_, .details(.destination(.presented(.bookmarks(.toggled(_, _, .success(true)))))))):
+                return .send(.watchingLater(.reloadPlanned))
 
             case let .path(.element(_, action)):
                 guard let route = action.route else { return .none }
@@ -212,6 +224,11 @@ struct AppFeature {
                 if !isLoggedIn, state.selectedTab.needAccount {
                     state.selectedTab = .home
                 }
+
+                // Another account's library: nothing is left of the last one's.
+                let history = state.watchingLater.history
+                state.watchingLater = WatchingLaterFeature.State()
+                state.watchingLater.history = history
 
                 // Signed in or out: Home's banner, rows and «Продолжить просмотр» are different now (the site may
                 // show some title pages to signed-in viewers only).

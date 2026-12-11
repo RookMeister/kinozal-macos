@@ -21,3 +21,8 @@ struct SeriesUpdateItem: Identifiable, Hashable {
         self.id = id
     }
 }
+
+extension SeriesUpdateItem {
+    /// «(2 сезон)», «5 серия» by number.
+    var place: EpisodePlace? { EpisodePlace(season: season, episode: releasedEpisode) }
+}

@@ -12,11 +12,6 @@ struct NextTimerView: View {
         nextCard
     }
 
-    /// The next-episode card is on screen (not under the pause screen).
-    private var nextCardShown: Bool {
-        store.nextTimer != nil && store.isSeries && store.nextEpisode != nil && !store.isPauseScreenShown
-    }
-
     private var nextCard: some View {
         Group {
             if let nextTimer = store.nextTimer, store.isSeries, let (season, episode) = store.nextEpisode {

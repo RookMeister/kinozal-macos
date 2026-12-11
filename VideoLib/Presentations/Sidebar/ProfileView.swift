@@ -137,9 +137,8 @@ struct ProfileView: View {
 
     /// «Смотрю 10 · Просмотрено 214 · Перестал 38».
     private var listsLine: String {
-        let segments = store.watchingLater.segments.values
         guard store.watchingLater.movies.data != nil else { return "Загружается…" }
-        let count = { (segment: WatchingSegment) in segments.count { $0 == segment } }
+        let count = { (segment: WatchingSegment) in store.watchingLater.count(segment) ?? 0 }
         return "Смотрю \(count(.watching)) · Буду \(count(.planned)) · Перестал \(count(.dropped)) · Просмотрено \(count(.watched))"
     }
 

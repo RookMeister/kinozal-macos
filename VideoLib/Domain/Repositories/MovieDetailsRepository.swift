@@ -11,8 +11,6 @@ protocol MovieDetailsRepository: Sendable {
 
     func getSeriesSeasons(movieId: String, voiceActing: MovieVoiceActing, favs: String) async throws -> [MovieSeason]
 
-    func getMovieTrailerId(movieId: String) async throws -> String
-
     func getCommentsPage(movieId: String, page: Int) async throws -> [Comment]
 
     func getComment(movieId: String, commentId: String) async throws -> Comment

@@ -20,6 +20,9 @@ struct DetailsFeature {
         let poster: String?
 
         var details: DataState<MovieDetailed> = .idle
+        /// КиноЗал: SiteRevision when the page came in: shown again after the app changed something on the site, it
+        /// asks again for what the site keeps (the bookmarks, the tick, the places).
+        var siteRevision = 0
         /// From Rutube (see RutubeTrailers); its stream once «Трейлер» is pressed.
         var trailer: RutubeTrailers.Trailer?
         /// The trailer is being looked for: its button keeps its place (dimmed), so the row doesn't shift when it's found.
@@ -91,14 +94,17 @@ struct DetailsFeature {
     var body: some ReducerOf<Self> {
         BindingReducer()
 
-
         Reduce { state, action in
             switch action {
             case .binding:
                 return .none
 
             case .onAppear:
-                guard state.details.needsLoad else { return .none }
+                guard state.details.needsLoad else {
+                    guard state.details.data != nil, state.siteRevision != SiteRevision.current else { return .none }
+                    state.siteRevision = SiteRevision.current
+                    return .merge(loadBookmarkState(state), .send(.selection(.refreshSite)))
+                }
 
                 return .send(.reload)
 
@@ -122,15 +128,10 @@ struct DetailsFeature {
 
             case let .detailsLoaded(.success(details)):
                 state.details = .data(details)
+                state.siteRevision = SiteRevision.current
                 state.trailerSearching = state.trailer == nil
 
-                // Whether it's bookmarked: the folders come with the page, asked for once it's in.
-                let bookmarks: Effect<Action> = Defaults[.isLoggedIn] ? .run { [id = state.id] send in
-                    let result = await Result { try await getMovieBookmarksUseCase(movieId: id) }
-
-                    await send(.bookmarkStateLoaded(result), animation: .smooth(duration: 0.3))
-                }
-                .cancellable(id: CancelID.bookmarks, cancelInFlight: true) : .none
+                let bookmarks = loadBookmarkState(state)
 
                 guard details.available, details.voiceActing?.isEmpty == false else {
                     state.autoWatch = false
@@ -285,6 +286,18 @@ struct DetailsFeature {
         .ifLet(\.selection, action: \.selection) {
             MovieSelectionFeature()
         }
+    }
+
+    /// Whether it's bookmarked: the folders come with the page, asked for once it's in (and again after a change).
+    private func loadBookmarkState(_ state: State) -> Effect<Action> {
+        guard Defaults[.isLoggedIn] else { return .none }
+
+        return .run { [id = state.id] send in
+            let result = await Result { try await getMovieBookmarksUseCase(movieId: id) }
+
+            await send(.bookmarkStateLoaded(result), animation: .smooth(duration: 0.3))
+        }
+        .cancellable(id: CancelID.bookmarks, cancelInFlight: true)
     }
 }
 

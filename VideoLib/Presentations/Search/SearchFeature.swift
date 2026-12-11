@@ -60,7 +60,13 @@ struct SearchFeature {
         Reduce { state, action in
             switch action {
             case .binding(\.query):
-                return debounce(force: state.query.trim().isEmpty)
+                // «Ничего не нашлось» belongs to the last query: while the new one waits out the pause, the placeholders
+                // show instead (results of the last query, if there were any, stay until the new ones come).
+                let query = state.query.trim()
+                if !query.isEmpty, query != state.loadedQuery, state.movies.data?.isEmpty == true {
+                    state.movies = .loading
+                }
+                return debounce(force: query.isEmpty)
 
             case .binding:
                 return .none
@@ -82,7 +88,8 @@ struct SearchFeature {
             case let .search(force):
                 let query = state.query.trim()
 
-                guard force || query != state.loadedQuery || state.movies.error != nil else { return .none }
+                // Also again when no results are shown (an error, or the placeholders put up while typing).
+                guard force || query != state.loadedQuery || state.movies.data == nil else { return .none }
 
                 state.loadedQuery = query
                 state.paginationState = .idle
@@ -134,6 +141,8 @@ struct SearchFeature {
 
             case let .recentTapped(query):
                 state.query = query
+                // Set past the binding, so the last query's «Ничего не нашлось» is cleared here too.
+                if query.trim() != state.loadedQuery { state.movies = .loading }
 
                 return debounce(force: true)
 

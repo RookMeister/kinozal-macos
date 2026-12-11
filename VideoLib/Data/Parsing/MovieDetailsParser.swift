@@ -145,10 +145,6 @@ class MovieDetailsParser {
         try SwiftSoup.parseHTML(from, Defaults[.mirror].absoluteString).checker().getBookmarks()
     }
 
-    static func parseTrailerId(from: String) throws -> String {
-        try from.getTrailerId()
-    }
-
     static func parseMovieVideo(from: String) throws -> MovieVideo {
         try from.getMovieVideo()
     }
@@ -711,22 +707,6 @@ private extension SwiftSoup.Document {
 }
 
 private extension String {
-    func getTrailerId() throws -> String {
-        guard let jsonObject = try? JSONSerialization.jsonObject(with: data(using: .utf8).orThrow(), options: .allowFragments) as? [String: Any] else {
-            throw VideoLibError.parseJson("json", "getTrailerLink")
-        }
-
-        guard let code = jsonObject["code"] as? String else {
-            throw VideoLibError.parseJson("code", "getTrailerLink")
-        }
-
-        return try SwiftSoup.parseHTML(code, Defaults[.mirror].absoluteString)
-            .select("iframe").first().orThrow()
-            .attr("src")
-            .substringAfter("https://www.youtube.com/embed/")
-            .substringBefore("?")
-    }
-
     func getMovieVideo() throws -> MovieVideo {
         guard let jsonObject =
             (try? JSONSerialization.jsonObject(with: data(using: .utf8).orThrow(), options: .allowFragments) as? [String: Any]) ??

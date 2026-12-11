@@ -33,7 +33,11 @@ enum WatchingSegment: String, CaseIterable, Sendable, Hashable, Identifiable {
     }
 
     /// Days of quiet after which a started title counts as dropped.
-    static let droppedAfterDays = 60
+    private static let droppedAfterDays = 60
+
+    static func isRecent(_ activity: Date, now: Date) -> Bool {
+        now.timeIntervalSince(activity) / 86400 <= Double(droppedAfterDays)
+    }
 
     /// Which list a title falls in on its own. Without a date the benefit of the doubt goes to «Смотрю».
     static func classify(_ facts: WatchingFacts, now: Date) -> WatchingSegment {
@@ -43,12 +47,11 @@ enum WatchingSegment: String, CaseIterable, Sendable, Hashable, Identifiable {
         let filmOfUnknownProgress = !facts.isSeries && facts.filmFraction == nil && !facts.playedHere
         guard facts.isStarted || filmOfUnknownProgress else { return .planned }
         if facts.hasNewEpisode { return .watching }
-        // A series watched up to the last episode out (the season's end, nothing more to play) isn't «Смотрю»: it's
-        // watched so far, and comes back to «Смотрю» when a new episode comes out.
-        if facts.caughtUp { return .watched }
+        // A series watched to its season's end isn't «Смотрю»: it's watched so far, and comes back when a new episode
+        // comes out. While the season is still coming out it stays, though there's nothing to play until the next one.
+        if facts.caughtUp { return facts.seasonContinues ? .watching : .watched }
         guard let last = facts.lastActivity else { return .watching }
-        guard now.timeIntervalSince(last) / 86400 > Double(droppedAfterDays) else { return .watching }
-        return .dropped
+        return isRecent(last, now: now) ? .watching : .dropped
     }
 
     /// The list a title was put in by hand, unless it was played since (then it's sorted on its own again) or it's
@@ -71,10 +74,13 @@ struct WatchingOverride: Codable, Hashable, Sendable, Defaults.Serializable {
 }
 
 extension WatchingSegment: Codable {}
+extension SeasonAiring: Defaults.Serializable {}
 
 extension Defaults.Keys {
     /// «Перенести в…», by the title's number on the site.
     static let watchingOverrides = Key<[String: WatchingOverride]>("watching_overrides", default: [:])
+    /// The schedules of the seasons watched up to the last episode out, by the title's number on the site.
+    static let seasonsAiring = Key<[String: SeasonAiring]>("seasons_airing", default: [:])
 }
 
 /// What's known of a title in «Досмотреть»: the site's card (watched, where you are, its date) and this Mac's history.
@@ -84,8 +90,7 @@ struct WatchingFacts: Sendable, Hashable {
     var lastActivity: Date?
     var isSeries: Bool
     /// Where the site says you are («2 сезон 5 серия»), for a series.
-    var season: Int?
-    var episode: Int?
+    var place: EpisodePlace?
     /// How far this Mac got into a film (0…1; 1 once watched), when it played it.
     var filmFraction: Double?
     /// This Mac played it for 30 s or more (any episode).
@@ -95,24 +100,39 @@ struct WatchingFacts: Sendable, Hashable {
     var hasNewEpisode: Bool = false
     /// A series watched up to its last episode out: the site offers no more to watch.
     var caughtUp: Bool = false
+    /// The season you're in has more episodes on the schedule.
+    var seasonContinues: Bool = false
 
     /// Any progress at all: a series with a place on the site («1 сезон 1 серия» is a started first episode), or
     /// something played here.
     var isStarted: Bool {
         if playedHere { return true }
         if let fraction = filmFraction, fraction > 0 { return true }
-        if isSeries { return season != nil && episode != nil }
+        if isSeries { return place != nil }
         return false
     }
+}
 
-    /// At most half a film, or two episodes of a series, watched.
-    var isBarelyStarted: Bool {
-        if isSeries {
-            guard let season, let episode else { return true }
-            // On «1 сезон 3 серия» two are behind you.
-            return season == 1 && episode - 1 <= 2
-        }
-        return (filmFraction ?? 0) <= 0.5
+extension WatchingFacts {
+    /// `entry`: what this Mac last played of it; `airing`: the schedule of the season it's in, once read.
+    init(_ movie: MovieWatchLater, entry: WatchHistory?, hasNewEpisode: Bool, airing: SeasonAiring?, now: Date) {
+        let playedAt = entry.map { Date(timeIntervalSince1970: $0.updatedAt) }
+        let place = movie.place
+        self.init(
+            watched: movie.watched,
+            lastActivity: [playedAt, ActivityDate.parse(movie.date, now: now)].compactMap { $0 }.max(),
+            isSeries: movie.isSeries,
+            place: place,
+            filmFraction: movie.isSeries ? nil : entry.flatMap { entry in
+                if entry.position >= PlayerFeature.watchedMark { return 1 }
+                guard entry.position >= 30, entry.duration > 0 else { return nil }
+                return min(1, entry.position / entry.duration)
+            },
+            playedHere: (entry?.position ?? 0) >= 30,
+            hasNewEpisode: hasNewEpisode,
+            caughtUp: movie.isCaughtUp,
+            seasonContinues: place.flatMap { airing?.continues(after: $0, now: now) } ?? false
+        )
     }
 }
 
@@ -129,5 +149,3 @@ enum ActivityDate {
         return calendar.date(from: DateComponents(year: year, month: month, day: day))
     }
 }
-
-// MARK: - The taste stack

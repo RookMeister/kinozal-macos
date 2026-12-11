@@ -45,9 +45,6 @@ enum Tabs: Hashable, Identifiable, CaseIterable {
         }
     }
 
-    /// The top bar's order.
-    static let barOrder: [Tabs] = [.home, .search, .categories, .collections, .watchingLater, .bookmarks]
-
     var image: String {
         switch self {
         case .home:

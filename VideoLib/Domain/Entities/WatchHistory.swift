@@ -37,3 +37,17 @@ extension WatchHistory {
             : "Осталось \(minutes) мин"
     }
 }
+
+extension WatchHistory {
+    /// Everything this Mac keeps of a title: where each episode was left, and what was played last.
+    static func forget(_ titleId: String, in db: Database) throws {
+        try PlayerPosition
+            .where { $0.id.id.eq(titleId) }
+            .delete()
+            .execute(db)
+        try WatchHistory
+            .where { $0.id.eq(titleId) }
+            .delete()
+            .execute(db)
+    }
+}

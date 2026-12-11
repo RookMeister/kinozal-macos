@@ -87,7 +87,7 @@ struct KPSidebar: View {
             if isLoggedIn {
                 Section("Библиотека") {
                     ForEach(WatchingSegment.allCases) { segment in
-                        row(.list(segment), count: count(segment))
+                        row(.list(segment), count: store.watchingLater.count(segment))
                     }
                     row(.tab(.bookmarks))
                 }
@@ -133,12 +133,6 @@ struct KPSidebar: View {
             Image(systemName: item.symbol)
         }
         .tag(item)
-    }
-
-    /// How many a list holds, once «Досмотреть» has loaded.
-    private func count(_ segment: WatchingSegment) -> Int? {
-        guard store.watchingLater.movies.data != nil else { return nil }
-        return store.watchingLater.segments.values.count { $0 == segment }
     }
 
     /// The account at the bottom, as in Apple's apps: who's signed in and the premium left; a click opens the profile.

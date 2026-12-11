@@ -17,10 +17,10 @@ struct PlayerFeature {
         let actings: [MovieVoiceActing]
         let popularity: [MovieVoiceActingRating]
         /// For the pause screen: the title's description as one paragraph, its facts («2024 · Драма, Триллер · 16+»)
-        /// and the episodes' names from the site's schedule, by «season-episode».
+        /// and the site's schedule, for the episodes' names.
         let synopsis: String?
         let facts: [String]
-        let episodeNames: [String: String]
+        let schedule: EpisodeSchedule
         /// Where the site says you stopped (logged in): the episodes before it count as watched.
         let siteSeries: Series?
         let hideMainWindow = Defaults[.hideMainWindow]
@@ -111,7 +111,7 @@ struct PlayerFeature {
             popularity = details.voiceActingRating ?? []
             synopsis = Self.synopsis(details.description)
             facts = Self.facts(details, isFilm: data.selectedEpisode == nil)
-            episodeNames = Self.episodeNames(details.schedule)
+            schedule = EpisodeSchedule(details.schedule)
             siteSeries = Defaults[.isLoggedIn] ? details.series : nil
             myShowsTitle = MyShowsItem(details: details, season: nil, episode: nil, acting: nil)
             startsOver = data.startOver
@@ -148,13 +148,13 @@ struct PlayerFeature {
         /// The current episode's name from the schedule («Пилот»), when the site lists one.
         var episodeTitle: String? {
             guard let season, let episode else { return nil }
-            return episodeNames[Self.episodeKey(season, episode)]
+            return schedule.entry(season: season.seasonId, episode: episode.episodeId)?.name
         }
 
         /// The next episode's name, for its card.
         var nextEpisodeTitle: String? {
             guard let (season, episode) = nextEpisode else { return nil }
-            return episodeNames[Self.episodeKey(season, episode)]
+            return schedule.entry(season: season.seasonId, episode: episode.episodeId)?.name
         }
 
         /// The pause screen's kicker: what's on, or that it's over (the last episode, a film, the sleep timer's
@@ -249,27 +249,6 @@ struct PlayerFeature {
             }
             if let age = details.ageRestriction, !age.isEmpty { facts.append(age) }
             return facts
-        }
-
-        /// From the schedule's «1 сезон 4 серия»: the Russian name, or the original one; generic ones («Серия 4»,
-        /// «Episode #1.4») are left out so they don't repeat the number.
-        private static func episodeNames(_ schedule: [SeriesScheduleGroup]?) -> [String: String] {
-            var names: [String: String] = [:]
-            for item in schedule?.flatMap(\.items) ?? [] {
-                guard let match = item.title.firstMatch(of: #/(\d+)\s*сезон\s*(\d+)\s*серия/#.ignoresCase()),
-                      let season = Int(match.1), let episode = Int(match.2)
-                else { continue }
-                let name = [item.russianEpisodeName, item.originalEpisodeName ?? ""]
-                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .first { !$0.isEmpty && $0 != "-" && $0 != "—" && !isGenericEpisodeName($0) }
-                if let name { names["\(season)-\(episode)"] = name }
-            }
-            return names
-        }
-
-        private static func isGenericEpisodeName(_ name: String) -> Bool {
-            name.range(of: #"^(\d+\s*)?(серия|episode)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-                || name.range(of: #"episode\s*#?\d"#, options: [.regularExpression, .caseInsensitive]) != nil
         }
 
         fileprivate var trackCommandMode: PlayerEngine.TrackCommandMode {
