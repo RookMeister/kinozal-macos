@@ -6,7 +6,6 @@ import SwiftUI
 struct DetailsFeature {
     @Reducer
     enum Destination {
-        case bookmarks(BookmarksSheetFeature)
         case createBookmark(CreateBookmarkFeature)
         case watch(MovieSelectionFeature)
         case download(MovieSelectionFeature)
@@ -23,13 +22,10 @@ struct DetailsFeature {
         /// КиноЗал: SiteRevision when the page came in: shown again after the app changed something on the site, it
         /// asks again for what the site keeps (the bookmarks, the tick, the places).
         var siteRevision = 0
-        /// From Rutube (see RutubeTrailers); its stream once «Трейлер» is pressed.
-        var trailer: RutubeTrailers.Trailer?
+        /// The site's trailer: a YouTube video's id.
+        var trailer: String?
         /// The trailer is being looked for: its button keeps its place (dimmed), so the row doesn't shift when it's found.
         var trailerSearching = false
-        var trailerStream: URL?
-        /// The trailer's stream for the banner (the setting on and a trailer found).
-        var bannerTrailer: URL?
 
         /// Start playing as soon as the page and its stream are in («Смотреть» on Home's banner).
         var autoWatch: Bool
@@ -38,8 +34,15 @@ struct DetailsFeature {
         /// «Смотреть» and an episode's tile start playback in one press.
         var selection: MovieSelectionFeature.State?
 
-        /// In any of your bookmark folders (signed in): «В закладках» on the button. nil until it's known.
-        var isBookmarked: Bool?
+        /// Your bookmark folders (signed in), the ones it's in ticked; nil until they're in.
+        var bookmarks: [Bookmark]?
+        /// They have answered (or failed, or there's no account).
+        var bookmarksReady = false
+        /// In any of them: «В закладках» on the button.
+        var isBookmarked: Bool { bookmarks?.contains { $0.isChecked == true } == true }
+
+        /// The reviews at the bottom of the page (asked for with it).
+        var comments: CommentsFeature.State?
 
         @Presents var alert: AlertState<Action.Alert>?
         @Presents var destination: Destination.State?
@@ -49,6 +52,11 @@ struct DetailsFeature {
             title = movie.name
             poster = movie.poster
             self.autoWatch = autoWatch
+        }
+
+        /// Everything the banner's buttons say is known: what «Смотреть» starts, the trailer, the folders.
+        var actionsReady: Bool {
+            details.data != nil && !trailerSearching && bookmarksReady && (selection?.isSettled ?? true)
         }
 
         var movieId: String {
@@ -63,16 +71,19 @@ struct DetailsFeature {
         case detailsLoaded(Result<MovieDetailed, any Error>)
         case selection(MovieSelectionFeature.Action)
         case autoWatchHandled
-        case trailerLoaded(RutubeTrailers.Trailer?)
-        case trailerTapped
-        case trailerStreamLoaded(Result<URL, any Error>)
-        case bannerTrailerLoaded(URL?)
+        case trailerLoaded(String?)
         case rate(Int)
         case rated(Result<(Float?, String?)?, any Error>)
         case bookmarkStateLoaded(Result<[Bookmark], any Error>)
-        case bookmarksTapped
+        /// A folder in «В закладки»: puts the title in it or takes it out.
+        case bookmarkToggled(Bookmark)
+        case bookmarkSaved(Bookmark, isAdded: Bool, Result<Bool, any Error>)
+        case newFolderTapped
+        case comments(CommentsFeature.Action)
         case watchTapped
         case downloadTapped
+        /// «Напомнить о выходе», on and off.
+        case reminderTapped
         case push(Destinations)
         case delegate(Delegate)
         case alert(PresentationAction<Alert>)
@@ -85,11 +96,15 @@ struct DetailsFeature {
         }
     }
 
-    private enum CancelID { case load, rate, trailer, bookmarks, bannerTrailer }
+    private enum CancelID { case load, trailer, rate, bookmarks }
 
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.getMovieBookmarksUseCase) private var getMovieBookmarksUseCase
+    @Dependency(\.addToBookmarksUseCase) private var addToBookmarksUseCase
+    @Dependency(\.removeFromBookmarksUseCase) private var removeFromBookmarksUseCase
+    @Dependency(\.getMovieTrailerIdUseCase) private var getMovieTrailerIdUseCase
     @Dependency(\.rateUseCase) private var rateUseCase
+    @Dependency(\.date.now) private var now
 
     var body: some ReducerOf<Self> {
         BindingReducer()
@@ -111,45 +126,50 @@ struct DetailsFeature {
             case .reload:
                 state.details = .loading
                 state.selection = nil
-                state.trailerSearching = false
+                state.trailerSearching = true
+                state.bookmarksReady = !Defaults[.isLoggedIn]
 
-                return .run { [id = state.id] send in
-                    let result = await Result { try await getMovieDetailsUseCase(movieId: id) }
+                // The page, the trailer and the folders at once: the banner's buttons come together.
+                return .merge(
+                    .run { [id = state.id] send in
+                        let result = await Result { try await getMovieDetailsUseCase(movieId: id) }
 
-                    await send(.detailsLoaded(result), awaitingAnimation: .smooth(duration: 0.55))
+                        await send(.detailsLoaded(result), awaitingAnimation: .smooth(duration: 0.55))
+                    }
+                    .cancellable(id: CancelID.load, cancelInFlight: true),
+                    .run { [number = state.id.id] send in
+                        let trailer: String? = if let number { try? await getMovieTrailerIdUseCase(id: number) } else { nil }
 
-                    guard case let .success(details) = result else { return }
-
-                    let names = [details.nameRussian] + (details.nameOriginal.map { [$0] } ?? [])
-                    let trailer = await RutubeTrailers.find(names: names, year: details.displayYear, series: details.series != nil)
-                    await send(.trailerLoaded(trailer), animation: .smooth(duration: 0.4))
-                }
-                .cancellable(id: CancelID.load, cancelInFlight: true)
+                        await send(.trailerLoaded(trailer), animation: .smooth(duration: 0.4))
+                    }
+                    .cancellable(id: CancelID.trailer, cancelInFlight: true),
+                    loadBookmarkState(state)
+                )
 
             case let .detailsLoaded(.success(details)):
                 state.details = .data(details)
                 state.siteRevision = SiteRevision.current
-                state.trailerSearching = state.trailer == nil
-
-                let bookmarks = loadBookmarkState(state)
+                state.comments = CommentsFeature.State(details: details)
 
                 guard details.available, details.voiceActing?.isEmpty == false else {
                     state.autoWatch = false
-                    return bookmarks
+                    return .none
                 }
 
                 // It starts from this very page rather than fetching it again.
                 state.selection = MovieSelectionFeature.State(id: state.movieId, isEmbedded: true, details: details)
 
-                return .merge(.send(.selection(.onAppear)), bookmarks)
+                return .send(.selection(.onAppear))
 
             case let .bookmarkStateLoaded(.success(bookmarks)):
-                state.isBookmarked = bookmarks.contains { $0.isChecked == true }
+                state.bookmarks = bookmarks
+                state.bookmarksReady = true
 
                 return .none
 
             case .bookmarkStateLoaded(.failure):
-                // Only the label depends on it: it stays «В закладки».
+                state.bookmarksReady = true
+
                 return .none
 
             case .autoWatchHandled:
@@ -166,44 +186,9 @@ struct DetailsFeature {
                 return .none
 
             case let .trailerLoaded(trailer):
-                // A reload's search that finds nothing (Rutube down for a moment) keeps the trailer already found.
+                // A reload that finds none (the site didn't answer) keeps the one already there.
                 state.trailer = trailer ?? state.trailer
                 state.trailerSearching = false
-
-                guard let found = state.trailer, state.bannerTrailer == nil, Defaults[.bannerTrailers] else { return .none }
-
-                return .run { send in
-                    await send(.bannerTrailerLoaded(try? await RutubeTrailers.streamURL(id: found.id)))
-                }
-                .cancellable(id: CancelID.bannerTrailer, cancelInFlight: true)
-
-            case let .bannerTrailerLoaded(url):
-                state.bannerTrailer = url
-
-                return .none
-
-            case .trailerTapped:
-                guard let trailer = state.trailer else { return .none }
-                // The banner's stream is the same trailer: no second request.
-                if let stream = state.bannerTrailer {
-                    state.trailerStream = stream
-                    return .none
-                }
-
-                return .run { send in
-                    let result = await Result { try await RutubeTrailers.streamURL(id: trailer.id) }
-
-                    await send(.trailerStreamLoaded(result))
-                }
-                .cancellable(id: CancelID.trailer, cancelInFlight: true)
-
-            case let .trailerStreamLoaded(.success(url)):
-                state.trailerStream = url
-
-                return .none
-
-            case let .trailerStreamLoaded(.failure(error)):
-                state.alert = .error(error)
 
                 return .none
 
@@ -234,9 +219,49 @@ struct DetailsFeature {
 
                 return .none
 
-            case .bookmarksTapped:
-                state.destination = .bookmarks(BookmarksSheetFeature.State(id: state.id))
+            case let .bookmarkToggled(bookmark):
+                guard let movieId = state.movieId.id ?? state.id.id else { return .none }
+                let isChecked = bookmark.isChecked ?? false
 
+                return .run { send in
+                    let result = await Result {
+                        if isChecked {
+                            try await removeFromBookmarksUseCase(movies: [movieId], bookmarkUserCategory: bookmark.bookmarkId)
+                        } else {
+                            try await addToBookmarksUseCase(movieId: movieId, bookmarkUserCategory: bookmark.bookmarkId)
+                        }
+                    }
+
+                    await send(.bookmarkSaved(bookmark, isAdded: !isChecked, result), animation: .smooth(duration: 0.3))
+                }
+
+            case let .bookmarkSaved(bookmark, isAdded, .success(success)):
+                guard success, let index = state.bookmarks?.firstIndex(where: { $0.bookmarkId == bookmark.bookmarkId }) else { return .none }
+                if isAdded { state.bookmarks?[index] += 1 } else { state.bookmarks?[index] -= 1 }
+
+                return .none
+
+            case let .bookmarkSaved(_, _, .failure(error)):
+                state.alert = .error(error)
+
+                return .none
+
+            case .newFolderTapped:
+                state.destination = .createBookmark(CreateBookmarkFeature.State())
+
+                return .none
+
+            // A folder made from a title's page is for that title.
+            case let .destination(.presented(.createBookmark(.created(.success(created))))):
+                let folder = Bookmark(bookmarkId: created.bookmarkId, name: created.name, count: 0, isChecked: false)
+                state.bookmarks = (state.bookmarks ?? []) + [folder]
+
+                return .send(.bookmarkToggled(folder))
+
+            case let .comments(.delegate(.push(route))):
+                return .send(.delegate(.push(route)))
+
+            case .comments:
                 return .none
 
             case .watchTapped:
@@ -244,33 +269,18 @@ struct DetailsFeature {
 
                 return .none
 
+            case .reminderTapped:
+                guard let details = state.details.data else { return .none }
+                if Defaults[.releaseReminders].contains(where: { $0.id == state.id }) {
+                    Defaults[.releaseReminders].removeAll { [id = state.id] in $0.id == id }
+                    return .none
+                }
+                Defaults[.releaseReminders].append(ReleaseReminder(details, movieId: state.id, now: now))
+
+                return .run { _ in await ReleaseNotifier.isAllowed() }
+
             case .downloadTapped:
                 state.destination = .download(MovieSelectionFeature.State(id: state.movieId))
-
-                return .none
-
-            case let .destination(.presented(.bookmarks(.bookmarksLoaded(.success(bookmarks))))):
-                state.isBookmarked = bookmarks.contains { $0.isChecked == true }
-
-                return .none
-
-            case .destination(.presented(.bookmarks(.toggled(_, _, .success(true))))):
-                // The sheet has already counted it in (its reducer runs first).
-                if let bookmarks = state.destination?.bookmarks?.bookmarks.data {
-                    state.isBookmarked = bookmarks.contains { $0.isChecked == true }
-                }
-
-                return .none
-
-            case .destination(.presented(.bookmarks(.delegate(.createBookmark)))):
-                state.destination = .createBookmark(CreateBookmarkFeature.State())
-
-                return .none
-
-            case .destination(.dismiss):
-                if case .createBookmark = state.destination {
-                    state.destination = .bookmarks(BookmarksSheetFeature.State(id: state.id))
-                }
 
                 return .none
 
@@ -286,9 +296,12 @@ struct DetailsFeature {
         .ifLet(\.selection, action: \.selection) {
             MovieSelectionFeature()
         }
+        .ifLet(\.comments, action: \.comments) {
+            CommentsFeature()
+        }
     }
 
-    /// Whether it's bookmarked: the folders come with the page, asked for once it's in (and again after a change).
+    /// Your folders and whether it's in them, asked for once the page is in (and again after a change).
     private func loadBookmarkState(_ state: State) -> Effect<Action> {
         guard Defaults[.isLoggedIn] else { return .none }
 

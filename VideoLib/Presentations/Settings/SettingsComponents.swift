@@ -147,7 +147,7 @@ private struct SettingsSidebarItem: View {
             .contentShape(.rect(cornerRadius: 9))
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .animation(.snappy(duration: 0.15), value: hover)
     }
 }

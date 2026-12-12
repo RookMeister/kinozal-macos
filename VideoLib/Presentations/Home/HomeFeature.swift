@@ -9,7 +9,6 @@ struct HomeFeature {
     struct State: Equatable {
         var categories: DataState<[Category]> = .idle
         var paginationState: DataPaginationState = .idle
-        @Presents var seriesUpdates: SeriesUpdatesFeature.State?
 
         /// The banner: the first few titles of the first row, with their pages (large poster, description), one
         /// shown at a time, the next every 10 s.
@@ -24,37 +23,37 @@ struct HomeFeature {
         /// What the banner turns through: the trends.
         var slides: [HeroSlide] = []
 
-        /// «Далее», first on Home when signed in: what you're watching now (a click opens the page).
+        /// «Продолжить просмотр», first on Home when signed in: what you're watching now (a click opens the page).
         var continueWatching: [MovieWatchLater] = []
-        /// The continue list has answered once (or failed): until then «Далее» keeps its place with a stand-in row.
+        /// The continue list has answered once (or failed): until then «Продолжить просмотр» keeps its place with a stand-in row.
         var continueReady = false
-        /// «Новые серии»: episodes just out of the series you're watching (past where you are) or follow.
+        /// Episodes just out of the series you're watching (past where you are) or follow: they keep a series in the
+        /// row, and the notifications come from them.
         var newEpisodes: [NewEpisode] = []
 
         @Presents var alert: AlertState<Action.Alert>?
+
+        /// This Mac's history: a season's last episode left partway is still to be continued.
+        var history = KPWatchHistory()
 
         /// The whole continue list, watched ones too (new episodes are matched against it).
         fileprivate var watchList: [MovieWatchLater] = []
         /// The site's feed of released episodes, and when it came (it's asked for again after 10 minutes).
         fileprivate var updateGroups: [SeriesUpdateGroup]?
-        fileprivate var updatesLoadedAt: Date?
-        /// Posters found for followed series that aren't in the continue list, by the series' number.
-        fileprivate var posters: [String: String] = [:]
-
+        fileprivate var updatesCame: Date?
+        fileprivate var listFreshness = Freshness()
         fileprivate var nextPage: Categories?
     }
 
-    /// A card in «Новые серии».
-    struct NewEpisode: Identifiable, Equatable {
+    /// An episode just out of a series the user watches or follows.
+    struct NewEpisode: Identifiable, Equatable, Sendable {
         /// The series' number on the site.
         let id: String
         let movieId: String
         let name: String
-        var poster: String?
+        let poster: String?
         /// «5 сезон, 8 серия».
         let place: String
-        /// «28 октября · Дубляж».
-        let detail: String
 
         var simple: MovieSimple { MovieSimple(movieId: movieId, name: name, poster: poster) }
     }
@@ -79,14 +78,14 @@ struct HomeFeature {
         case heroHeld(Bool)
         case heroVisible(Bool)
         case continueLoaded(Result<[MovieWatchLater], any Error>)
+        /// A season's schedule was read: a series may turn out to be watched to its end.
+        case seasonChecked
+        case historyChanged(KPWatchHistory)
         case updatesLoaded(Result<[SeriesUpdateGroup], any Error>)
-        case newEpisodePoster(id: String, poster: String)
         case switchWatched(MovieWatchLater)
         case watchedSwitched(MovieWatchLater, Result<Bool, any Error>)
         case remove(MovieWatchLater)
         case removed(MovieWatchLater, Result<Bool, any Error>)
-        case seriesUpdatesTapped
-        case seriesUpdates(PresentationAction<SeriesUpdatesFeature.Action>)
         case alert(PresentationAction<Alert>)
         case delegate(Delegate)
 
@@ -99,7 +98,7 @@ struct HomeFeature {
         enum Alert: Equatable {}
     }
 
-    private enum CancelID { case load, hero, heroTimer, continueWatching, updates, posters }
+    private enum CancelID { case load, hero, heroTimer, continueWatching, updates }
 
     /// How long the feed of released episodes is kept before it's asked for again.
     private static let updatesLifetime: TimeInterval = 10 * 60
@@ -108,7 +107,6 @@ struct HomeFeature {
     private static let heroCount = 5
 
     @Dependency(\.getHotMoviesUseCase) private var getHotMoviesUseCase
-//    @Dependency(\.getFeaturedMoviesUseCase) private var getFeaturedMoviesUseCase
     @Dependency(\.getWatchingNowMoviesUseCase) private var getWatchingNowMoviesUseCase
     @Dependency(\.getLatestMoviesUseCase) private var getLatestMoviesUseCase
     @Dependency(\.getLatestNewestMoviesUseCase) private var getLatestNewestMoviesUseCase
@@ -134,7 +132,7 @@ struct HomeFeature {
 
             case .onAppear:
                 // Back on Home: «Продолжить просмотр» may have moved (something was just watched).
-                guard state.categories.needsLoad else { return loadContinueWatching() }
+                guard state.categories.needsLoad else { return loadContinueWatching(state) }
 
                 return .send(.reload)
 
@@ -147,21 +145,20 @@ struct HomeFeature {
                 state.heroIndex = 0
                 state.heroFailed = false
                 state.updateGroups = nil
-                state.updatesLoadedAt = nil
+                state.updatesCame = nil
+                state.listFreshness = Freshness()
                 if !Defaults[.isLoggedIn] {
                     state.watchList = []
                     state.continueWatching = []
                     state.newEpisodes = []
-                    state.posters = [:]
                 }
 
                 guard let page = state.nextPage else { return .cancel(id: CancelID.load) }
 
                 return .merge(
                     load(page, isInitial: true),
-                    loadContinueWatching(),
-                    .cancel(id: CancelID.updates),
-                    .cancel(id: CancelID.posters)
+                    loadContinueWatching(state),
+                    .cancel(id: CancelID.updates)
                 )
 
             case let .loadMore(reset):
@@ -225,10 +222,23 @@ struct HomeFeature {
 
             case let .continueLoaded(.success(movies)):
                 state.continueReady = true
+                state.listFreshness.renew(now: now)
                 state.watchList = MovieWatchLater.keepingIds(movies, from: state.watchList)
                 refreshPersonalRows(&state)
 
                 return loadUpdates(&state)
+
+            case let .historyChanged(history):
+                guard history != state.history else { return .none }
+                state.history = history
+                refreshPersonalRows(&state)
+
+                return .none
+
+            case .seasonChecked:
+                refreshPersonalRows(&state)
+
+                return .none
 
             case .continueLoaded(.failure):
                 state.continueReady = true
@@ -236,21 +246,13 @@ struct HomeFeature {
 
             case let .updatesLoaded(.success(groups)):
                 state.updateGroups = groups
-                state.updatesLoadedAt = now
+                state.updatesCame = now
                 refreshPersonalRows(&state)
 
-                return loadPosters(state.newEpisodes)
-
-            case .updatesLoaded(.failure):
-                // A nicety: Home goes on without the row.
                 return .none
 
-            case let .newEpisodePoster(id, poster):
-                state.posters[id] = poster
-                if let index = state.newEpisodes.firstIndex(where: { $0.id == id }) {
-                    state.newEpisodes[index].poster = poster
-                }
-
+            case .updatesLoaded(.failure):
+                // A nicety: Home goes on without it.
                 return .none
 
             case let .switchWatched(movie):
@@ -293,20 +295,9 @@ struct HomeFeature {
 
                 return .none
 
-            case .seriesUpdatesTapped:
-                state.seriesUpdates = SeriesUpdatesFeature.State()
-
-                return .none
-
-            case let .seriesUpdates(.presented(.delegate(.openMovie(movie)))):
-                return .send(.delegate(.push(.details(movie))))
-
-            case .seriesUpdates, .alert, .delegate:
+            case .alert, .delegate:
                 return .none
             }
-        }
-        .ifLet(\.$seriesUpdates, action: \.seriesUpdates) {
-            SeriesUpdatesFeature()
         }
         .ifLet(\.$alert, action: \.alert)
     }
@@ -329,18 +320,21 @@ struct HomeFeature {
         return slides.count > 1 && !state.heroHeld && !state.heroHidden ? heroTimer() : .cancel(id: CancelID.heroTimer)
     }
 
-    /// «Далее» and «Новые серии» from the continue list and the feed as they are now.
+    /// «Продолжить просмотр» and the new episodes from the continue list and the feed as they are now.
     private func refreshPersonalRows(_ state: inout State) {
-        state.newEpisodes = Self.newEpisodes(groups: state.updateGroups ?? [], watchList: state.watchList, posters: state.posters)
-        // «Далее»: what's being watched now (or has a new episode out), as on «Смотрю» (watched in the last two months, or no date to go by).
+        state.newEpisodes = Self.newEpisodes(groups: state.updateGroups ?? [], watchList: state.watchList)
+        // «Продолжить просмотр»: what's being watched now (or has a new episode out), as on «Смотрю» (watched in the last two months, or no date to go by).
         let now = self.now
+        let seasons = Defaults[.seasonsAiring]
+        let overrides = Defaults[.watchingOverrides]
         let withNew = Set(state.newEpisodes.map(\.id))
         state.continueWatching = state.watchList.filter { movie in
             guard !movie.watched else { return false }
-            if let id = movie.watchLaterId.id, withNew.contains(id) { return true }
-            // Watched up to the last episode out: nothing to continue until a new one comes out.
-            if movie.isCaughtUp { return false }
-            guard let date = ActivityDate.parse(movie.date, now: now) else { return true }
+            let id = movie.watchLaterId.id ?? ""
+            if withNew.contains(id) { return true }
+            // Nothing to continue until a new episode comes out, unless put in «Смотрю» by hand.
+            if overrides[id]?.segment != .watching, movie.hasNothingLeft(airing: seasons[id], entry: state.history[id], now: now) { return false }
+            guard let date = movie.day(now: now) else { return true }
             return WatchingSegment.isRecent(date, now: now)
         }
     }
@@ -348,7 +342,7 @@ struct HomeFeature {
     /// The feed of released episodes, at most every 10 minutes (Home shows often; the list itself is matched again
     /// every time).
     private func loadUpdates(_ state: inout State) -> Effect<Action> {
-        if let loadedAt = state.updatesLoadedAt, now.timeIntervalSince(loadedAt) < Self.updatesLifetime {
+        if let loadedAt = state.updatesCame, now.timeIntervalSince(loadedAt) < Self.updatesLifetime {
             return .none
         }
 
@@ -360,27 +354,9 @@ struct HomeFeature {
         .cancellable(id: CancelID.updates, cancelInFlight: true)
     }
 
-    /// Posters for followed series that aren't in the continue list: from their pages, one at a time.
-    private func loadPosters(_ episodes: [NewEpisode]) -> Effect<Action> {
-        let missing = episodes.filter { $0.poster == nil }
-        guard !missing.isEmpty else { return .none }
-
-        return .run { send in
-            for (index, episode) in missing.enumerated() {
-                if index > 0 { try await BrowsePace.next() }
-                guard let details = try? await getMovieDetailsUseCase(movieId: episode.movieId) else { continue }
-                let poster = details.poster.isEmpty ? details.hposter : details.poster
-                guard !poster.isEmpty else { continue }
-
-                await send(.newEpisodePoster(id: episode.id, poster: poster), animation: .easeInOut(duration: 0.25))
-            }
-        }
-        .cancellable(id: CancelID.posters, cancelInFlight: true)
-    }
-
     /// The TV's pick: the newest release per series, for series in the continue list (not watched, past where you
     /// are) or ones the account follows; twenty at most.
-    static func newEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater], posters: [String: String]) -> [NewEpisode] {
+    static func newEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater]) -> [NewEpisode] {
         let places = MovieWatchLater.places(in: watchList)
         var covers: [String: String] = [:]
         for movie in watchList {
@@ -399,33 +375,17 @@ struct HomeFeature {
                 // Already watched past it.
                 if let place, let released = item.place, released <= place { continue }
 
-                let season = item.season.trimmingCharacters(in: CharacterSet(charactersIn: "() "))
-                let episode = item.releasedEpisode.trimmingCharacters(in: .whitespacesAndNewlines)
-
                 seen.insert(id)
-                let voice = item.chosenVoiceActing.trimmingCharacters(in: CharacterSet(charactersIn: "() "))
                 picks.append(NewEpisode(
                     id: id,
                     movieId: item.seriesId,
                     name: item.seriesName,
-                    poster: covers[id] ?? posters[id],
-                    place: [season, episode].filter { !$0.isEmpty }.joined(separator: ", "),
-                    detail: [shortDate(group.date), voice].filter { !$0.isEmpty }.joined(separator: " · ")
+                    poster: covers[id],
+                    place: NewEpisode.place(of: item)
                 ))
             }
         }
         return picks
-    }
-
-    /// «30 октября 2026 (сегодня)» → «Сегодня»; «28 октября 2026» → «28 октября».
-    private static func shortDate(_ text: String) -> String {
-        let lowered = text.lowercased()
-        if lowered.contains("сегодня") { return "Сегодня" }
-        if lowered.contains("вчера") { return "Вчера" }
-        return text
-            .replacingOccurrences(of: "\\s*\\(.*\\)\\s*", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "\\s+\\d{4}$", with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func load(_ category: Categories, isInitial: Bool) -> Effect<Action> {
@@ -470,9 +430,11 @@ struct HomeFeature {
         .cancellable(id: CancelID.heroTimer, cancelInFlight: true)
     }
 
-    private func loadContinueWatching() -> Effect<Action> {
+    private func loadContinueWatching(_ state: State) -> Effect<Action> {
         // Signed out: a list still on its way is the previous account's.
         guard Defaults[.isLoggedIn] else { return .cancel(id: CancelID.continueWatching) }
+        // Back on Home a moment later, with nothing changed on the site since: it's all here.
+        guard !state.listFreshness.isFresh(for: SiteList.lifetime, now: now) else { return .none }
 
         return .run { send in
             let result = await Result { try await getWatchingLaterMoviesUseCase() }
@@ -485,7 +447,6 @@ struct HomeFeature {
     private func movies(_ category: Categories) async throws -> [MovieSimple] {
         switch category {
         case .hot: try await getHotMoviesUseCase(genre: 0)
-//        case .featured: try await getFeaturedMoviesUseCase(page: 1, genre: 0)
         case .watchingNow: try await getWatchingNowMoviesUseCase(page: 1, genre: 0)
         case .latest: try await getLatestMoviesUseCase(page: 1, genre: 0)
         case .newest: try await getLatestNewestMoviesUseCase(page: 1, genre: 0)

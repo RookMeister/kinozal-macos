@@ -33,6 +33,7 @@ struct CollectionsView: View {
             .padding(.bottom, metrics.screenBottom)
         }
         .scrollIndicators(.automatic)
+        .kpReportsScrolling()
         .overlay {
             if let error = store.collections.error {
                 KPErrorView(message: error.kpMessage) {

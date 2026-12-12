@@ -1,6 +1,6 @@
 import Foundation
 
-/// Background page loads (the banner's titles, «Далее»'s pictures, posters for new episodes) at a person's pace: one
+/// Background page loads (the banner's titles, the posters' hover cards) at a person's pace: one
 /// at a time, with an uneven pause between them, instead of a burst of pages in a second.
 enum BrowsePace {
     /// Waits like someone moving on to the next page: 1.5–4 s, never the same twice. Throws on cancellation.

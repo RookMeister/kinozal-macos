@@ -3,16 +3,18 @@ import Defaults
 import Kingfisher
 import SwiftUI
 
-/// The banner under the top bar, turning every 10 s through the trends; when signed in «Далее» (a click opens the page) and «Новые серии»; then the site's rows, each scrolling sideways, more loading as the last one comes
+/// The banner under the top bar, turning every 10 s through the trends; when signed in «Продолжить просмотр» (a click opens the page); then the site's rows, each scrolling sideways, more loading as the last one comes
 /// into view.
 struct HomeView: View {
     @Bindable var store: StoreOf<HomeFeature>
 
     @Environment(\.kpMetrics) private var metrics
     @Environment(\.appearsActive) private var appearsActive
-    /// Signed in: «Далее» keeps its place while it loads.
+    /// Signed in: «Продолжить просмотр» keeps its place while it loads.
     @Default(.isLoggedIn) private var isLoggedIn
     @State private var heroOnScreen = true
+    /// The last row is on screen or about to be.
+    @State private var endIsNear = false
 
     /// The banner's picture decoded at about its drawn size (see `hero`).
     static let heroPixels = CGSize(width: 1400, height: 2100)
@@ -26,8 +28,8 @@ struct HomeView: View {
                     .onScrollVisibilityChange(threshold: 0.2) { heroOnScreen = $0 }
 
                 if !store.continueWatching.isEmpty {
-                    // «Далее», as in the TV app: wide cards with the progress; a click opens the page, never the player.
-                    KPRow(title: "Далее", items: store.continueWatching, seeAll: {
+                    // «Продолжить просмотр», as in the TV app: wide cards with the progress; a click opens the page, never the player.
+                    KPRow(title: "Продолжить просмотр", items: store.continueWatching, seeAll: {
                         store.send(.delegate(.showWatchingLater), animation: .spring(response: 0.38, dampingFraction: 0.82))
                     }) { movie in
                         WatchingLaterCardView(movie: movie)
@@ -40,25 +42,14 @@ struct HomeView: View {
                     }
                     .transition(.opacity)
                 } else if !store.continueReady, isLoggedIn {
-                    // «Далее» keeps its place while the list loads: the rows under it don't jump down when it comes.
+                    // «Продолжить просмотр» keeps its place while the list loads: the rows under it don't jump down when it comes.
                     // With the title's chevron, as the real row has (nothing to open yet: the row takes no clicks).
-                    KPRow(title: "Далее", items: (0 ..< 10).map(HomeRowSlot.init), seeAll: {}) { _ in
+                    KPRow(title: "Продолжить просмотр", items: (0 ..< 10).map(HomeRowSlot.init), seeAll: {}) { _ in
                         KPPosterPlaceholder()
                     }
                     .allowsHitTesting(false)
                     .transition(.opacity)
                 }
-
-                if !store.newEpisodes.isEmpty {
-                    KPRow(title: "Новые серии", items: store.newEpisodes, seeAll: {
-                        store.send(.seriesUpdatesTapped)
-                    }) { episode in
-                        NewEpisodeCardView(episode: episode)
-                            .equatable()
-                    }
-                    .transition(.opacity)
-                }
-
 
                 if let categories = store.categories.data {
                     ForEach(categories) { category in
@@ -70,13 +61,17 @@ struct HomeView: View {
                         }
                     }
 
-                    // The next row once this comes into view.
+                    // The next row a little before the end comes into view, and the one after it if the end is still in view:
+                    // in a plain stack onAppear comes once, however far the page is scrolled.
                     Color.clear
                         .frame(height: 1)
-                        .onAppear {
-                            if store.paginationState == .idle {
-                                store.send(.loadMore())
-                            }
+                        .background(alignment: .bottom) {
+                            Color.clear
+                                .frame(height: 500)
+                                .onScrollVisibilityChange(threshold: 0.01) { endIsNear = $0 }
+                        }
+                        .onChange(of: endIsNear && store.paginationState == .idle, initial: true) { _, wantsMore in
+                            if wantsMore { store.send(.loadMore()) }
                         }
                 }
 
@@ -287,35 +282,6 @@ private struct HeroDots: View {
             guard !Task.isCancelled else { return }
             withAnimation(.linear(duration: 9.97)) { progress = 1 }
         }
-    }
-}
-
-/// A card in «Новые серии»: «Новая» at the corner, the episode on the poster («5 сезон, 8 серия»), the day and the
-/// voice-over under it. A followed series that isn't in the continue list gets its poster from its page a moment later.
-private struct NewEpisodeCardView: View {
-    let episode: HomeFeature.NewEpisode
-
-    var body: some View {
-        KPRouteLink(route: .details(episode.simple)) {
-            KPPosterCard(title: episode.name, subtitle: episode.detail, kind: "Новая", note: episode.place) {
-                ZStack {
-                    KP.surface
-                    Image(systemName: "sparkles.tv")
-                        .font(.system(size: 28, weight: .medium))
-                        .foregroundStyle(KP.fg38)
-                    if let poster = episode.poster {
-                        KPRemoteImage(url: poster, downsample: KP.cardPosterPixels(), clearPlaceholder: true)
-                    }
-                }
-            }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-extension NewEpisodeCardView: Equatable {
-    nonisolated static func == (lhs: NewEpisodeCardView, rhs: NewEpisodeCardView) -> Bool {
-        lhs.episode == rhs.episode
     }
 }
 

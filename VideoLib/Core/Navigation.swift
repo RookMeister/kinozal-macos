@@ -1,47 +1,31 @@
 import SwiftUI
 
-enum Tabs: Hashable, Identifiable, CaseIterable {
+enum Tabs: Hashable, Identifiable {
     case home
-    case categories
+    /// A section under «Каталог».
+    case catalog(CatalogSection)
     case collections
     case search
     case watchingLater
     case bookmarks
     case downloads
     case profile
-
-    var label: LocalizedStringKey {
-        switch self {
-        case .home:
-            "key.home"
-        case .search:
-            "key.search"
-        case .categories:
-            "key.categories"
-        case .collections:
-            "key.collections"
-        case .watchingLater:
-            "key.watching_later"
-        case .bookmarks:
-            "key.bookmarks"
-        case .downloads:
-            "Загрузки"
-        case .profile:
-            "Профиль"
-        }
-    }
+    case upcoming
+    case newEpisodes
 
     /// Its name in the top bar.
     var title: String {
         switch self {
         case .home: "Главная"
         case .search: "Поиск"
-        case .categories: "Каталог"
+        case let .catalog(section): section.title
         case .collections: "Подборки"
         case .watchingLater: "Досмотреть"
         case .bookmarks: "Закладки"
         case .downloads: "Загрузки"
         case .profile: "Профиль"
+        case .upcoming: "Скоро выйдет"
+        case .newEpisodes: "Новые серии"
         }
     }
 
@@ -51,8 +35,8 @@ enum Tabs: Hashable, Identifiable, CaseIterable {
             "house"
         case .search:
             "magnifyingglass"
-        case .categories:
-            "square.grid.2x2"
+        case let .catalog(section):
+            section.symbol
         case .collections:
             "film.stack"
         case .watchingLater:
@@ -63,12 +47,16 @@ enum Tabs: Hashable, Identifiable, CaseIterable {
             "arrow.down.circle"
         case .profile:
             "person.crop.circle"
+        case .upcoming:
+            "calendar"
+        case .newEpisodes:
+            "bell"
         }
     }
 
     var needAccount: Bool {
         switch self {
-        case .watchingLater, .bookmarks, .profile:
+        case .watchingLater, .bookmarks, .profile, .newEpisodes:
             true
         default:
             false
@@ -91,7 +79,6 @@ enum Destinations: Hashable, Identifiable {
     case customList([MovieSimple], String)
     case list(MovieList)
     case person(PersonSimple)
-    case comments(MovieDetailed)
 
     static func fromNamed(_ item: some Named) -> Destinations {
         if let country = item as? MovieCountry {

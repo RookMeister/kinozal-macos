@@ -47,6 +47,7 @@ struct WatchingLaterView: View {
             .padding(.bottom, metrics.screenBottom)
         }
         .scrollIndicators(.automatic)
+        .kpReportsScrolling()
         .overlay {
             if let error = store.movies.error {
                 KPErrorView(message: error.kpMessage) {
@@ -88,12 +89,6 @@ struct WatchingLaterView: View {
         .padding(.horizontal, KP.gutter)
     }
 
-    private static func titles(_ n: Int) -> String {
-        let (ten, hundred) = (n % 10, n % 100)
-        let word = ten == 1 && hundred != 11 ? "тайтл" : (2 ... 4).contains(ten) && !(12 ... 14).contains(hundred) ? "тайтла" : "тайтлов"
-        return "\(n) \(word)"
-    }
-
     private var emptyMessage: String {
         switch store.segment {
         case .watching?: "Сейчас ничего не смотрите"
@@ -107,7 +102,7 @@ struct WatchingLaterView: View {
     /// «12 тайтлов» in the list, with the filter if one is on.
     private var subtitle: String? {
         guard let movies = store.movies.data, !movies.isEmpty else { return nil }
-        let shown = store.filtered.count
-        return store.filter == .all ? Self.titles(shown) : "\(Self.titles(shown)) · \(store.filter.title.lowercased())"
+        let shown = store.filtered.count.counted("тайтл", "тайтла", "тайтлов")
+        return store.filter == .all ? shown : "\(shown) · \(store.filter.title.lowercased())"
     }
 }

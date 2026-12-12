@@ -72,24 +72,12 @@ struct MovieDetailsRepositoryImpl: MovieDetailsRepository {
         }
     }
 
-    func reportComment(id: String, issue: Int, text: String) async throws -> Bool {
-        try await session.success(MovieDetailsService.reportComment(id: id, issue: issue, text: text), function: "reportComment")
+    func getMovieTrailerId(id: String) async throws -> String {
+        try await session.string(MovieDetailsService.getMovieTrailer(id: id), parse: MovieDetailsParser.parseTrailerId)
     }
 
-    func deleteComment(id: String, hash: String) async throws -> (Bool, String?) {
-        try await session.json(MovieDetailsService.deleteComment(id: id, hash: hash), function: "deleteComment") { json in
-            try (json.require("success"), json["message"])
-        }
-    }
-
-    func sendComment(id: String?, postId: String, name: String?, text: String, adb: String?, type: String?) async throws -> SendCommentResult {
-        try await session.json(MovieDetailsService.sendComment(id: id, postId: postId, name: name, text: text, adb: adb, type: type), function: "sendComment") { json in
-            let success: Bool = try json.require("success")
-            let onModeration: Bool = try json.require("on_moderation")
-            let message: [String] = try json.require("message")
-
-            return SendCommentResult(success: success, onModeration: onModeration, message: message.joined(separator: "\n"))
-        }
+    func getQuickInfo(id: String) async throws -> QuickInfo {
+        try await session.string(MovieDetailsService.getQuickInfo(id: id), parse: MovieDetailsParser.parseQuickInfo)
     }
 
     func getLikes(id: String) async throws -> [Like] {

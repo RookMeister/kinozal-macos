@@ -225,7 +225,7 @@ struct KPPill: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .animation(.snappy(duration: 0.15), value: hover)
     }
 }
@@ -236,7 +236,7 @@ struct KPHoverable<Content: View>: View {
     @State private var hover = false
 
     var body: some View {
-        content(hover).onHover { hover = $0 }
+        content(hover).kpHover($hover)
     }
 }
 
@@ -341,7 +341,7 @@ struct KPSectionLink: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .animation(.easeOut(duration: 0.15), value: hover)
         .accessibilityLabel(Text(verbatim: "\(title), все"))
     }
@@ -378,7 +378,7 @@ struct KPEdgeArrow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .animation(.easeOut(duration: 0.15), value: hover)
         .help(help)
         .accessibilityLabel(help)
@@ -421,8 +421,31 @@ struct KPSectionMenu<Items: View>: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .animation(.easeOut(duration: 0.15), value: hover)
+    }
+}
+
+/// A small select beside a title: «2 сезон ⌃⌄».
+struct KPSelect<Items: View>: View {
+    let title: String
+    @ViewBuilder var items: () -> Items
+
+    var body: some View {
+        Menu {
+            items()
+        } label: {
+            HStack(spacing: 10) {
+                Text(verbatim: title)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(KP.fg55)
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(KPSecondaryButtonStyle(size: 13))
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 }
 

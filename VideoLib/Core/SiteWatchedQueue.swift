@@ -22,6 +22,8 @@ actor SiteWatchedQueue {
     /// when signed out, the title isn't in the list or the site couldn't be reached.
     static func tick(titleId: String, to watched: Bool?) async -> Bool? {
         guard Defaults[.isLoggedIn] else { return nil }
+        // Only reading, and the list has just come: no need to ask for all of it again.
+        if watched == nil, SiteList.isFresh { return Defaults[.titleMarks][titleId]?.ticked }
         let list = GetWatchingLaterMoviesUseCase()
         guard let line = try? await list().first(where: { $0.watchLaterId.id == titleId }) else { return nil }
         guard let watched, line.watched != watched else { return line.watched }

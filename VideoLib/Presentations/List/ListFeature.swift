@@ -42,12 +42,17 @@ struct ListFeature {
             self.title = if let title, !title.isEmpty { title } else { String(localized: "key.list") }
         }
 
-        var isCustomMovies: Bool {
-            if case .movies = source { true } else { false }
+        /// The site's announcements, the lists and ready-made sets of titles have nothing to filter by.
+        var hasFilters: Bool {
+            switch source {
+            case .movies, .list: false
+            case let .genre(genre): genre.genreId != CatalogSection.announced.path
+            default: true
+            }
         }
 
-        var isList: Bool {
-            if case .list = source { true } else { false }
+        var isCustomMovies: Bool {
+            if case .movies = source { true } else { false }
         }
 
         var isCountry: Bool {
@@ -81,7 +86,6 @@ struct ListFeature {
 
     private enum CancelID { case load }
 
-//    @Dependency(\.getFeaturedMoviesUseCase) private var getFeaturedMoviesUseCase
     @Dependency(\.getHotMoviesUseCase) private var getHotMoviesUseCase
     @Dependency(\.getLatestMoviesByCountryUseCase) private var getLatestMoviesByCountryUseCase
     @Dependency(\.getLatestMoviesByGenreUseCase) private var getLatestMoviesByGenreUseCase
@@ -208,8 +212,6 @@ struct ListFeature {
         switch category {
         case .hot:
             try await getHotMoviesUseCase(genre: filterGenre.genreCode)
-//        case .featured:
-//            try await getFeaturedMoviesUseCase(page: page, genre: filterGenre.genreCode)
         case .watchingNow:
             try await getWatchingNowMoviesUseCase(page: page, genre: filterGenre.genreCode)
         case .newest:

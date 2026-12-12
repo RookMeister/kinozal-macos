@@ -15,6 +15,7 @@ struct CommentView: View {
         self.isReply = isReply
     }
 
+    @State private var showsSpoilers = false
     @Environment(StoreOf<CommentsFeature>.self) private var store
 
     var body: some View {
@@ -26,44 +27,24 @@ struct CommentView: View {
                     Text(comment.author)
                         .font(KP.font(14, .bold))
                         .foregroundStyle(KP.fg)
-                        .textSelection(.enabled)
 
                     Text(comment.date)
                         .font(KP.font(13))
                         .foregroundStyle(KP.fg38)
                 }
 
-                CommentTextView(text: comment.text)
+                CommentTextView(comment: comment, showsSpoilers: showsSpoilers)
 
                 HStack(alignment: .center, spacing: 8) {
                     CommentLikeButton(comment: comment)
 
-                    CommentReplyButton(commentId: comment.commentId)
-
-                    if !comment.isAdmin {
+                    if comment.hasSpoilers {
                         Button {
-                            store.send(.reportTapped(comment))
+                            showsSpoilers.toggle()
                         } label: {
-                            Image(systemName: "exclamationmark.bubble.fill")
-                                .foregroundStyle(KP.fg55)
-                                .font(.system(size: 13, weight: .semibold))
-                                .frame(height: 30)
-                                .padding(.horizontal, 14)
-                                .contentShape(.capsule)
-                                .background(Capsule().fill(KP.chip))
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Spacer()
-
-                    if comment.deleteHash != nil {
-                        Button {
-                            store.send(.deleteTapped(comment))
-                        } label: {
-                            Image(systemName: "trash")
-                                .foregroundStyle(KP.fg55)
-                                .font(.system(size: 13, weight: .semibold))
+                            Label(showsSpoilers ? "Скрыть спойлер" : "Показать спойлер", systemImage: showsSpoilers ? "eye.slash" : "eye")
+                                .font(KP.font(13, .semibold))
+                                .foregroundStyle(KP.fg80)
                                 .frame(height: 30)
                                 .padding(.horizontal, 14)
                                 .contentShape(.capsule)
@@ -72,12 +53,11 @@ struct CommentView: View {
                         .buttonStyle(.plain)
                     }
                 }
-
-                CommentReplyArea(commentId: comment.commentId)
             }
 
             if !comment.replies.isEmpty {
-                LazyVStack(alignment: .leading, spacing: 16) {
+                // Not lazy: inside the page's lazy list the card's height would change while it scrolls.
+                VStack(alignment: .leading, spacing: 16) {
                     ForEach(comment.replies) { reply in
                         CommentView(comment: reply, isReply: true)
                             .equatable()
@@ -89,6 +69,8 @@ struct CommentView: View {
                 }
             }
         }
+        // Every card as wide as the section, however short its text.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(isReply ? 0 : 16)
         .background {
             if !isReply {
@@ -189,46 +171,5 @@ private struct CommentLikeButton: View {
             .padding(16)
             .background(KP.surface)
             }
-    }
-}
-
-private struct CommentReplyButton: View {
-    let commentId: String
-
-    @Environment(StoreOf<CommentsFeature>.self) private var store
-
-    var body: some View {
-        Button {
-            withAnimation(.easeInOut) {
-                store.reply = (store.reply == commentId) ? nil : commentId
-            }
-        } label: {
-            Group {
-                if store.reply == commentId {
-                    Image(systemName: "chevron.up")
-                } else {
-                    Text(verbatim: "Ответить")
-                }
-            }
-            .font(KP.font(13, .semibold))
-            .foregroundStyle(KP.fg80)
-            .frame(height: 30)
-            .padding(.horizontal, 14)
-            .contentShape(.capsule)
-            .background(Capsule().fill(KP.chip))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct CommentReplyArea: View {
-    let commentId: String
-
-    @Environment(StoreOf<CommentsFeature>.self) private var store
-
-    var body: some View {
-        if store.reply == commentId {
-            CommentTextAreaView()
-        }
     }
 }

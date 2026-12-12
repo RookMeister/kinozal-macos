@@ -28,8 +28,6 @@ struct MovieDetailed: Identifiable, Codable, Hashable {
     let available: Bool
     let comingSoon: Bool
     let favs: String
-    let adb: String?
-    let type: String?
     let voiceActing: [MovieVoiceActing]?
     let series: Series?
     let voiceActingRating: [MovieVoiceActingRating]?
@@ -38,7 +36,7 @@ struct MovieDetailed: Identifiable, Codable, Hashable {
     let year: String?
     let id: UUID
 
-    init(movieId: String, nameRussian: String, nameOriginal: String?, hposter: String, poster: String, duration: Int?, description: String, releaseDate: String?, countries: [MovieCountry]?, ageRestriction: String?, rated: Bool, rating: Float? = nil, votes: String? = nil, imdbRating: MovieRating?, kpRating: MovieRating?, waRating: MovieRating?, genres: [MovieGenre]?, lists: [MovieList]?, collections: [MoviesCollection]?, slogan: String?, schedule: [SeriesScheduleGroup]?, franchise: [MovieFranchisePart]?, producer: [PersonSimple]?, actors: [PersonSimple]?, available: Bool, comingSoon: Bool, favs: String, adb: String?, type: String?, voiceActing: [MovieVoiceActing]?, series: Series?, voiceActingRating: [MovieVoiceActingRating]?, watchAlsoMovies: [MovieSimple], commentsCount: Int, year: String?, id: UUID = .init()) {
+    init(movieId: String, nameRussian: String, nameOriginal: String?, hposter: String, poster: String, duration: Int?, description: String, releaseDate: String?, countries: [MovieCountry]?, ageRestriction: String?, rated: Bool, rating: Float? = nil, votes: String? = nil, imdbRating: MovieRating?, kpRating: MovieRating?, waRating: MovieRating?, genres: [MovieGenre]?, lists: [MovieList]?, collections: [MoviesCollection]?, slogan: String?, schedule: [SeriesScheduleGroup]?, franchise: [MovieFranchisePart]?, producer: [PersonSimple]?, actors: [PersonSimple]?, available: Bool, comingSoon: Bool, favs: String, voiceActing: [MovieVoiceActing]?, series: Series?, voiceActingRating: [MovieVoiceActingRating]?, watchAlsoMovies: [MovieSimple], commentsCount: Int, year: String?, id: UUID = .init()) {
         self.movieId = movieId
         self.nameRussian = nameRussian
         self.nameOriginal = nameOriginal
@@ -66,8 +64,6 @@ struct MovieDetailed: Identifiable, Codable, Hashable {
         self.available = available
         self.comingSoon = comingSoon
         self.favs = favs
-        self.adb = adb
-        self.type = type
         self.voiceActing = voiceActing
         self.series = series
         self.voiceActingRating = voiceActingRating

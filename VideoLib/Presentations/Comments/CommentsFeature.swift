@@ -6,30 +6,32 @@ struct CommentsFeature {
     @ObservableState
     struct State: Equatable {
         let id: String
-        let adb: String?
-        let type: String?
-        let title: String
+        /// How many the site counts (all the answers too).
+        let count: Int
 
         var comments: DataState<[Comment]> = .idle
         var paginationState: DataPaginationState = .idle
 
-        var reply: String?
         var comment: Comment?
         var isCommentPresented = false
         var likes: [String: Likes] = [:]
 
         @Presents var alert: AlertState<Action.Alert>?
-        @Presents var moderationAlert: AlertState<Action.Alert>?
-        @Presents var reportComment: CommentReportFeature.State?
-        @Presents var deleteDialog: ConfirmationDialogState<Action.DeleteDialog>?
 
         fileprivate var page = 1
+        /// How many are on the page: the site's own pages are of its size, «Показать ещё» adds this many.
+        static let step = 10
+        fileprivate var shownCount = step
+        /// The site has no more.
+        fileprivate var isComplete = false
+
+        var shown: ArraySlice<Comment> { (comments.data ?? []).prefix(shownCount) }
+        var hasMore: Bool { comments.data.map { !$0.isEmpty && ($0.count > shownCount || !isComplete) } ?? false }
+        fileprivate var needsPage: Bool { !isComplete && (comments.data?.count ?? 0) < shownCount }
 
         init(details: MovieDetailed) {
             id = details.movieId
-            adb = details.adb
-            type = details.type
-            title = details.commentsCount > 0 ? String(localized: "key.comments-\(details.commentsCount)") : String(localized: "key.comments")
+            count = details.commentsCount
         }
     }
 
@@ -37,7 +39,7 @@ struct CommentsFeature {
         case binding(BindingAction<State>)
         case onAppear
         case reload
-        case loadMore
+        case showMoreTapped
         case commentsLoaded(isInitial: Bool, Result<[Comment], any Error>)
         case linkedCommentTapped(movieId: String, commentId: String)
         case linkedCommentLoaded(Result<Comment, any Error>)
@@ -45,18 +47,9 @@ struct CommentsFeature {
         case likeToggled(Comment, Result<(Int, Bool), any Error>)
         case likesHovered(Comment)
         case likesLoaded(commentId: String, Result<[Like], any Error>)
-        case sendComment(name: String?, text: String)
-        case commentSent(Result<SendCommentResult, any Error>)
         case movieLinkTapped(MovieSimple)
         case signInRequired
-        case rulesTapped
-        case reportTapped(Comment)
-        case reportComment(PresentationAction<CommentReportFeature.Action>)
-        case deleteTapped(Comment)
-        case commentDeleted(Comment, Result<(Bool, String?), any Error>)
         case alert(PresentationAction<Alert>)
-        case moderationAlert(PresentationAction<Alert>)
-        case deleteDialog(PresentationAction<DeleteDialog>)
 
         case delegate(Delegate)
 
@@ -64,10 +57,6 @@ struct CommentsFeature {
 
         enum Delegate {
             case push(Destinations)
-        }
-
-        enum DeleteDialog: Equatable {
-            case confirm(Comment)
         }
     }
 
@@ -79,8 +68,6 @@ struct CommentsFeature {
     @Dependency(\.getCommentsPageUseCase) private var getCommentsPageUseCase
     @Dependency(\.getCommentUseCase) private var getCommentUseCase
     @Dependency(\.toggleLikeCommentUseCase) private var toggleLikeCommentUseCase
-    @Dependency(\.deleteCommentUseCase) private var deleteCommentUseCase
-    @Dependency(\.sendCommentUseCase) private var sendCommentUseCase
     @Dependency(\.getLikesUseCase) private var getLikesUseCase
     @Dependency(\.appRouter) private var appRouter
 
@@ -101,6 +88,8 @@ struct CommentsFeature {
                 state.paginationState = .idle
                 state.comments = .loading
                 state.page = 1
+                state.shownCount = State.step
+                state.isComplete = false
 
                 guard let movieId = state.id.id else {
                     state.comments = .error(VideoLibError.unknown)
@@ -110,25 +99,28 @@ struct CommentsFeature {
 
                 return load(movieId: movieId, page: state.page, isInitial: true)
 
-            case .loadMore:
-                guard state.paginationState == .idle else { return .none }
+            case .showMoreTapped:
+                guard state.paginationState != .loading else { return .none }
 
-                guard let movieId = state.id.id else {
-                    state.paginationState = .error(VideoLibError.unknown)
+                // From what's on the page now: pressed again after a failure, it's the same ten.
+                state.shownCount = state.shown.count + State.step
 
-                    return .none
-                }
+                return loadMissing(&state)
 
-                state.paginationState = .loading
+            case let .commentsLoaded(isInitial, .success(comments)):
+                state.page += 1
+                state.paginationState = .idle
+                // Past the last page the site sends nothing, or the same ones again.
+                let known = isInitial ? [] : Set((state.comments.data ?? []).map(\.commentId))
+                let new = comments.filter { !known.contains($0.commentId) }
+                state.isComplete = new.isEmpty
+                state.comments = .data((isInitial ? [] : state.comments.data ?? []) + new)
 
-                return load(movieId: movieId, page: state.page, isInitial: false)
+                return loadMissing(&state)
 
-            case let .commentsLoaded(isInitial, result):
-                if case .success = result {
-                    state.page += 1
-                }
-
-                state.paginationState = state.comments.receivePage(result, isInitial: isInitial, emptyPageIsError: true)
+            case let .commentsLoaded(isInitial, .failure(error)):
+                state.paginationState = .idle
+                if isInitial { state.comments = .error(error) } else { state.alert = .error(error) }
 
                 return .none
 
@@ -221,135 +213,34 @@ struct CommentsFeature {
 
                 return .none
 
-            case let .sendComment(name, text):
-                guard let postId = state.id.id else {
-                    state.alert = .error()
-
-                    return .none
-                }
-
-                return .run { [reply = state.reply, adb = state.adb, type = state.type] send in
-                    let result = await Result {
-                        try await sendCommentUseCase(id: reply, postId: postId, name: name, text: text, adb: adb, type: type)
-                    }
-
-                    await send(.commentSent(result))
-                }
-
-            case let .commentSent(.success(result)):
-                if result.success {
-                    state.moderationAlert = .onModeration()
-                } else if result.onModeration {
-                    state.moderationAlert = .onModeration(message: result.message)
-                } else {
-                    state.alert = .error(message: result.message)
-                }
-
-                return .none
-
-            case let .commentSent(.failure(error)):
-                state.alert = .error(error)
-
-                return .none
-
             case let .movieLinkTapped(movie):
                 return .send(.delegate(.push(.details(movie))))
 
             case .signInRequired:
                 return .run { _ in appRouter.present(.signIn) }
 
-            case .rulesTapped:
-                return .run { _ in appRouter.present(.commentsRules) }
-
-            case let .reportTapped(comment):
-                state.reportComment = CommentReportFeature.State(comment: comment)
-
-                return .none
-
-            case let .deleteTapped(comment):
-                state.deleteDialog = .delete(comment)
-
-                return .none
-
-            case let .deleteDialog(.presented(.confirm(comment))):
-                guard let hash = comment.deleteHash else {
-                    state.alert = .error()
-
-                    return .none
-                }
-
-                return .run { send in
-                    let result = await Result { try await deleteCommentUseCase(id: comment.commentId, hash: hash) }
-
-                    await send(.commentDeleted(comment, result), animation: .easeInOut)
-                }
-
-            case let .commentDeleted(comment, .success((success, message))):
-                guard success else {
-                    state.alert = .error(message: message)
-
-                    return .none
-                }
-
-                if var comments = state.comments.data {
-                    if comments.contains(where: { $0.commentId == comment.commentId }) {
-                        comments.removeAll(where: { $0.commentId == comment.commentId })
-                    } else {
-                        for index in comments.indices {
-                            comments[index].deleteComment(comment.commentId)
-                        }
-                    }
-
-                    state.comments = .data(comments)
-                }
-
-                return .none
-
-            case let .commentDeleted(_, .failure(error)):
-                state.alert = .error(error)
-
-                return .none
-
-            case .alert, .moderationAlert, .reportComment, .deleteDialog, .delegate:
+            case .alert, .delegate:
                 return .none
             }
         }
         .ifLet(\.$alert, action: \.alert)
-        .ifLet(\.$moderationAlert, action: \.moderationAlert)
-        .ifLet(\.$reportComment, action: \.reportComment) {
-            CommentReportFeature()
-        }
-        .ifLet(\.$deleteDialog, action: \.deleteDialog)
+    }
+
+    /// The site's next page while there are fewer than should be shown.
+    private func loadMissing(_ state: inout State) -> Effect<Action> {
+        guard state.needsPage, let movieId = state.id.id else { return .none }
+        state.paginationState = .loading
+
+        return load(movieId: movieId, page: state.page, isInitial: false)
     }
 
     private func load(movieId: String, page: Int, isInitial: Bool) -> Effect<Action> {
         .run { send in
             let result = await Result { try await getCommentsPageUseCase(movieId: movieId, page: page) }
 
-            await send(.commentsLoaded(isInitial: isInitial, result), animation: .easeInOut)
+            // Not animated: they come while the page is being scrolled, and it would run through the whole list.
+            await send(.commentsLoaded(isInitial: isInitial, result))
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
-    }
-}
-
-extension AlertState where Action == CommentsFeature.Action.Alert {
-    static func onModeration(message: String? = nil) -> Self {
-        Self(
-            title: { TextState("key.comments.success") },
-            actions: { ButtonState(role: .cancel) { TextState("key.ok") } },
-            message: message.map { message in { TextState(message) } }
-        )
-    }
-}
-
-extension ConfirmationDialogState where Action == CommentsFeature.Action.DeleteDialog {
-    static func delete(_ comment: Comment) -> Self {
-        Self {
-            TextState("key.comment.delete.label")
-        } actions: {
-            ButtonState(action: .confirm(comment)) { TextState("key.comment.delete.confirm") }
-        } message: {
-            TextState("key.comment.delete")
-        }
     }
 }

@@ -6,26 +6,25 @@ struct Comment: Identifiable, Hashable {
     let author: String
     let photo: String
     let text: AttributedString
+    /// Looked for once: the text's runs are gone through for it.
+    let hasSpoilers: Bool
     private(set) var replies: [Comment]
     private(set) var likesCount: Int
     private(set) var isLiked: Bool
     let selfComment: Bool
-    let isAdmin: Bool
-    let deleteHash: String?
     let id: UUID
 
-    init(commentId: String, date: String, author: String, photo: String, text: AttributedString, replies: [Comment], likesCount: Int, isLiked: Bool, selfComment: Bool, isAdmin: Bool, deleteHash: String?, id: UUID = .init()) {
+    init(commentId: String, date: String, author: String, photo: String, text: AttributedString, replies: [Comment], likesCount: Int, isLiked: Bool, selfComment: Bool, id: UUID = .init()) {
         self.commentId = commentId
         self.date = date
         self.author = author
         self.photo = photo
         self.text = text
+        hasSpoilers = text.runs[SpoilerKey.self].contains { $0.0 != nil }
         self.replies = replies
         self.likesCount = likesCount
         self.isLiked = isLiked
         self.selfComment = selfComment
-        self.isAdmin = isAdmin
-        self.deleteHash = deleteHash
         self.id = id
     }
 
@@ -63,16 +62,6 @@ struct Comment: Identifiable, Hashable {
         }
 
         return nil
-    }
-
-    mutating func deleteComment(_ commentId: String) {
-        if replies.contains(where: { $0.commentId == commentId }) {
-            replies.removeAll(where: { $0.commentId == commentId })
-        } else {
-            for index in replies.indices {
-                replies[index].deleteComment(commentId)
-            }
-        }
     }
 }
 

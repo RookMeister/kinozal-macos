@@ -22,11 +22,12 @@ struct KPPosterCard<Poster: View>: View {
     var aspect: CGFloat = 1.5
     /// false: it doesn't grow or ring under the pointer (a card dimmed by «Скрыть» or «Не моё», under its note).
     var interactive = true
+    /// The title, for the card with what it's about beside the poster; nil: none.
+    var movieId: String?
     @ViewBuilder var poster: () -> Poster
 
     @State private var hover = false
     @Environment(\.kpMetrics) private var metrics
-    @Environment(\.kpScrollState) private var scrollState
 
     var body: some View {
         let width = width ?? metrics.card
@@ -90,11 +91,8 @@ struct KPPosterCard<Poster: View>: View {
         .frame(width: width)
         .animation(.spring(response: 0.32, dampingFraction: 0.72), value: interactive)
         .contentShape(Rectangle())
-        .onHover { inside in
-            // Cards gliding under a still pointer while scrolling don't light up (leaving always counts).
-            if inside, scrollState?.isScrolling == true { return }
-            hover = inside
-        }
+        .kpHover($hover, endsOnScroll: true)
+        .kpHoverCard(movieId, title: title, isHovered: hover)
         .animation(.spring(response: 0.32, dampingFraction: 0.72), value: hover)
         .zIndex(hover ? 1 : 0)
     }
@@ -142,6 +140,9 @@ struct KPRow<Item: Identifiable, Card: View>: View where Item.ID: Hashable {
     var seeAll: (() -> Void)?
     /// Cards with a name under the picture (the arrows centre on the picture above it); false for tiles.
     var captioned = true
+    /// All its cards are made with the page (a title's page: nothing is put together mid-scroll), not as they come on
+    /// screen (Home, with its dozens of rows). A very long row is lazy all the same.
+    var eager = false
     /// Where the row opens (e.g. just before the episode you're on); nil: at its start.
     var startAt: Item.ID?
     @ViewBuilder var card: (Item) -> Card
@@ -171,9 +172,11 @@ struct KPRow<Item: Identifiable, Card: View>: View where Item.ID: Hashable {
             }
 
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: gap) {
-                    ForEach(items) { item in
-                        card(item).id(item.id)
+                Group {
+                    if eager, items.count <= 60 {
+                        HStack(alignment: .top, spacing: gap) { cards }
+                    } else {
+                        LazyHStack(alignment: .top, spacing: gap) { cards }
                     }
                 }
                 .scrollTargetLayout()
@@ -201,9 +204,15 @@ struct KPRow<Item: Identifiable, Card: View>: View where Item.ID: Hashable {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { visibleWidth = $0 }
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .onAppear {
             if position == nil, let startAt { position = startAt }
+        }
+    }
+
+    private var cards: some View {
+        ForEach(items) { item in
+            card(item).id(item.id)
         }
     }
 
@@ -238,7 +247,7 @@ struct KPLinkButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .kpHover($hover)
     }
 }
 
@@ -320,6 +329,7 @@ struct KPHero<Art: View, Actions: View>: View {
     var facts: [String] = []
     var ratings: [(source: String, value: String)] = []
     var description: String?
+    /// 0: the page has its description elsewhere.
     var descriptionLines = 3
     /// Why it's shown («Потому что вы смотрите «Мост»»): a quiet line under the facts.
     var reason: String?
@@ -467,7 +477,7 @@ struct KPHero<Art: View, Actions: View>: View {
                     KPReasonLine(text: reason, truncates: false)
                         .transition(.opacity)
                 }
-                if isPlaceholder || description?.isEmpty == false {
+                if isPlaceholder ? descriptionLines > 0 : description?.isEmpty == false {
                     ZStack(alignment: .topLeading) {
                         if isPlaceholder {
                             // As many bars as the description's lines, on its line pitch (the font's line is ~1.21 of its size,

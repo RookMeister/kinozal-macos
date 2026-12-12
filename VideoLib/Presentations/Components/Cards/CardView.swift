@@ -11,9 +11,9 @@ struct CardView: View {
     @Environment(\.kpWatchHistory) private var history
     private var width: CGFloat { fixedWidth ?? metrics.card }
 
-    /// reservesSpace: kept for the callers; every card now keeps two lines for its name. width: nil is the size tier's.
+    /// width: nil is the size tier's.
     /// onOpen: runs as the card opens its title (search remembers the query that led there).
-    init(movie: MovieSimple, draggable: Bool = false, reservesSpace _: Bool = false, width: CGFloat? = nil, onOpen: (() -> Void)? = nil) {
+    init(movie: MovieSimple, draggable: Bool = false, width: CGFloat? = nil, onOpen: (() -> Void)? = nil) {
         self.movie = movie
         self.draggable = draggable
         fixedWidth = width
@@ -55,7 +55,8 @@ struct CardView: View {
             ratingColor: movie.cat?.rating.map(KP.ratingColor) ?? .black.opacity(0.62),
             note: movie.info?.title,
             progress: filmProgress,
-            width: width
+            width: width,
+            movieId: movie.movieId
         ) {
             KPRemoteImage(url: movie.poster, downsample: KP.cardPosterPixels())
         }

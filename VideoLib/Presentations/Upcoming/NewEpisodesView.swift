@@ -1,62 +1,79 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// «Новые серии»: what came out, day by day; the series you follow first in each day, marked. «Мои» keeps only the
-/// series you follow or have in «Досмотреть».
-struct SeriesUpdatesSheetView: View {
+/// «Новые серии» in the sidebar: what came out, day by day; the series you follow first in each day, marked. «Мои» keeps
+/// only the series you follow or have in «Досмотреть».
+struct NewEpisodesView: View {
     let store: StoreOf<SeriesUpdatesFeature>
 
+    @Environment(\.kpMetrics) private var metrics
+
     var body: some View {
-        KPSheet(title: "Новые серии", subtitle: "Что вышло за последние дни", symbol: "bell.badge", width: 620, height: 640) {
-            Group {
-                if let error = store.seriesUpdates.error {
-                    KPErrorView(message: error.kpMessage) { store.send(.reload) }
-                } else if let all = store.seriesUpdates.data {
-                    let groups = store.state.visibleGroups(all)
-                    VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 8) {
-                        KPPill(title: "Все", detail: "\(all.reduce(0) { $0 + $1.releasedEpisodes.count })", selected: !store.onlyMine) {
-                            store.send(.onlyMineChanged(false), animation: .smooth(duration: 0.25))
-                        }
-                        KPPill(title: "Мои", detail: "\(all.reduce(0) { $0 + $1.releasedEpisodes.filter(store.state.isMine).count })", selected: store.onlyMine) {
-                            store.send(.onlyMineChanged(true), animation: .smooth(duration: 0.25))
-                        }
-                    }
-                    if groups.isEmpty {
-                        KPEmptyView(
-                            message: store.onlyMine ? "Из ваших сериалов за эти дни ничего не вышло" : "Пока ничего нового",
-                            symbol: "bell.slash"
-                        )
-                    } else {
-                        ScrollView(.vertical) {
-                            LazyVStack(alignment: .leading, spacing: 18) {
-                                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                                    DaySection(group: group, isExpanded: index < 2) { movie in
-                                        store.send(.movieTapped(movie))
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        .scrollIndicators(.automatic)
-                    }
-                    }
-                } else {
-                    KPLoadingView()
-                }
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: metrics.sectionGap - 6) {
+                KPScreenHeader(title: "Новые серии", subtitle: "Что вышло за последние дни") { filter }
+                days
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .kpBelowTopBar()
+            .padding(.bottom, metrics.screenBottom)
         }
-        .onAppear {
-            store.send(.reload)
+        .kpReportsScrolling()
+        .background {
+            Button("") { store.send(.onAppear) }
+                .keyboardShortcut("r", modifiers: .command)
+                .opacity(0)
         }
+        .onAppear { store.send(.onAppear) }
+        .kpScreenBackground()
+    }
+
+    @ViewBuilder
+    private var filter: some View {
+        if let all = store.seriesUpdates.data {
+            KPPill(title: "Все", detail: "\(all.reduce(0) { $0 + $1.releasedEpisodes.count })", selected: !store.onlyMine) {
+                store.send(.onlyMineChanged(false), animation: .smooth(duration: 0.25))
+            }
+            KPPill(title: "Мои", detail: "\(all.reduce(0) { $0 + $1.releasedEpisodes.filter(store.state.isMine).count })", selected: store.onlyMine) {
+                store.send(.onlyMineChanged(true), animation: .smooth(duration: 0.25))
+            }
+        }
+    }
+
+    private var days: some View {
+        Group {
+            if let error = store.seriesUpdates.error {
+                KPErrorView(message: error.kpMessage) { store.send(.reload) }
+                    .frame(height: 320)
+            } else if let all = store.seriesUpdates.data {
+                let groups = store.state.visibleGroups(all)
+                if groups.isEmpty {
+                    KPEmptyView(
+                        message: store.onlyMine ? "Из ваших сериалов за эти дни ничего не вышло" : "Пока ничего нового",
+                        symbol: "bell.slash"
+                    )
+                    .frame(height: 320)
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                            DaySection(group: group, isExpanded: store.onlyMine || index < 2)
+                        }
+                    }
+                    // Another filter, other days open.
+                    .id(store.onlyMine)
+                }
+            } else {
+                KPLoadingView().frame(height: 320)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, KP.gutter)
     }
 }
 
 private struct DaySection: View {
     let group: SeriesUpdateGroup
     @State var isExpanded: Bool
-    let onSelect: (MovieSimple) -> Void
 
     private var items: [SeriesUpdateItem] {
         group.releasedEpisodes.filter(\.tracked) + group.releasedEpisodes.filter { !$0.tracked }
@@ -87,9 +104,7 @@ private struct DaySection: View {
             if isExpanded {
                 VStack(spacing: 2) {
                     ForEach(items) { item in
-                        UpdateRow(item: item) {
-                            onSelect(.init(movieId: item.seriesId, name: item.seriesName))
-                        }
+                        UpdateRow(item: item)
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -100,11 +115,10 @@ private struct DaySection: View {
 
 private struct UpdateRow: View {
     let item: SeriesUpdateItem
-    let action: () -> Void
     @State private var hover = false
 
     var body: some View {
-        Button(action: action) {
+        KPRouteLink(route: .details(MovieSimple(movieId: item.seriesId, name: item.seriesName))) {
             HStack(alignment: .center, spacing: 12) {
                 Circle()
                     .fill(item.tracked ? KP.sun : .clear)
@@ -149,7 +163,7 @@ private struct UpdateRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .animation(.snappy(duration: 0.15), value: hover)
     }
 }

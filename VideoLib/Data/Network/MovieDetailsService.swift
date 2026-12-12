@@ -15,10 +15,9 @@ enum MovieDetailsService {
         skin: String?,
     )
     case toggleCommentLike(id: String)
-    case reportComment(id: String, issue: Int, text: String)
-    case deleteComment(id: String, hash: String)
-    case sendComment(id: String?, postId: String, name: String?, text: String, adb: String?, type: String?)
     case getlikes(id: String)
+    case getQuickInfo(id: String)
+    case getMovieTrailer(id: String)
     case rate(id: String, rating: Int, skin: String?)
 }
 
@@ -49,14 +48,12 @@ extension MovieDetailsService: URLRequestConvertible {
             "ajax/get_comments/"
         case .toggleCommentLike:
             "engine/ajax/comments_like.php"
-        case .reportComment:
-            "engine/ajax/complaint.php"
-        case .deleteComment:
-            "engine/ajax/deletecomments.php"
-        case .sendComment:
-            "ajax/add_comment/"
         case .getlikes:
             "ajax/comments_likes/"
+        case .getQuickInfo:
+            "engine/ajax/quick_content.php"
+        case .getMovieTrailer:
+            "engine/ajax/gettrailervideo.php"
         case .rate:
             "engine/ajax/rating.php"
         }
@@ -64,7 +61,7 @@ extension MovieDetailsService: URLRequestConvertible {
 
     var method: HTTPMethod {
         switch self {
-        case .toggleCommentLike, .reportComment, .sendComment, .getlikes, .rate:
+        case .toggleCommentLike, .getlikes, .getQuickInfo, .getMovieTrailer, .rate:
             .post
         case let .getMovieVideo(voiceActing, _, episode, _):
             if episode?.url == nil, voiceActing.url == nil {
@@ -140,24 +137,12 @@ extension MovieDetailsService: URLRequestConvertible {
             return try URLEncoding.queryString.encode(request, with: params)
         case let .toggleCommentLike(id):
             return try URLEncoding.httpBody.encode(request, with: ["id": id])
-        case let .reportComment(id, issue, text):
-            return try URLEncoding.httpBody.encode(request, with: ["id": id, "issue_id": issue, "text": text, "action": "comments"])
-        case let .deleteComment(id, hash):
-            return try URLEncoding.queryString.encode(request, with: ["id": id, "dle_allow_hash": hash, "type": 0, "area": "ajax"])
-        case let .sendComment(id, postId, name, text, adb, type):
-            var params: Parameters = [:]
-            params["parent"] = id ?? 0
-            params["replyto_id"] = id
-            params["post_id"] = postId
-            params["name"] = name
-            params["comments"] = text
-            params["type"] = type
-            params["has_adb"] = adb ?? 1
-            params["g_recaptcha_response"] = ""
-
-            return try URLEncoding.httpBody.encode(request, with: params)
         case let .getlikes(id):
             return try URLEncoding.httpBody.encode(request, with: ["comment_id": id])
+        case let .getQuickInfo(id):
+            return try URLEncoding.httpBody.encode(request, with: ["id": id, "is_touch": 1])
+        case let .getMovieTrailer(id):
+            return try URLEncoding.httpBody.encode(request, with: ["id": id])
         case let .rate(id, rating, skin):
             return try URLEncoding.httpBody.encode(request, with: ["news_id": id, "go_rate": rating, "skin": skin ?? "videolib"])
         default:

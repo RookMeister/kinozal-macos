@@ -21,11 +21,14 @@ struct WatchingLaterFeature {
         /// The site's «Новые серии»: series with an episode out past where you are go back to «Смотрю» even after a
         /// long pause.
         var updateGroups: [SeriesUpdateGroup] = []
+        /// «Скоро выйдет»: the next episodes of what's in «Смотрю», the nearest first.
+        var releases: [SeriesReleases] = []
 
         /// The site's «Буду смотреть» bookmark folders (see PlannedFolder) and what's in them.
         var planned: [PlannedTitles] = []
-        fileprivate var plannedLoadedAt: Date?
-        fileprivate var plannedRevision = 0
+        fileprivate var plannedFreshness = Freshness()
+        fileprivate var listFreshness = Freshness()
+        fileprivate var updatesCame: Date?
 
         @Presents var alert: AlertState<Action.Alert>?
 
@@ -95,6 +98,9 @@ struct WatchingLaterFeature {
 
     private enum CancelID { case load, seasons, planned }
 
+    /// How long the feed of released episodes and the folders are kept (the folders may be changed elsewhere).
+    private static let feedLifetime: TimeInterval = 10 * 60
+
     @Dependency(\.getWatchingLaterMoviesUseCase) private var getWatchingLaterMoviesUseCase
     @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
@@ -115,18 +121,22 @@ struct WatchingLaterFeature {
                     // quietly, without the spinner.
                     guard state.movies.data != nil else { return .none }
 
-                    return load()
+                    guard !state.listFreshness.isFresh(for: SiteList.lifetime, now: now) else { return .none }
+
+                    return load(state)
                 }
 
                 return .send(.reload)
 
             case .reload:
                 state.movies = .loading
+                state.updatesCame = nil
 
-                return load()
+                return load(state)
 
             case let .updatesLoaded(groups):
                 state.updateGroups = groups
+                state.updatesCame = now
                 classify(&state)
 
                 return .none
@@ -138,6 +148,7 @@ struct WatchingLaterFeature {
                 return .none
 
             case let .moviesLoaded(.success(loaded)):
+                state.listFreshness.renew(now: now)
                 let movies = MovieWatchLater.keepingIds(loaded, from: state.movies.data ?? [])
                 show(movies, &state)
 
@@ -150,15 +161,14 @@ struct WatchingLaterFeature {
                     }
                 #endif
 
-                return .merge(checkSeasons(movies), plannedIsStale(state) ? loadPlanned() : .none)
+                return .merge(checkSeasons(movies), !state.plannedFreshness.isFresh(for: Self.feedLifetime, now: now) ? loadPlanned() : .none)
 
             case .reloadPlanned:
                 return loadPlanned()
 
             case let .plannedLoaded(planned):
                 state.planned = planned
-                state.plannedLoadedAt = now
-                state.plannedRevision = SiteRevision.current
+                state.plannedFreshness.renew(now: now)
                 // Before the list itself is in, they wait for it.
                 guard let movies = state.movies.data else { return .none }
                 show(movies.filter { !$0.isFromBookmarks }, &state)
@@ -191,6 +201,7 @@ struct WatchingLaterFeature {
                     state.overrides[id] = nil
                 }
                 Defaults[.watchingOverrides] = state.overrides
+                TitleMark.save(movie, now: now)
                 classify(&state)
 
                 return .none
@@ -317,15 +328,19 @@ struct WatchingLaterFeature {
             segments[movie.watchLaterId] = WatchingSegment.resolve(facts, override: id.flatMap { state.overrides[$0] }, now: now)
         }
         state.segments = segments
+        state.releases = movies
+            .filter { segments[$0.watchLaterId] == .watching }
+            .compactMap { SeriesReleases($0, airing: $0.watchLaterId.id.flatMap { seasons[$0] }, now: now) }
+            .sorted { ($0.next?.day ?? .distantFuture) < ($1.next?.day ?? .distantFuture) }
     }
 
-    /// Reads the schedules of the series watched up to the last episode out, one page at a time: only those played in
+    /// Reads the schedules of the series being watched, one page at a time: only those still coming out and played in
     /// the last two months, and once a season.
     private func checkSeasons(_ movies: [MovieWatchLater]) -> Effect<Action> {
         let now = self.now
         let known = Defaults[.seasonsAiring]
         let due = movies.compactMap { movie -> (id: String, movieId: String, season: Int)? in
-            guard !movie.watched, movie.isCaughtUp, let id = movie.watchLaterId.id, let place = movie.place,
+            guard !movie.watched, !movie.hasEnded, let id = movie.watchLaterId.id, let place = movie.place,
                   known[id]?.season != place.season,
                   let date = ActivityDate.parse(movie.date, now: now),
                   WatchingSegment.isRecent(date, now: now)
@@ -344,12 +359,6 @@ struct WatchingLaterFeature {
             }
         }
         .cancellable(id: CancelID.seasons, cancelInFlight: true)
-    }
-
-    /// Asked for again after a change on the site, and every ten minutes (the folders may be changed elsewhere).
-    private func plannedIsStale(_ state: State) -> Bool {
-        guard let loadedAt = state.plannedLoadedAt, state.plannedRevision == SiteRevision.current else { return true }
-        return now.timeIntervalSince(loadedAt) > 600
     }
 
     private func loadPlanned() -> Effect<Action> {
@@ -382,14 +391,16 @@ struct WatchingLaterFeature {
         .cancellable(id: CancelID.planned, cancelInFlight: true)
     }
 
-    private func load() -> Effect<Action> {
-        .run { send in
+    private func load(_ state: State) -> Effect<Action> {
+        let asksUpdates = state.updatesCame.map { now.timeIntervalSince($0) > Self.feedLifetime } ?? true
+
+        return .run { send in
             let result = await Result { try await getWatchingLaterMoviesUseCase() }
 
             await send(.moviesLoaded(result), animation: .easeInOut)
 
             // Then the new episodes (a failure there changes nothing: the lists stay sorted by date alone).
-            if case .success = result, let groups = try? await getSeriesUpdatesUseCase() {
+            if asksUpdates, case .success = result, let groups = try? await getSeriesUpdatesUseCase() {
                 await send(.updatesLoaded(groups), animation: .easeInOut)
             }
         }

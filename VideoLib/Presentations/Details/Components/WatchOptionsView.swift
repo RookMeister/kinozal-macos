@@ -93,14 +93,13 @@ struct WatchOptionsView: View {
                     let slots = season.episodes.map(EpisodeSlot.released) + schedule.announced(after: season).map(EpisodeSlot.announced)
                     // Opens at the episode you're on (one before it shows too), not at the season's first.
                     let currentIndex = slots.firstIndex { if case let .released(episode) = $0 { episode == store.selectedEpisode } else { false } }
-                    KPRow(title: "", items: slots, itemWidth: metrics.episodeTile.width, spacing: 12, captioned: false, startAt: currentIndex.map { slots[max(0, $0 - 1)].id }) { slot in
+                    KPRow(title: "", items: slots, itemWidth: metrics.episodeTile.width, spacing: 12, captioned: false, eager: true, startAt: currentIndex.map { slots[max(0, $0 - 1)].id }) { slot in
                         switch slot {
                         case let .released(episode):
                             EpisodeTile(
                                 episode: episode,
                                 entry: schedule.entry(season: season.seasonId, episode: episode.episodeId),
                                 current: episode == store.selectedEpisode,
-                                started: store.state.isStarted,
                                 loading: episode == store.selectedEpisode && store.movie == nil,
                                 watched: store.state.isWatched(season, episode),
                                 progress: store.state.progress(season, episode)
@@ -177,8 +176,6 @@ private struct EpisodeTile: View {
     let episode: MovieEpisode
     let entry: EpisodeSchedule.Entry?
     let current: Bool
-    /// The series was begun: only then is the chosen episode marked as where you are (unless it's watched through).
-    let started: Bool
     let loading: Bool
     let watched: Bool
     let progress: Double?
@@ -234,20 +231,13 @@ private struct EpisodeTile: View {
                 }
                 .padding(inset)
 
-                Group {
-                    if current, started, !watched {
-                        Capsule()
-                            .fill(Color.accentColor)
-                            .frame(width: 32, height: 4)
-                            .padding(.top, 2)
-                    } else if watched {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(KP.fg55)
-                    }
+                if watched {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(KP.fg55)
+                        .padding(inset)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
-                .padding(inset)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
                 Group {
                     if loading, hover {
@@ -277,7 +267,7 @@ private struct EpisodeTile: View {
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .animation(.spring(response: 0.3, dampingFraction: 0.72), value: hover)
         .help(fullTitle)
         .accessibilityLabel(fullTitle)

@@ -1,20 +1,145 @@
 import Foundation
 
-/// КиноЗал: how far the site's schedule takes the season a series is watched in, kept between launches. «Досмотреть»
-/// only says there's nothing more to play; whether the season is over or the next episode comes out in a week is
-/// known from the title's page. A season's schedule is there whole from the start, so it's read once.
+/// КиноЗал: the site's schedule of a series from the season it's watched in, kept between launches: for «Скоро
+/// выйдет», and for whether a season is over («Досмотреть» only says there's nothing more to play). A season's schedule
+/// is there whole from the start, so it's read once.
 struct SeasonAiring: Codable, Hashable, Sendable {
+    struct Episode: Codable, Hashable, Sendable {
+        let season: Int
+        let episode: Int
+        let day: Date
+        /// «Пилот»; nil when the site gives none.
+        var name: String?
+
+        var place: EpisodePlace { EpisodePlace(season: season, episode: episode) }
+    }
+
     let season: Int
-    /// The last episode the schedule gives a date for, and that date; nil when it gives none.
-    let lastEpisode: Int?
-    let lastDay: Date?
+    /// The dated episodes of this season and the ones after it.
+    let episodes: [Episode]
 
     /// Days an aired episode may take to reach the site (a voice-over still on its way).
     private static let arrivalDays = 30
+    /// Days «Скоро выйдет» waits for an aired episode the site doesn't have yet.
+    private static let lateDays = 7
 
     /// Whether the season goes on after the episode you're on.
     func continues(after place: EpisodePlace, now: Date) -> Bool {
-        guard place.season == season, let lastEpisode, let lastDay, lastEpisode > place.episode else { return false }
-        return now.timeIntervalSince(lastDay) <= Double(Self.arrivalDays) * 86400
+        guard place.season == season,
+              let last = episodes.filter({ $0.season == season }).max(by: { $0.episode < $1.episode }),
+              last.episode > place.episode
+        else { return false }
+        return now.timeIntervalSince(last.day) <= Double(Self.arrivalDays) * 86400
+    }
+
+    /// Whether the schedule has the season and nothing in it past the episode you're on.
+    func ends(at place: EpisodePlace) -> Bool {
+        guard place.season == season,
+              let last = episodes.filter({ $0.season == season }).map(\.episode).max()
+        else { return false }
+        return last <= place.episode
+    }
+
+    /// What comes out from today on, past the episode you're on, by day.
+    func upcoming(after place: EpisodePlace, now: Date, calendar: Calendar = .current) -> [EpisodeRelease] {
+        let today = calendar.startOfDay(for: now)
+        return EpisodeRelease.grouped(episodes.filter { $0.place > place && $0.day >= today })
+    }
+
+    /// What aired in the last days past the episode you're on (worth showing only when the site has nothing to play).
+    func late(after place: EpisodePlace, now: Date, calendar: Calendar = .current) -> EpisodeRelease? {
+        let today = calendar.startOfDay(for: now)
+        guard let since = calendar.date(byAdding: .day, value: -Self.lateDays, to: today) else { return nil }
+        return EpisodeRelease.grouped(episodes.filter { $0.place > place && $0.day >= since && $0.day < today }).first
+    }
+}
+
+/// КиноЗал: the episodes of a season that come out on one day.
+struct EpisodeRelease: Hashable, Sendable {
+    let season: Int
+    let episodes: ClosedRange<Int>
+    let day: Date
+    /// The episode's name, when it's one and can be read (not «相棒»).
+    let name: String?
+
+    /// «2 сезон, 11 серия», «3 сезон, 1–8 серии».
+    var title: String {
+        let numbers = episodes.count == 1 ? "\(episodes.lowerBound) серия" : "\(episodes.lowerBound)–\(episodes.upperBound) серии"
+        return "\(season) сезон, \(numbers)"
+    }
+
+    static func grouped(_ episodes: [SeasonAiring.Episode]) -> [EpisodeRelease] {
+        struct Key: Hashable { let day: Date, season: Int }
+        return Dictionary(grouping: episodes) { Key(day: $0.day, season: $0.season) }
+            .compactMap { key, episodes in
+                guard let first = episodes.min(by: { $0.episode < $1.episode }), let last = episodes.max(by: { $0.episode < $1.episode }) else { return nil }
+                return EpisodeRelease(season: key.season, episodes: first.episode ... last.episode, day: key.day, name: episodes.count == 1 ? first.name.flatMap { $0.contains(#/[A-Za-zА-Яа-яЁё0-9]/#) ? $0 : nil } : nil)
+            }
+            .sorted { ($0.day, $0.season) < ($1.day, $1.season) }
+    }
+}
+
+/// КиноЗал: a day as «Скоро выйдет» and the notifications say it.
+enum ReleaseDay {
+    private static let months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
+    private static let weekdays = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"]
+
+    /// «26 ноября 2025» → that day; nil for anything else.
+    static func parse(_ text: String, calendar: Calendar = .current) -> Date? {
+        guard let match = text.firstMatch(of: #/(\d{1,2})\s+([а-яё]+)\s+(\d{4})/#.ignoresCase()),
+              let month = months.firstIndex(of: match.2.lowercased()),
+              let day = Int(match.1), let year = Int(match.3)
+        else { return nil }
+        return calendar.date(from: DateComponents(year: year, month: month + 1, day: day))
+    }
+
+    /// «Сегодня», «Завтра», «Среда, 16 декабря», «5 января 2027» in another year.
+    static func title(_ day: Date, now: Date, calendar: Calendar = .current) -> String {
+        switch daysLeft(day, now: now, calendar: calendar) {
+        case 0: return "Сегодня"
+        case 1: return "Завтра"
+        default: break
+        }
+        guard calendar.component(.year, from: day) == calendar.component(.year, from: now) else {
+            return "\(short(day, calendar: calendar)) \(calendar.component(.year, from: day))"
+        }
+        let weekday = weekdays[calendar.component(.weekday, from: day) - 1]
+        return "\(weekday.prefix(1).uppercased())\(weekday.dropFirst()), \(short(day, calendar: calendar))"
+    }
+
+    /// A day gone by: «сегодня», «вчера», «11 декабря», «5 января 2025» in another year.
+    static func past(_ day: Date, now: Date, calendar: Calendar = .current) -> String {
+        switch daysLeft(day, now: now, calendar: calendar) {
+        case 0: return "сегодня"
+        case -1: return "вчера"
+        default: break
+        }
+        let year = calendar.component(.year, from: day)
+        return short(day, calendar: calendar) + (year == calendar.component(.year, from: now) ? "" : " \(year)")
+    }
+
+    /// «16 декабря».
+    static func short(_ day: Date, calendar: Calendar = .current) -> String {
+        "\(calendar.component(.day, from: day)) \(months[calendar.component(.month, from: day) - 1])"
+    }
+
+    /// «через 4 дня»; nil for today, tomorrow and the past.
+    static func countdown(_ day: Date, now: Date, calendar: Calendar = .current) -> String? {
+        let days = daysLeft(day, now: now, calendar: calendar)
+        guard days > 1 else { return nil }
+        return "через \(days.counted("день", "дня", "дней"))"
+    }
+
+    static func daysLeft(_ day: Date, now: Date, calendar: Calendar = .current) -> Int {
+        calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: day)).day ?? 0
+    }
+}
+
+extension Int {
+    /// «1 день», «2 дня», «11 дней».
+    func counted(_ one: String, _ few: String, _ many: String) -> String {
+        let (ten, hundred) = (self % 10, self % 100)
+        let word = ten == 1 && hundred != 11 ? one : (2 ... 4).contains(ten) && !(12 ... 14).contains(hundred) ? few : many
+        return "\(self) \(word)"
     }
 }

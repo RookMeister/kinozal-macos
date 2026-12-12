@@ -7,6 +7,7 @@ extension Defaults.Keys {
     static let seriesUpdatesOnlyMine = Key<Bool>("series_updates_only_mine", default: false)
 }
 
+/// «Новые серии»: the site's feed, day by day.
 @Reducer
 struct SeriesUpdatesFeature {
     @ObservableState
@@ -31,45 +32,27 @@ struct SeriesUpdatesFeature {
     }
 
     enum Action {
+        case onAppear
         case reload
         case seriesUpdatesLoaded(Result<[SeriesUpdateGroup], any Error>)
-        case watchingLoaded(Set<String>)
         case onlyMineChanged(Bool)
-        case movieTapped(MovieSimple)
-        case delegate(Delegate)
-
-        enum Delegate {
-            case openMovie(MovieSimple)
-        }
     }
 
     private enum CancelID { case load }
 
     @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
-    @Dependency(\.getWatchingLaterMoviesUseCase) private var getWatchingLaterMoviesUseCase
-    @Dependency(\.dismiss) private var dismiss
 
     var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
+            case .onAppear:
+                // What's there stays while it's asked for again.
+                return state.seriesUpdates.data == nil ? .send(.reload) : load()
+
             case .reload:
                 state.seriesUpdates = .loading
 
-                return .run { send in
-                    async let watching: Set<String>? = Defaults[.isLoggedIn]
-                        ? (try? await getWatchingLaterMoviesUseCase()).map { Set($0.compactMap(\.watchLaterId.id)) }
-                        : nil
-                    let result = await Result { try await getSeriesUpdatesUseCase() }
-
-                    if let ids = await watching { await send(.watchingLoaded(ids)) }
-                    await send(.seriesUpdatesLoaded(result), animation: .easeInOut)
-                }
-                .cancellable(id: CancelID.load, cancelInFlight: true)
-
-            case let .watchingLoaded(ids):
-                state.watchingIds = ids
-
-                return .none
+                return load()
 
             case let .onlyMineChanged(onlyMine):
                 state.onlyMine = onlyMine
@@ -83,19 +66,19 @@ struct SeriesUpdatesFeature {
                 return .none
 
             case let .seriesUpdatesLoaded(.failure(error)):
-                state.seriesUpdates = .error(error)
+                if state.seriesUpdates.data == nil { state.seriesUpdates = .error(error) }
 
-                return .none
-
-            case let .movieTapped(movie):
-                return .run { send in
-                    await send(.delegate(.openMovie(movie)))
-                    await dismiss()
-                }
-
-            case .delegate:
                 return .none
             }
         }
+    }
+
+    private func load() -> Effect<Action> {
+        .run { send in
+            let result = await Result { try await getSeriesUpdatesUseCase() }
+
+            await send(.seriesUpdatesLoaded(result), animation: .easeInOut)
+        }
+        .cancellable(id: CancelID.load, cancelInFlight: true)
     }
 }

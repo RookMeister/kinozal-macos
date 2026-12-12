@@ -77,9 +77,30 @@ extension MovieWatchLater {
         return isFromBookmarks && details.range(of: "^\\s*\\d{4}\\s*[-–]", options: .regularExpression) != nil
     }
 
+    /// «(2017-2021, проект завершен)»: nothing more comes out.
+    var hasEnded: Bool {
+        details.range(of: "заверш[её]н", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     /// A series whose every episode out is watched: the site offers nothing more («смотреть ещё N серий», «следующий
     /// сезон», «доступен N сезон»).
     var isCaughtUp: Bool {
         isSeries && (buttonText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    /// The same with the season's schedule at hand: «доступна 7 серия от …» for a season of six is another voice-over
+    /// numbering its episodes its own way, not something left to watch.
+    func isCaughtUp(airing: SeasonAiring?) -> Bool {
+        if isCaughtUp { return true }
+        guard let place, let airing, airing.ends(at: place) else { return false }
+        return buttonText?.range(of: "доступн\\S*\\s+\\d+\\s+сери", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// The day the site has it last watched.
+    func day(now: Date) -> Date? { ActivityDate.parse(date, now: now) }
+
+    /// Caught up, and its last episode wasn't left partway on this Mac: there's nothing to go on with.
+    func hasNothingLeft(airing: SeasonAiring?, entry: WatchHistory?, now: Date) -> Bool {
+        isCaughtUp(airing: airing) && entry?.isPartway(at: place, siteDay: day(now: now)) != true
     }
 }

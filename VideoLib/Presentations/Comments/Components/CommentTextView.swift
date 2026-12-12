@@ -2,30 +2,20 @@ import ComposableArchitecture
 import SwiftUI
 
 struct CommentTextView: View {
-    private let text: AttributedString
-
-    @State private var revealed: Set<UUID> = []
-    @State private var revealing: [UUID: Date] = [:]
-    @State private var isVisible = true
+    let comment: Comment
+    /// The spoilers' text in its place; otherwise only a mark that there is one.
+    let showsSpoilers: Bool
 
     @Environment(StoreOf<CommentsFeature>.self) private var store
 
-    init(text: AttributedString) {
-        self.text = text
-    }
-
     var body: some View {
-        content
+        Text(shown)
             .lineLimit(nil)
             .multilineTextAlignment(.leading)
             .textSelection(.enabled)
+            // All its lines, always: never cut to fit a height worked out before its width.
+            .fixedSize(horizontal: false, vertical: true)
             .environment(\.openURL, OpenURLAction { url in
-                if url.scheme == Self.spoilerScheme, let id = UUID(uuidString: url.absoluteString.replacingOccurrences(of: "\(Self.spoilerScheme):", with: "")) {
-                    reveal(id)
-
-                    return .handled
-                }
-
                 guard let path = url.cleanPath, url.id != nil else { return .systemAction }
 
                 if let fragment = url.cleanFragment, fragment.contains("comment") {
@@ -42,59 +32,19 @@ struct CommentTextView: View {
             })
     }
 
-    private static let spoilerScheme = "spoiler"
-
-    @ViewBuilder
-    private var content: some View {
-        if !hasHiddenSpoilers {
-            Text(text)
-        } else {
-            let text = spoilerText
-
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: !isVisible)) { timeline in
-                text.textRenderer(SpoilerTextRenderer(date: timeline.date))
-            }
-            .onScrollVisibilityChange { isVisible in
-                self.isVisible = isVisible
-            }
-        }
-    }
-
-    private var hasHiddenSpoilers: Bool {
-        text.runs[Comment.SpoilerKey.self].contains { id, _ in
-            id.map { !revealed.contains($0) } ?? false
-        }
-    }
-
-    private var spoilerText: Text {
-        text.runs[Comment.SpoilerKey.self].reduce(Text(verbatim: "")) { result, run in
+    private var shown: AttributedString {
+        let text = comment.text
+        guard comment.hasSpoilers else { return text }
+        return text.runs[Comment.SpoilerKey.self].reduce(into: AttributedString()) { result, run in
             let (id, range) = run
-            var part = AttributedString(text[range])
-
-            guard let id, !revealed.contains(id) else {
-                return result + Text(part)
+            guard id != nil else {
+                result += text[range]
+                return
             }
-
-            let revealDate = revealing[id]
-
-            if revealDate == nil {
-                part.link = URL(string: "\(Self.spoilerScheme):\(id.uuidString)")
-            }
-
-            return result + Text(part).customAttribute(SpoilerAttribute(id: id, revealDate: revealDate))
-        }
-    }
-
-    private func reveal(_ id: UUID) {
-        guard revealing[id] == nil else { return }
-
-        revealing[id] = .now
-
-        Task {
-            try? await Task.sleep(for: .seconds(SpoilerTextRenderer.revealDuration))
-
-            revealed.insert(id)
-            revealing[id] = nil
+            var part = showsSpoilers ? AttributedString(text[range]) : AttributedString("\u{00A0}спойлер\u{00A0}")
+            part.backgroundColor = KP.chip
+            if !showsSpoilers { part.foregroundColor = KP.fg55 }
+            result += part
         }
     }
 }

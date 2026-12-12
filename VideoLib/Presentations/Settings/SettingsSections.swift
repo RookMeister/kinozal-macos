@@ -14,6 +14,9 @@ struct GeneralSettings: View {
     @Default(.isUserPremium) private var isUserPremium
     @Default(.recentSearches) private var recentSearches
     @Default(.appTheme) private var appTheme
+    @Default(.newEpisodeNotifications) private var newEpisodeNotifications
+    @Default(.hoverCards) private var hoverCards
+    @Default(.airingDayNotifications) private var airingDayNotifications
 
     @Dependency(\.appRouter) private var appRouter
 
@@ -69,6 +72,12 @@ struct GeneralSettings: View {
                     theme.apply()
                 }
             }
+            SettingsToggle(title: "Карточка у постера", subtitle: "Описание, рейтинги и актёры, если задержать указатель на постере", isOn: $hoverCards)
+        }
+
+        SettingsGroup(title: "Уведомления") {
+            SettingsToggle(title: "Новые серии", subtitle: "Когда серия того, что вы смотрите, появится на сайте. Работает, пока приложение открыто", isOn: $newEpisodeNotifications)
+            SettingsToggle(title: "День выхода", subtitle: "В 10 утра, когда серия выходит по графику. Приходит, даже если приложение закрыто", isOn: $airingDayNotifications)
         }
 
         SettingsGroup(title: "Поиск") {
@@ -146,7 +155,7 @@ struct PlayerSettings: View {
             SettingsToggle(title: "Открывать плеер на весь экран", isOn: $playerFullscreen)
             SettingsToggle(title: "Автопереход на следующую серию", subtitle: "В последнюю минуту — отсчёт, потом следующая серия. Выключите, чтобы плеер останавливался в конце", isOn: $autoNextEpisode)
             SettingsToggle(title: "Прятать главное окно, пока открыт плеер", subtitle: "Оно вернётся, когда плеер закроется", isOn: $hideMainWindow)
-            SettingsToggle(title: "Трейлер в баннере", subtitle: "На странице фильма или сериала трейлер играет без звука вместо картинки. Видео идёт с Rutube", isOn: $bannerTrailers)
+            SettingsToggle(title: "Трейлер в баннере", subtitle: "На странице фильма или сериала трейлер играет без звука вместо картинки. Видео идёт с YouTube", isOn: $bannerTrailers)
         }
 
         SettingsGroup(title: "Картинка и звук") {
@@ -277,6 +286,7 @@ struct DataSettings: View {
                 Button {
                     Task {
                         await ImageCache.default.clearCache()
+                        QuickInfoCache.shared.clear()
                         await measureDiskCache()
                     }
                 } label: {
@@ -364,6 +374,7 @@ struct DataSettings: View {
         switch cache {
         case .off:
             await ImageCache.default.clearCache()
+            QuickInfoCache.shared.clear()
 
             ImageCache.default.memoryStorage.config.expiration = .expired
             ImageCache.default.diskStorage.config.expiration = .expired

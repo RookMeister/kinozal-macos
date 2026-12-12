@@ -36,8 +36,6 @@ class MovieDetailsParser {
         let voiceActingRating = try !isComingSoon ? site.getDetailsVoiceActingRating() : nil
         let watchAlsoMovies = try site.getDetailsWatchAlsoMovies()
         let commentsCount = try site.getCommentsCount()
-        let adb = try site.getAdb()
-        let type = try site.getType()
         let favs = try site.getFavs()
 
         var imdbRating: MovieRating?
@@ -60,21 +58,9 @@ class MovieDetailsParser {
 
             switch chunkName {
             case "Рейтинги":
-                imdbRating = try MovieRating(
-                    value: chunk.getDetailsImdbRating(),
-                    votesCount: chunk.getDetailsImdbVotes(),
-                    link: chunk.getDetailsImdbLink(),
-                )
-                kpRating = try MovieRating(
-                    value: chunk.getDetailsKpRating(),
-                    votesCount: chunk.getDetailsKpVotes(),
-                    link: chunk.getDetailsKpLink(),
-                )
-                waRating = try MovieRating(
-                    value: chunk.getDetailsWaRating(),
-                    votesCount: chunk.getDetailsWaVotes(),
-                    link: chunk.getDetailsWaLink(),
-                )
+                imdbRating = try chunk.getDetailsRating("imdb")
+                kpRating = try chunk.getDetailsRating("kp")
+                waRating = try chunk.getDetailsRating("wa")
             case "Дата выхода":
                 releaseDate = try chunk.last().orThrow().text()
             case "Год":
@@ -130,8 +116,6 @@ class MovieDetailsParser {
             available: isAvailable,
             comingSoon: isComingSoon,
             favs: favs,
-            adb: adb,
-            type: type,
             voiceActing: voiceActing,
             series: series,
             voiceActingRating: voiceActingRating,
@@ -143,6 +127,15 @@ class MovieDetailsParser {
 
     static func parseBookmarks(from: String) throws -> [Bookmark] {
         try SwiftSoup.parseHTML(from, Defaults[.mirror].absoluteString).checker().getBookmarks()
+    }
+
+    /// The site answers with YouTube's embed code in a JSON; the video's id is what's needed of it.
+    static func parseTrailerId(from: String) throws -> String {
+        guard let json = try? JSONSerialization.jsonObject(with: Data(from.utf8)) as? [String: Any],
+              let code = json["code"] as? String,
+              let id = code.firstMatch(of: #/embed/([A-Za-z0-9_-]{6,})/#)?.1
+        else { throw VideoLibError.parseJson("code", "parseTrailerId") }
+        return String(id)
     }
 
     static func parseMovieVideo(from: String) throws -> MovieVideo {
@@ -195,6 +188,34 @@ class MovieDetailsParser {
         return try SwiftSoup.parseHTML(html, Defaults[.mirror].absoluteString).getComments()
     }
 
+    /// The site's card over a poster: the title, the ratings, the start of the description, the genre and the people.
+    static func parseQuickInfo(from: String) throws -> QuickInfo {
+        let page = try SwiftSoup.parseHTML(from, Defaults[.mirror].absoluteString)
+
+        func rating(_ selector: String) throws -> Float? {
+            try page.select("\(selector) b").first().flatMap { try Float($0.text().replacingOccurrences(of: ",", with: ".")) }.flatMap { $0 > 0 ? $0 : nil }
+        }
+
+        let texts = try page.select(".b-content__bubble_text").array()
+        let labelled = try texts.filter { try !$0.select(".label").isEmpty() } + page.select(".b-content__bubble_str").array()
+        let rows = try labelled.compactMap { element -> QuickInfo.Row? in
+            let label = try element.select(".label").first()?.text().trimmingCharacters(in: CharacterSet(charactersIn: ": ")) ?? ""
+            // People's names are marked as such; genres are plain links.
+            let names = try element.select("[itemprop=name]").array().map { try $0.text() }
+            let values = try names.isEmpty ? element.select("a").array().map { try $0.text() } : names
+            return label.isEmpty || values.isEmpty ? nil : QuickInfo.Row(label: label, values: values)
+        }
+
+        return try QuickInfo(
+            title: page.select(".b-content__bubble_title").first()?.text() ?? "",
+            description: texts.first { try $0.select(".label").isEmpty() }?.text() ?? "",
+            rating: rating(".b-content__bubble_rating"),
+            imdb: rating(".b-content__bubble_rates .imdb"),
+            kinopoisk: rating(".b-content__bubble_rates .kp"),
+            rows: rows
+        )
+    }
+
     static func parseLikes(from: String) throws -> [Like] {
         try SwiftSoup.parseHTML(from, Defaults[.mirror].absoluteString).getLikes()
     }
@@ -205,71 +226,19 @@ private extension Elements {
         try select(".l").first()?.text().trimmingCharacters(in: .letters.inverted)
     }
 
-    func getDetailsImdbLink() throws -> String? {
-        guard let base64 = try last()?.select(".b-post__info_rates.imdb a").first()?.attr("href").substringBeforeLast("/").substringAfterLast("/") else {
-            return nil
-        }
+    /// Another site's rating («imdb», «kp», «wa»): the number, the votes and the link, which the page keeps in base64.
+    func getDetailsRating(_ source: String) throws -> MovieRating? {
+        guard let rates = try last()?.select(".b-post__info_rates.\(source)").first() else { return nil }
 
-        return base64.base64Decoded.removingPercentEncoding
-    }
-
-    func getDetailsImdbRating() throws -> Float? {
-        try Float(last()?.select(".b-post__info_rates.imdb .bold").first()?.text() ?? "")
-    }
-
-    func getDetailsImdbVotes() throws -> String? {
-        try last()?.select(".b-post__info_rates.imdb i").first()?.text().shortNumber
-    }
-
-    func getDetailsKpLink() throws -> String? {
-        guard let base64 = try last()?.select(".b-post__info_rates.kp a").first()?.attr("href").substringBeforeLast("/").substringAfterLast("/") else {
-            return nil
-        }
-
-        return base64.base64Decoded.removingPercentEncoding
-    }
-
-    func getDetailsKpRating() throws -> Float? {
-        try Float(last()?.select(".b-post__info_rates.kp .bold").first()?.text() ?? "")
-    }
-
-    func getDetailsKpVotes() throws -> String? {
-        try last()?.select(".b-post__info_rates.kp i").first()?.text().shortNumber
-    }
-
-    func getDetailsWaLink() throws -> String? {
-        guard let base64 = try last()?.select(".b-post__info_rates.wa a").first()?.attr("href").substringBeforeLast("/").substringAfterLast("/") else {
-            return nil
-        }
-
-        return base64.base64Decoded.removingPercentEncoding
-    }
-
-    func getDetailsWaRating() throws -> Float? {
-        try Float(last()?.select(".b-post__info_rates.wa .bold").first()?.text() ?? "")
-    }
-
-    func getDetailsWaVotes() throws -> String? {
-        try last()?.select(".b-post__info_rates.wa i").first()?.text().shortNumber
+        return try MovieRating(
+            value: Float(rates.select(".bold").first()?.text() ?? ""),
+            votesCount: rates.select("i").first()?.text().shortNumber,
+            link: rates.select("a").first()?.attr("href").substringBeforeLast("/").substringAfterLast("/").base64Decoded.removingPercentEncoding
+        )
     }
 
     func getDetailsProducers() throws -> [PersonSimple] {
-        try last().orThrow()
-            .select(".persons-list-holder").first().orThrow()
-            .select(".item")
-            .compactMap {
-                guard try !$0.select("a").isEmpty() else { return nil }
-
-                let link = try $0.select("a").attr("href").cleanPath.orThrow()
-                let name = try $0.select("a").text()
-                let photo = try $0.select(".person-name-item").attr("data-photo")
-
-                return PersonSimple(
-                    personId: link,
-                    name: name,
-                    photo: photo == "null" ? "" : photo,
-                )
-            }
+        try last().orThrow().select(".persons-list-holder").first().orThrow().select(".item").compactMap { try $0.getPerson() }
     }
 
     func getDetailsAgeRestriction() throws -> String {
@@ -277,27 +246,19 @@ private extension Elements {
     }
 
     func getDetailsActors() throws -> [PersonSimple]? {
-        try first()?
-            .select("div")
-            .first()?
-            .select(".item")
-            .compactMap {
-                guard try !$0.select("a").isEmpty() else { return nil }
-
-                let link = try $0.select("a").attr("href").cleanPath.orThrow()
-                let name = try $0.select("a").text()
-                let photo = try $0.select(".person-name-item").attr("data-photo")
-
-                return PersonSimple(
-                    personId: link,
-                    name: name,
-                    photo: photo == "null" ? "" : photo,
-                )
-            }
+        try first()?.select("div").first()?.select(".item").compactMap { try $0.getPerson() }
     }
 }
 
 private extension Element {
+    func getPerson() throws -> PersonSimple? {
+        let link = try select("a")
+        guard !link.isEmpty() else { return nil }
+        let photo = try select(".person-name-item").attr("data-photo")
+
+        return try PersonSimple(personId: link.attr("href").cleanPath.orThrow(), name: link.text(), photo: photo == "null" ? "" : photo)
+    }
+
     func getNumberName() throws -> String {
         let text = try text()
         let number = text.trimmingCharacters(in: .decimalDigits.inverted)
@@ -381,8 +342,6 @@ private extension Element {
                 likesCount: Int($0.select(".b-comment__like_it").first()?.attr("data-likes_num") ?? "0").orThrow(),
                 isLiked: $0.select(".b-comment__like_it").first()?.hasClass("disabled") == true,
                 selfComment: $0.select(".b-comment__like_it").first()?.hasClass("self-disabled") == true,
-                isAdmin: $0.select(".b-comment").first()?.hasClass("b-comment__admin") == true,
-                deleteHash: $0.select(".actions").first()?.select(".edit li a").first(where: { try $0.text().contains("Удалить") })?.attr("onclick").substringAfterLast("(").substringBefore(")").components(separatedBy: ",").filter { !$0.isEmpty }.first(where: { $0.contains("'") })?.trimmingCharacters(in: .alphanumerics.inverted),
             )
         }
     }
@@ -488,14 +447,6 @@ private extension SwiftSoup.Document {
                 name: img.attr("alt"),
             )
         }
-    }
-
-    func getType() throws -> String? {
-        try select("#type_id").first()?.val()
-    }
-
-    func getAdb() throws -> String? {
-        try select("#has_adb").first()?.val()
     }
 
     func getFavs() throws -> String {

@@ -16,6 +16,7 @@ struct PersonView: View {
             }
         }
         .scrollIndicators(.automatic)
+        .kpReportsScrolling()
         .overlay {
             if let error = store.details.error {
                 KPErrorView(message: error.kpMessage) {

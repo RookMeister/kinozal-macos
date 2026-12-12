@@ -33,4 +33,15 @@ enum LayoutMath {
         let size = CGSize(width: Swift.min(saved.width, main.width), height: Swift.min(saved.height, main.height))
         return CGRect(x: main.midX - size.width / 2, y: main.midY - size.height / 2, width: size.width, height: size.height)
     }
+
+    /// Where the card about a title goes: right of its poster, left when there's no room, its top on the poster's, all
+    /// of it inside the window.
+    static func hoverCardOrigin(card: CGSize, beside poster: CGRect, in window: CGSize, gap: CGFloat = 14, margin: CGFloat = 12) -> CGPoint {
+        let right = poster.maxX + gap
+        let x = right + card.width + margin <= window.width ? right : poster.minX - gap - card.width
+        return CGPoint(
+            x: min(max(margin, x), max(margin, window.width - card.width - margin)),
+            y: min(max(margin, poster.minY), max(margin, window.height - card.height - margin))
+        )
+    }
 }

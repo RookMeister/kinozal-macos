@@ -3,18 +3,16 @@ import Defaults
 import Dependencies
 import SwiftUI
 
-/// A place in the sidebar, as in the Apple TV app: the sections, then «Библиотека» (the lists of «Досмотреть», the
+/// A place in the sidebar, as in the Apple TV app: the sections, «Каталог» (films, series…), then «Библиотека» (the lists of «Досмотреть», the
 /// bookmarks, the downloads), the account at the bottom.
 enum SidebarItem: Hashable {
     case tab(Tabs)
     case list(WatchingSegment)
-    case newEpisodes
 
     var title: String {
         switch self {
         case let .tab(tab): tab.title
         case let .list(segment): segment.title
-        case .newEpisodes: "Новые серии"
         }
     }
 
@@ -28,7 +26,6 @@ enum SidebarItem: Hashable {
             case .dropped: "pause.circle"
             case .watched: "checkmark.circle"
             }
-        case .newEpisodes: "bell"
         }
     }
 }
@@ -57,8 +54,6 @@ struct KPSidebar: View {
             case let .list(segment):
                 store.send(.watchingLater(.segmentSet(segment)))
                 select(.watchingLater)
-            case .newEpisodes:
-                store.send(.home(.seriesUpdatesTapped))
             }
         }
     }
@@ -77,10 +72,17 @@ struct KPSidebar: View {
             Section {
                 row(.tab(.search))
                 row(.tab(.home))
-                row(.tab(.categories))
+                row(.tab(.catalog(.announced)))
                 row(.tab(.collections))
                 if isLoggedIn {
-                    row(.newEpisodes)
+                    row(.tab(.newEpisodes))
+                }
+                row(.tab(.upcoming))
+            }
+
+            Section("Каталог") {
+                ForEach(CatalogSection.kinds) { section in
+                    row(.tab(.catalog(section)))
                 }
             }
 
@@ -94,7 +96,7 @@ struct KPSidebar: View {
             }
 
             Section("На этом Mac") {
-                row(.tab(.downloads), count: downloader.downloads.isEmpty ? nil : downloader.downloads.count)
+                row(.tab(.downloads), count: downloader.hasDownloads ? downloader.downloadCount : nil)
             }
         }
         .listStyle(.sidebar)
@@ -131,6 +133,8 @@ struct KPSidebar: View {
             }
         } icon: {
             Image(systemName: item.symbol)
+                // The masks are wider than the other symbols.
+                .imageScale(item == .tab(.catalog(.shows)) ? .small : .medium)
         }
         .tag(item)
     }

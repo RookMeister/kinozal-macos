@@ -1,0 +1,148 @@
+import ComposableArchitecture
+import Defaults
+import SwiftUI
+
+/// The banner's watched button: a tick to press, or «Просмотрено 27 августа» once a film or a whole series is watched.
+/// A view of its own: the marks and this Mac's history change while something plays, and the banner isn't drawn again
+/// for them.
+struct WatchedButton: View {
+    let store: StoreOf<MovieSelectionFeature>
+    let isSeries: Bool
+
+    @Default(.titleMarks) private var titleMarks
+    @Environment(\.kpWatchHistory) private var history
+
+    var body: some View {
+        let watched = store.state.isTitleWatched
+        // A series in the site's list: ticked there as a whole (its episodes are marked from their own menu).
+        let wholeSeries = isSeries && store.siteWatched != nil
+        Group {
+            if watched, !isSeries || wholeSeries {
+                Button(action: toggle) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                        Text(verbatim: WatchedStatus.text(date))
+                    }
+                }
+                .buttonStyle(KPSecondaryButtonStyle())
+            } else {
+                Button(action: toggle) {
+                    Image(systemName: watched ? "checkmark.circle.fill" : "checkmark.circle")
+                }
+                .buttonStyle(KPIconButtonStyle())
+            }
+        }
+        .transition(.opacity)
+        .help(watched ? "Просмотрено: снять отметку" : !isSeries ? "Отметить фильм просмотренным" : wholeSeries ? "Отметить сериал просмотренным" : "Отметить серию просмотренной")
+    }
+
+    /// A switch: pressed again, it takes the mark back.
+    private func toggle() {
+        store.send(.setTitleWatched(!store.state.isTitleWatched))
+    }
+
+    private var date: Date? {
+        guard let id = store.details?.movieId.id else { return nil }
+        return WatchedStatus(mark: titleMarks[id], history: history[id]).date
+    }
+}
+
+/// «Франшиза»: its parts, each with whether it's watched and when.
+struct FranchiseSection: View {
+    let parts: [MovieFranchisePart]
+    /// This title's number: its own row has no address in some lists.
+    let currentId: String?
+
+    @Default(.titleMarks) private var titleMarks
+    @Environment(\.kpWatchHistory) private var history
+    @Environment(\.kpMetrics) private var metrics
+    @State private var isExpanded = false
+
+    /// Parts before «Показать все».
+    private static let shortCount = 6
+
+    var body: some View {
+        let marks = titleMarks
+        VStack(alignment: .leading, spacing: metrics.stackGap) {
+            HStack(alignment: .firstTextBaseline) {
+                KPSectionTitle(title: "Франшиза", count: parts.count)
+                Spacer()
+                if parts.count > Self.shortCount {
+                    KPLinkButton(title: isExpanded ? "Свернуть" : "Показать все") {
+                        withAnimation(.snappy) { isExpanded.toggle() }
+                    }
+                }
+            }
+
+            VStack(spacing: 4) {
+                ForEach(parts.prefix(isExpanded ? parts.count : Self.shortCount)) { part in
+                    let id = part.current ? currentId : part.franchiseId?.id
+                    FranchiseRow(part: part, status: WatchedStatus(mark: id.flatMap { marks[$0] }, history: history[id]))
+                }
+            }
+            .frame(maxWidth: 900, alignment: .leading)
+        }
+        .padding(.horizontal, KP.gutter)
+    }
+}
+
+/// One part of the franchise: its place, name, year and rating, whether it's watched and when; this title marked, the
+/// others open.
+private struct FranchiseRow: View {
+    let part: MovieFranchisePart
+    let status: WatchedStatus
+    @State private var hover = false
+
+    var body: some View {
+        if !part.current, let movieId = part.franchiseId {
+            KPRouteLink(route: .details(MovieSimple(movieId: movieId, name: part.name))) {
+                row
+            }
+            .buttonStyle(.plain)
+            .kpHover($hover)
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            Text(verbatim: "\(part.position)")
+                .font(KP.font(12, .bold))
+                .foregroundStyle(part.current ? KP.ink : KP.fg70)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(part.current ? KP.fg : KP.chip))
+            Text(verbatim: part.name)
+                .font(KP.font(14, part.current ? .bold : .medium))
+                .foregroundStyle(part.current || hover ? KP.fg : KP.fg80)
+                .lineLimit(1)
+            Spacer()
+            Text(verbatim: part.year)
+                .font(KP.font(13, .medium))
+                .foregroundStyle(KP.fg38)
+            // Columns: the rows line up whether or not a part has a rating or opens.
+            Group {
+                if let rating = part.rating {
+                    KPBadge(text: KP.ratingText(rating), color: KP.ratingColor(rating))
+                }
+            }
+            .frame(width: 36)
+            HStack(spacing: 7) {
+                Image(systemName: status.watched ? "eye" : "eye.slash").frame(width: 20)
+                Text(verbatim: status.watched ? WatchedStatus.text(status.date) : "Не просмотрено")
+                    .lineLimit(1)
+            }
+            .font(KP.font(13, .medium))
+            .foregroundStyle(status.watched ? KP.fg : KP.fg55)
+            .frame(width: 222, alignment: .leading)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(KP.fg38)
+                .opacity(!part.current && part.franchiseId != nil ? 1 : 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(part.current ? KP.surfaceHigh : hover ? KP.surface : KP.surface.opacity(0.6)))
+        .contentShape(Rectangle())
+    }
+}

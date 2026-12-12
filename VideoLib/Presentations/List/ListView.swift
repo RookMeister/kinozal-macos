@@ -3,8 +3,10 @@ import SwiftUI
 
 /// A list of titles (a category, genre, country, collection, the site's lists): the big title, its filters, a grid
 /// that loads more as the end comes into view.
-struct ListView: View {
+struct ListView<Intro: View>: View {
     @Bindable var store: StoreOf<ListFeature>
+    /// Between the title and the grid (a catalog section's genres).
+    @ViewBuilder var intro: () -> Intro
 
     @Environment(\.kpMetrics) private var metrics
 
@@ -12,10 +14,12 @@ struct ListView: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: metrics.sectionGap - 6) {
                 KPScreenHeader(title: store.title) {
-                    if !store.isCustomMovies, !store.isList {
+                    if store.hasFilters {
                         filters
                     }
                 }
+
+                intro()
 
                 if let movies = store.movies.data, !movies.isEmpty {
                     KPGrid(items: movies) { movie in
@@ -43,6 +47,7 @@ struct ListView: View {
             .padding(.bottom, metrics.screenBottom)
         }
         .scrollIndicators(.automatic)
+        .kpReportsScrolling()
         .overlay {
             if let error = store.movies.error {
                 KPErrorView(message: error.kpMessage) {
@@ -101,5 +106,11 @@ struct ListView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(store.movies.isLoading)
+    }
+}
+
+extension ListView where Intro == EmptyView {
+    init(store: StoreOf<ListFeature>) {
+        self.init(store: store) { EmptyView() }
     }
 }

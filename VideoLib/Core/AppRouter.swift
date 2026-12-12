@@ -6,7 +6,8 @@ enum AppRoute: Equatable, Sendable {
     /// «Выйти» in Settings: the main window asks to confirm.
     case signOut
     case premium
-    case commentsRules
+    /// A title's page, from a notification.
+    case title(MovieSimple)
 }
 
 struct AppRouter: Sendable {

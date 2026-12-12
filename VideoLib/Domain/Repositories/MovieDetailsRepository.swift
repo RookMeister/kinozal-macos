@@ -17,11 +17,9 @@ protocol MovieDetailsRepository: Sendable {
 
     func toggleLikeComment(id: String) async throws -> (Int, Bool)
 
-    func reportComment(id: String, issue: Int, text: String) async throws -> Bool
+    func getQuickInfo(id: String) async throws -> QuickInfo
 
-    func deleteComment(id: String, hash: String) async throws -> (Bool, String?)
-
-    func sendComment(id: String?, postId: String, name: String?, text: String, adb: String?, type: String?) async throws -> SendCommentResult
+    func getMovieTrailerId(id: String) async throws -> String
 
     func getLikes(id: String) async throws -> [Like]
 

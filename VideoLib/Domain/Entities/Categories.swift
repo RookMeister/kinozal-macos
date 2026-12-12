@@ -2,7 +2,6 @@ import SwiftUI
 
 enum Categories: LocalizedStringKey, CaseIterable, Hashable, Codable {
     case hot = "key.filters.hot"
-//    case featured = "key.filters.featured"
     case watchingNow = "key.filters.watching_now"
     case newest = "key.filters.newest"
     case latest = "key.filters.latest"

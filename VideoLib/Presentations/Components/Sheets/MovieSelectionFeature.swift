@@ -31,6 +31,15 @@ struct MovieSelectionFeature {
         /// КиноЗал: the title's «Просмотрен» tick as the site has it (nil: not signed in, or the title isn't in the
         /// site's list): the watched button on the banner shows this before this Mac's own marks.
         var siteWatched: Bool?
+        /// The season's last episode, when the site has you on it with nothing more to offer: watched, as the library has
+        /// it (see TitleMark).
+        fileprivate var finishedPlace: EpisodePlace?
+        fileprivate var positionsReady = false
+        /// What «Смотреть» would start is decided (or won't be).
+        var isSettled: Bool {
+            error != nil || (positionsReady && (details?.series == nil || selectedEpisode != nil))
+        }
+
         /// Each one's real length where the player saved it (by the same key), for the progress bars.
         var durations: [String: Double] = [:]
 
@@ -45,6 +54,23 @@ struct MovieSelectionFeature {
             self.id = id
             self.isEmbedded = isEmbedded
             preloaded = details
+            // As the site's list last had it: the button is right from the first frame, then the site is asked.
+            if Defaults[.isLoggedIn] {
+                let mark = id.id.flatMap { Defaults[.titleMarks][$0] }
+                siteWatched = mark?.ticked
+                finishedPlace = mark?.finishedPlace
+            }
+        }
+
+        /// The finished place, unless it was left partway on this Mac.
+        private var watchedPlace: EpisodePlace? {
+            guard let finishedPlace else { return nil }
+            let left = positions.first { key, _ in
+                let parts = key.split(separator: "|")
+                return parts.count == 2 && EpisodePlace(season: String(parts[0]), episode: String(parts[1])) == finishedPlace
+            }?.value
+            if let left, left >= 30, !isFinished(left) { return nil }
+            return finishedPlace
         }
 
         /// Everything the player needs, once a voice-over, an episode (for a series) and a quality are ready.
@@ -111,25 +137,17 @@ struct MovieSelectionFeature {
                   let index = seasons.firstIndex(where: { $0.seasonId == season.seasonId })
             else { return false }
             if index != stopSeason { return index < stopSeason }
+            if episode.episodeId == stop.episode, let watchedPlace, EpisodePlace(season: season.seasonId, episode: episode.episodeId) == watchedPlace { return true }
             guard let stopEpisode = season.episodes.firstIndex(where: { $0.episodeId == stop.episode }),
                   let episodeIndex = season.episodes.firstIndex(where: { $0.episodeId == episode.episodeId })
             else { return false }
             return episodeIndex < stopEpisode
         }
 
-        /// КиноЗал: something of this title was played or chosen here before, it's in the site's continue list, or
-        /// the site's mark is past the very first episode (watched elsewhere) — the chosen episode is then «where you
-        /// are»; before that it's only the first one, picked for you.
-        var isStarted: Bool {
-            if selectPosition != nil || !positions.isEmpty || siteWatched != nil { return true }
-            guard Defaults[.isLoggedIn], let stop = details?.series.map(Stop.init), let first = seasons?.first else { return false }
-            return stop.season != first.seasonId || stop.episode != first.episodes.first?.episodeId
-        }
-
         /// КиноЗал: the banner's watched button — the title's tick on the site where it has one, else this Mac's mark
         /// on the film (or, for a series, on the chosen episode).
         var isTitleWatched: Bool {
-            if let siteWatched { return siteWatched }
+            if let siteWatched { return siteWatched || (details?.series != nil && watchedPlace != nil) }
             if let season = selectedSeason, let episode = selectedEpisode { return isWatched(season, episode) }
             guard details?.series == nil, let position = positions[Self.positionKey(nil, nil)] else { return false }
             return isFinished(position)
@@ -254,10 +272,18 @@ struct MovieSelectionFeature {
                     return setWatched(watched, state.selectedSeason, state.selectedEpisode, state: &state)
                 }
                 state.siteWatched = watched
-                return .run { send in
-                    let site = await SiteWatchedQueue.shared.run { () async -> Bool? in await SiteWatchedQueue.tick(titleId: titleId, to: watched) }
-                    await send(.siteWatchedLoaded(await site.value))
-                }
+                // Taken back: its last episode too (counted watched without the site's tick).
+                let place = watched ? nil : state.finishedPlace
+                let last = place.flatMap { place in state.seasons?.first { Int($0.seasonId) == place.season }.flatMap { season in
+                    season.episodes.first { Int($0.episodeId) == place.episode }.map { (season, $0) }
+                } }
+                return .merge(
+                    last.map { .send(.setWatched(false, $0.0, $0.1)) } ?? .none,
+                    .run { send in
+                        let site = await SiteWatchedQueue.shared.run { () async -> Bool? in await SiteWatchedQueue.tick(titleId: titleId, to: watched) }
+                        await send(.siteWatchedLoaded(await site.value))
+                    }
+                )
 
             case .refreshSite:
                 guard let titleId = state.details?.movieId.id else { return .none }
@@ -267,7 +293,9 @@ struct MovieSelectionFeature {
                 )
 
             case let .siteWatchedLoaded(watched):
-                state.siteWatched = watched
+                // No answer (or not in the list): what's known stays.
+                state.siteWatched = watched ?? state.siteWatched
+                if watched != nil { state.finishedPlace = state.id.id.flatMap { Defaults[.titleMarks][$0]?.finishedPlace } }
                 return .none
 
             case let .detailsLoaded(.success((details, selectPosition))):
@@ -312,6 +340,7 @@ struct MovieSelectionFeature {
                 return seasonChanged(&state)
 
             case let .positionsLoaded(saved):
+                state.positionsReady = true
                 state.positions = saved.positions
                 state.durations = saved.durations
 
@@ -453,6 +482,7 @@ struct MovieSelectionFeature {
         let myShowsItem = watched ? state.details.map { MyShowsItem(details: $0, season: season, episode: episode, acting: acting) } : nil
 
         state.positions[key] = watched ? PlayerFeature.watchedMark : nil
+        if !watched, let season, let episode, EpisodePlace(season: season.seasonId, episode: episode.episodeId) == state.finishedPlace { state.finishedPlace = nil }
         if isFilm, state.siteWatched != nil { state.siteWatched = watched }
 
         return .run { send in

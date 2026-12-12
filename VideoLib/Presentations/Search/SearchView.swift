@@ -47,6 +47,7 @@ struct SearchView: View {
             .padding(.bottom, metrics.screenBottom)
         }
         .scrollIndicators(.automatic)
+        .kpReportsScrolling()
         .onAppear {
             store.send(.onAppear)
             fieldFocused = true
@@ -168,7 +169,7 @@ private struct QuietTextButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .animation(.snappy(duration: 0.15), value: hover)
     }
 }

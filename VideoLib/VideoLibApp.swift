@@ -79,6 +79,16 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             Task { @MainActor in
                 updaterController.checkForUpdates(nil)
             }
+        } else if let movie = ReleaseNotifier.movie(in: response.notification.request.content.userInfo) {
+            if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                Task { @MainActor in
+                    @Dependency(\.appRouter) var appRouter
+
+                    NSApp.activate()
+                    Windows.videolib.window?.makeKeyAndOrderFront(nil)
+                    appRouter.present(.title(movie))
+                }
+            }
         } else {
             let userInfo = response.notification.request.content.userInfo
 
@@ -259,7 +269,6 @@ struct VideoLibApp: App {
         WindowGroup(id: Windows.videolib.id) {
             ContentView(store: store)
                 .environment(downloader)
-                .environment(cookiesManager)
         }
         .windowStyle(.hiddenTitleBar)
         // At the size it had when it was last closed, from its first frame (WindowFrameMemory then puts it back in place):
@@ -320,7 +329,6 @@ struct VideoLibApp: App {
         Settings {
             SettingsView(updater: delegate.updaterController.updater)
                 .environment(downloader)
-                .environment(cookiesManager)
         }
         .windowResizability(.contentMinSize)
         .defaultPosition(.center)
@@ -444,8 +452,11 @@ struct VideoLibApp: App {
     }
 
     private struct MenuBarIcon: View {
+        /// One image: a new one each time would have the system draw the menu bar's copies again.
+        private static let icon = NSImage(resource: .barIcon).resized(to: CGSize(width: 18, height: 18))
+
         var body: some View {
-            Image(nsImage: NSImage(resource: .barIcon).resized(to: CGSize(width: 18, height: 18)))
+            Image(nsImage: Self.icon)
         }
     }
 

@@ -24,7 +24,6 @@ extension Defaults.Keys {
     static let siteAppVersion = Key<String>("site_app_version", default: Const.siteAppVersion)
     static let isUserPremium = Key<Int?>("is_user_premium", default: nil)
     static let isLoggedIn = Key<Bool>("is_logged_in", default: false)
-    static let allowedComments = Key<Bool>("allowed_comments", default: false)
 
     /// The next episode starts on its own when one ends (the last minute counts down to it).
     static let autoNextEpisode = Key<Bool>("auto_next_episode", default: true)

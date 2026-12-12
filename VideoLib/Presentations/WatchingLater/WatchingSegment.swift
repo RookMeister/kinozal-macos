@@ -58,11 +58,7 @@ enum WatchingSegment: String, CaseIterable, Sendable, Hashable, Identifiable {
     /// watched on the site (that always wins).
     static func resolve(_ facts: WatchingFacts, override: WatchingOverride?, now: Date) -> WatchingSegment {
         if facts.watched { return .watched }
-        if let override, override.segment != .watched,
-           facts.lastActivity.map({ $0 <= override.date }) ?? true
-        {
-            return override.segment
-        }
+        if let override, override.holds(since: facts.lastActivity) { return override.segment }
         return classify(facts, now: now)
     }
 }
@@ -71,6 +67,11 @@ enum WatchingSegment: String, CaseIterable, Sendable, Hashable, Identifiable {
 struct WatchingOverride: Codable, Hashable, Sendable, Defaults.Serializable {
     let segment: WatchingSegment
     let date: Date
+
+    /// Until it's played again; «Просмотрен» is the site's own tick, never kept here.
+    func holds(since lastActivity: Date?) -> Bool {
+        segment != .watched && lastActivity.map { $0 <= date } ?? true
+    }
 }
 
 extension WatchingSegment: Codable {}
@@ -79,8 +80,8 @@ extension SeasonAiring: Defaults.Serializable {}
 extension Defaults.Keys {
     /// «Перенести в…», by the title's number on the site.
     static let watchingOverrides = Key<[String: WatchingOverride]>("watching_overrides", default: [:])
-    /// The schedules of the seasons watched up to the last episode out, by the title's number on the site.
-    static let seasonsAiring = Key<[String: SeasonAiring]>("seasons_airing", default: [:])
+    /// The schedules of the series being watched, by the title's number on the site.
+    static let seasonsAiring = Key<[String: SeasonAiring]>("season_schedules", default: [:])
 }
 
 /// What's known of a title in «Досмотреть»: the site's card (watched, where you are, its date) and this Mac's history.
@@ -120,7 +121,7 @@ extension WatchingFacts {
         let place = movie.place
         self.init(
             watched: movie.watched,
-            lastActivity: [playedAt, ActivityDate.parse(movie.date, now: now)].compactMap { $0 }.max(),
+            lastActivity: [playedAt, movie.day(now: now)].compactMap { $0 }.max(),
             isSeries: movie.isSeries,
             place: place,
             filmFraction: movie.isSeries ? nil : entry.flatMap { entry in
@@ -130,7 +131,7 @@ extension WatchingFacts {
             },
             playedHere: (entry?.position ?? 0) >= 30,
             hasNewEpisode: hasNewEpisode,
-            caughtUp: movie.isCaughtUp,
+            caughtUp: movie.hasNothingLeft(airing: airing, entry: entry, now: now),
             seasonContinues: place.flatMap { airing?.continues(after: $0, now: now) } ?? false
         )
     }

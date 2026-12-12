@@ -24,13 +24,19 @@ extension WatchHistory {
     var fraction: Double? {
         guard position >= 30, position < PlayerFeature.watchedMark, duration > 0 else { return nil }
         let fraction = position / duration
-        return fraction < 0.985 ? max(0.04, fraction) : nil
+        return fraction < 0.985 ? Swift.max(0.04, fraction) : nil
+    }
+
+    /// Left partway here in the very episode the site has you on, and not watched elsewhere on a later day.
+    func isPartway(at place: EpisodePlace?, siteDay: Date?, calendar: Calendar = .current) -> Bool {
+        guard fraction != nil, let place, EpisodePlace(season: season, episode: episode) == place else { return false }
+        return siteDay.map { calendar.startOfDay(for: Date(timeIntervalSince1970: updatedAt)) >= $0 } ?? true
     }
 
     /// «Осталось 42 мин», «Осталось 1 ч 5 мин».
     var remainingText: String? {
         guard fraction != nil else { return nil }
-        let minutes = max(1, Int(((duration - position) / 60).rounded()))
+        let minutes = Swift.max(1, Int(((duration - position) / 60).rounded()))
         let hours = minutes / 60
         return hours > 0
             ? "Осталось \(hours) ч" + (minutes % 60 > 0 ? " \(minutes % 60) мин" : "")

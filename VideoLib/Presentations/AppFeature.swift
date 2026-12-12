@@ -9,7 +9,6 @@ struct AppFeature {
         case details(DetailsFeature)
         case list(ListFeature)
         case person(PersonFeature)
-        case comments(CommentsFeature)
     }
 
     @Reducer
@@ -29,14 +28,15 @@ struct AppFeature {
 
         var home = HomeFeature.State()
         var search = SearchFeature.State()
-        var categories = CategoriesFeature.State()
+        var catalog = CatalogFeature.State()
         var collections = CollectionsFeature.State()
         var watchingLater = WatchingLaterFeature.State()
         var bookmarks = BookmarksFeature.State()
+        var upcoming = UpcomingFeature.State()
+        var seriesUpdates = SeriesUpdatesFeature.State()
 
         var isSignOutPresented = false
         var isPremiumPresented = false
-        var isCommentsRulesPresented = false
 
         @Presents var destination: Destination.State?
         @Presents var alert: AlertState<Action.Alert>?
@@ -47,10 +47,12 @@ struct AppFeature {
         case path(StackActionOf<Path>)
         case home(HomeFeature.Action)
         case search(SearchFeature.Action)
-        case categories(CategoriesFeature.Action)
+        case catalog(CatalogFeature.Action)
         case collections(CollectionsFeature.Action)
         case watchingLater(WatchingLaterFeature.Action)
         case bookmarks(BookmarksFeature.Action)
+        case upcoming(UpcomingFeature.Action)
+        case seriesUpdates(SeriesUpdatesFeature.Action)
         case appLaunched
         /// The site's address was saved (the first one, or a new one).
         case siteAddressChanged
@@ -84,9 +86,14 @@ struct AppFeature {
 
         Scope(state: \.home, action: \.home) { HomeFeature() }
         Scope(state: \.search, action: \.search) { SearchFeature() }
-        Scope(state: \.categories, action: \.categories) { CategoriesFeature() }
+        Scope(state: \.catalog, action: \.catalog) { CatalogFeature() }
         Scope(state: \.collections, action: \.collections) { CollectionsFeature() }
         Scope(state: \.watchingLater, action: \.watchingLater) { WatchingLaterFeature() }
+            .onChange(of: \.watchingLater.releases) { _, releases in
+                Reduce { _, _ in .send(.upcoming(.planAiringDays(releases))) }
+            }
+        Scope(state: \.upcoming, action: \.upcoming) { UpcomingFeature() }
+        Scope(state: \.seriesUpdates, action: \.seriesUpdates) { SeriesUpdatesFeature() }
         Scope(state: \.bookmarks, action: \.bookmarks) { BookmarksFeature() }
 
         Reduce { state, action in
@@ -103,15 +110,58 @@ struct AppFeature {
                 return .send(.watchingLater(.moviesLoaded(.success(movies))))
 
             case let .home(.updatesLoaded(.success(groups))):
-                return .send(.watchingLater(.updatesLoaded(groups)))
+                state.seriesUpdates.seriesUpdates = .data(groups)
+                // Not the ones put in «Перестал смотреть» by hand.
+                let episodes = state.home.newEpisodes.filter { state.watchingLater.overrides[$0.id]?.segment != .dropped }
+
+                return .merge(
+                    .send(.watchingLater(.updatesLoaded(groups))),
+                    .send(.upcoming(.episodesMatched(episodes, groups: groups)))
+                )
+
+            case let .upcoming(.feedLoaded(groups)):
+                return .send(.home(.updatesLoaded(.success(groups))))
+
+            // A title's page came in: its schedule is taken from it, without another request.
+            case let .path(.element(id, .details(.detailsLoaded(.success(details))))):
+                guard let movieId = state.path[id: id]?.details?.id else { return .none }
+                let opened = Effect<Action>.send(.upcoming(.pageOpened(movieId, details)))
+                guard let number = movieId.id,
+                      let place = state.watchingLater.movies.data?.first(where: { $0.watchLaterId.id == number })?.place
+                else { return opened }
+
+                return .merge(opened, .send(.watchingLater(.seasonChecked(number, EpisodeSchedule(details.schedule).airing(season: place.season)))))
 
             case let .home(.delegate(.push(route))):
                 state.pendingRoute = PendingRoute(route: route)
 
                 return .none
 
+            // Planned afresh at launch even when nothing is coming: what the last launch planned may be out of date.
+            case let .watchingLater(.moviesLoaded(.success(movies))):
+                state.seriesUpdates.watchingIds = Set(movies.compactMap(\.watchLaterId.id))
+
+                return .send(.upcoming(.planAiringDays(state.watchingLater.releases)))
+
+            case let .watchingLater(.historyChanged(history)):
+                return .send(.home(.historyChanged(history)))
+
+            // A series' last episode (see TitleMark) unmarked on its page puts it back in «Смотрю»; marked, it's sorted on
+            // its own again.
+            case let .path(.element(id, .details(.selection(.setWatched(watched, season?, episode?))))):
+                guard let place = EpisodePlace(season: season.seasonId, episode: episode.episodeId),
+                      let number = state.path[id: id]?.details?.id.id,
+                      let movie = state.watchingLater.movies.data?.first(where: { $0.watchLaterId.id == number }),
+                      movie.place == place, movie.isCaughtUp(airing: Defaults[.seasonsAiring][number])
+                else { return .none }
+
+                return .send(.watchingLater(.moveTo(movie, watched ? nil : .watching)))
+
+            case .watchingLater(.moveTo), .watchingLater(.seasonChecked):
+                return .run { send in await send(.home(.seasonChecked), animation: .easeInOut) }
+
             // «В закладки» on a title's page: its folder may be the «Буду смотреть» one (see PlannedFolder).
-            case .path(.element(_, .details(.destination(.presented(.bookmarks(.toggled(_, _, .success(true)))))))):
+            case .path(.element(_, .details(.bookmarkSaved(_, _, .success(true))))):
                 return .send(.watchingLater(.reloadPlanned))
 
             case let .path(.element(_, action)):
@@ -145,6 +195,7 @@ struct AppFeature {
                 #endif
 
                 return .merge(
+                    .send(.upcoming(.start)),
                     .run { send in
                         for await route in appRouter.routes() {
                             await send(.routeReceived(route))
@@ -190,13 +241,11 @@ struct AppFeature {
 
                 return .none
 
+            case let .routeReceived(.title(movie)):
+                return .send(.pushRoute(.details(movie)))
+
             case .routeReceived(.premium):
                 state.isPremiumPresented = true
-
-                return .none
-
-            case .routeReceived(.commentsRules):
-                state.isCommentsRulesPresented = true
 
                 return .none
 
@@ -229,10 +278,14 @@ struct AppFeature {
                 let history = state.watchingLater.history
                 state.watchingLater = WatchingLaterFeature.State()
                 state.watchingLater.history = history
+                state.seriesUpdates = SeriesUpdatesFeature.State()
+                Defaults[.seenReleases] = nil
+                Defaults[.titleMarks] = [:]
+                SiteList.forget()
 
                 // Signed in or out: Home's banner, rows and «Продолжить просмотр» are different now (the site may
                 // show some title pages to signed-in viewers only).
-                return .send(.home(.reload))
+                return .merge(.send(.home(.reload)), .send(.upcoming(.planAiringDays([]))))
 
             case .destination(.presented(.signIn(.delegate(.showRestore)))):
                 state.destination = .restore(RestoreFeature.State())
@@ -250,7 +303,7 @@ struct AppFeature {
 
                 return .none
 
-            case .binding, .path, .home, .search, .categories, .collections, .watchingLater, .bookmarks, .destination, .alert:
+            case .binding, .path, .home, .search, .catalog, .collections, .watchingLater, .bookmarks, .upcoming, .seriesUpdates, .destination, .alert:
                 return .none
             }
         }
@@ -275,7 +328,6 @@ extension AppFeature.Path.State {
         case let .customList(movies, title): .list(ListFeature.State(source: .movies(movies, title: title)))
         case let .list(list): .list(ListFeature.State(source: .list(list)))
         case let .person(person): .person(PersonFeature.State(person: person))
-        case let .comments(details): .comments(CommentsFeature.State(details: details))
         }
     }
 }
@@ -283,7 +335,7 @@ extension AppFeature.Path.State {
 extension AppFeature.Path.Action {
     var route: Destinations? {
         switch self {
-        case let .details(.delegate(.push(route))), let .comments(.delegate(.push(route))):
+        case let .details(.delegate(.push(route))):
             route
         default:
             nil

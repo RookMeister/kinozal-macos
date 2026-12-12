@@ -1,10 +1,13 @@
+import Defaults
 import Dependencies
 
 struct RemoveWatchingItemUseCase {
     @Dependency(\.accountRepository) private var repository
 
     func callAsFunction(item: MovieWatchLater) async throws -> Bool {
-        try await repository.removeWatchingItem(item: item)
+        let removed = try await repository.removeWatchingItem(item: item)
+        if removed, let id = item.watchLaterId.id { Defaults[.titleMarks][id] = nil }
+        return removed
     }
 }
 

@@ -8,10 +8,12 @@ struct ContentView: View {
 
     @State private var pageFade = KPPageFade()
     @State private var scrollState = KPScrollState()
+    @State private var hoverCard = KPHoverCard()
     @FetchAll(WatchHistory.all) private var watchHistory: [WatchHistory]
 
     @Default(.isLoggedIn) private var isLoggedIn
     @Default(.mirror) private var mirror
+    @Default(.airingDayNotifications) private var airingDayNotifications
 
     @Bindable private var ui = AppUI.shared
     @State private var isOnboardingPresented = false
@@ -43,6 +45,17 @@ struct ContentView: View {
         .frame(minWidth: 1100, minHeight: 680)
         .kpMetricsFromWindow()
         .environment(\.kpScrollState, scrollState)
+        .environment(\.kpHoverCard, hoverCard)
+        .kpHoverCardLayer(hoverCard)
+        // It's about the poster under the pointer: gone once that moves or the page changes.
+        .onChange(of: scrollState.isScrolling) { _, isScrolling in
+            if isScrolling { hoverCard.hide() }
+        }
+        .onChange(of: pageFade.blocking) { _, changing in
+            if changing { hoverCard.hide() }
+        }
+        .onChange(of: store.selectedTab) { hoverCard.hide() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in hoverCard.hide() }
         .environment(\.kpWatchHistory, history)
         // Here rather than on the library's page: the sidebar's counts need it from the start.
         .onChange(of: history, initial: true) {
@@ -75,6 +88,7 @@ struct ContentView: View {
                     // The stack doesn't hand its environment down to the pages pushed on it: without this, links on a
                     // title's page (the franchise, the cast) open nothing.
                     .environment(\.kpNavigate, navigate)
+                    .environment(\.kpWatchHistory, history)
                     .kpScreenChrome()
                     .toolbar {
                         // In the window's own bar, as Apple TV's: on the traffic lights' line, the system's glass circle.
@@ -169,12 +183,6 @@ struct ContentView: View {
         } message: {
             Text("key.premium.description")
         }
-        .sheet(item: $store.scope(state: \.home.seriesUpdates, action: \.home.seriesUpdates)) { store in
-            SeriesUpdatesSheetView(store: store)
-        }
-        .sheet(isPresented: $store.isCommentsRulesPresented) {
-            CommentsRulesSheetView()
-        }
         .sheet(isPresented: $isOnboardingPresented) {
             OnboardingView { signIn in
                 isOnboardingPresented = false
@@ -198,6 +206,9 @@ struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(350))
             isOnboardingPresented = true
         }
+        .onChange(of: airingDayNotifications) {
+            store.send(.upcoming(.planAiringDays(store.watchingLater.releases)))
+        }
         .onChange(of: mirror) { _, newMirror in
             store.send(.siteAddressChanged)
 
@@ -214,8 +225,8 @@ struct ContentView: View {
             HomeView(store: store.scope(state: \.home, action: \.home))
         case .search:
             SearchView(store: store.scope(state: \.search, action: \.search))
-        case .categories:
-            CategoriesView(store: store.scope(state: \.categories, action: \.categories))
+        case let .catalog(section):
+            CatalogView(store: store.scope(state: \.catalog, action: \.catalog), section: section)
         case .collections:
             CollectionsView(store: store.scope(state: \.collections, action: \.collections))
         case .watchingLater:
@@ -226,6 +237,13 @@ struct ContentView: View {
             DownloadsPage()
         case .profile:
             ProfileView(store: store)
+        case .upcoming:
+            UpcomingView(releases: store.watchingLater.releases, isLoading: isLoggedIn && store.watchingLater.movies.data == nil && store.watchingLater.movies.error == nil)
+                .onAppear {
+                    if isLoggedIn { store.send(.watchingLater(.onAppear)) }
+                }
+        case .newEpisodes:
+            NewEpisodesView(store: store.scope(state: \.seriesUpdates, action: \.seriesUpdates))
         }
     }
 }
@@ -242,8 +260,6 @@ private struct PathView: View {
                 ListView(store: store)
             case let .person(store):
                 PersonView(store: store)
-            case let .comments(store):
-                CommentsView(store: store)
             }
         }
     }

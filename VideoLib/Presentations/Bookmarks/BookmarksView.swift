@@ -70,6 +70,7 @@ struct BookmarksView: View {
             .padding(.bottom, metrics.screenBottom)
         }
         .scrollIndicators(.automatic)
+        .kpReportsScrolling()
         .overlay {
             if let error = store.bookmarks.error {
                 KPErrorView(message: error.kpMessage) {
@@ -171,7 +172,7 @@ private struct FolderPill: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .kpHover($hover)
         .contextMenu {
             Button("Переименовать") { store.send(.renameTapped(bookmark)) }
             Button("Удалить папку", role: .destructive) { store.send(.deleteBookmark(bookmark)) }

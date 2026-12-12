@@ -28,8 +28,6 @@ class CookiesManager {
                     Defaults[.isLoggedIn] = false
                     Defaults[.isUserPremium] = nil
                 }
-
-                Defaults[.allowedComments] = cookies.contains { $0.name == "allowed_comments" && $0.value == "1" }
             }
         }
     }
@@ -60,20 +58,5 @@ class CookiesManager {
         }
 
         Defaults[.mirror] = mirror
-    }
-
-    func allowComments() {
-        if let host = Defaults[.mirror].host(),
-           !host.isEmpty,
-           let cookie = HTTPCookie(properties: [
-               .name: "allowed_comments",
-               .value: "1",
-               .domain: ".\(host)",
-               .path: "/",
-               .expires: Date(timeIntervalSinceNow: 60 * 60 * 24 * 30),
-           ])
-        {
-            HTTPCookieStorage.shared.setCookie(cookie)
-        }
     }
 }

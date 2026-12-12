@@ -25,7 +25,7 @@ struct EpisodeSchedule: Equatable {
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first { !$0.isEmpty && $0 != "-" && $0 != "—" && !Self.isGeneric($0) }
             let date = item.releaseDate.trimmingCharacters(in: .whitespacesAndNewlines)
-            entries[place] = Entry(season: place.season, episode: place.episode, name: name, date: date, day: Self.day(from: date), title: item.title)
+            entries[place] = Entry(season: place.season, episode: place.episode, name: name, date: date, day: ReleaseDay.parse(date), title: item.title)
         }
         self.entries = entries
     }
@@ -63,10 +63,12 @@ struct EpisodeSchedule: Equatable {
             .sorted { $0.episode < $1.episode }
     }
 
-    /// How far the schedule takes a season: its last dated episode.
+    /// The dated episodes from a season on.
     func airing(season: Int) -> SeasonAiring {
-        let last = entries.values.filter { $0.season == season && $0.day != nil }.max { $0.episode < $1.episode }
-        return SeasonAiring(season: season, lastEpisode: last?.episode, lastDay: last?.day)
+        SeasonAiring(season: season, episodes: entries.values.compactMap { entry in
+            guard entry.season >= season, let day = entry.day else { return nil }
+            return SeasonAiring.Episode(season: entry.season, episode: entry.episode, day: day, name: entry.name)
+        })
     }
 
     /// Whether an entry's day has come (it aired; the voice-over may still be on its way).
@@ -87,16 +89,5 @@ struct EpisodeSchedule: Equatable {
     private static func isGeneric(_ name: String) -> Bool {
         name.range(of: #"^(\d+\s*)?(серия|episode)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
             || name.range(of: #"episode\s*#?\d"#, options: [.regularExpression, .caseInsensitive]) != nil
-    }
-
-    private static let months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
-
-    /// «26 ноября 2025» → that day; nil for anything else.
-    private static func day(from text: String) -> Date? {
-        guard let match = text.firstMatch(of: #/(\d{1,2})\s+([а-яё]+)\s+(\d{4})/#.ignoresCase()),
-              let month = months.firstIndex(of: match.2.lowercased()),
-              let day = Int(match.1), let year = Int(match.3)
-        else { return nil }
-        return Calendar.current.date(from: DateComponents(year: year, month: month + 1, day: day))
     }
 }

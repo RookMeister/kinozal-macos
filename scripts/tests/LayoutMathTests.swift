@@ -50,13 +50,19 @@ expect(LayoutMath.restoredFrame(CGRect(x: 3000, y: 100, width: 1200, height: 800
 // A season still coming out: watched up to episode 10, the schedule goes on to 13.
 let today = Date(timeIntervalSince1970: 1_800_000_000)
 func day(_ offset: Double) -> Date { today.addingTimeInterval(offset * 86400) }
-let airing = SeasonAiring(season: 2, lastEpisode: 13, lastDay: day(15))
+func aired(_ season: Int, _ episode: Int, _ offset: Double) -> SeasonAiring.Episode { .init(season: season, episode: episode, day: day(offset)) }
+let airing = SeasonAiring(season: 2, episodes: [aired(2, 12, 8), aired(2, 13, 15)])
 expect(airing.continues(after: EpisodePlace(season: 2, episode: 10), now: today), true, "more episodes ahead")
 expect(airing.continues(after: EpisodePlace(season: 2, episode: 13), now: today), false, "on the season's last episode")
 expect(airing.continues(after: EpisodePlace(season: 3, episode: 1), now: today), false, "another season")
 expect(airing.continues(after: EpisodePlace(season: 2, episode: 12), now: day(40)), true, "aired lately, still on its way")
 expect(airing.continues(after: EpisodePlace(season: 2, episode: 12), now: day(50)), false, "aired long ago, never came")
-expect(SeasonAiring(season: 2, lastEpisode: nil, lastDay: nil).continues(after: EpisodePlace(season: 2, episode: 1), now: today), false, "no schedule")
+expect(SeasonAiring(season: 2, episodes: []).continues(after: EpisodePlace(season: 2, episode: 1), now: today), false, "no schedule")
+
+expect(airing.ends(at: EpisodePlace(season: 2, episode: 13)), true, "the season's last one")
+expect(airing.ends(at: EpisodePlace(season: 2, episode: 12)), false, "one more to come")
+expect(airing.ends(at: EpisodePlace(season: 3, episode: 13)), false, "another season's schedule")
+expect(SeasonAiring(season: 2, episodes: []).ends(at: EpisodePlace(season: 2, episode: 6)), false, "no schedule to go by")
 
 // «N сезон M серия».
 expect(EpisodePlace("1 сезон 7 серия (Дубляж)"), EpisodePlace(season: 1, episode: 7), "a card's line")
@@ -72,6 +78,39 @@ for name in ["Буду смотреть", "  буду   смотреть ", "П�
 for name in ["Не буду смотреть", "Посмотрел", "Уже посмотрел", "Любимое", "Аниме", "Пересмотреть", "Смотрю"] {
     expect(PlannedFolder.matches(name), false, "not planned: \(name)")
 }
+
+// «Скоро выйдут».
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(identifier: "UTC")!
+let midnight = utc.startOfDay(for: today)
+func on(_ season: Int, _ episode: Int, _ days: Int, _ name: String? = nil) -> SeasonAiring.Episode {
+    .init(season: season, episode: episode, day: utc.date(byAdding: .day, value: days, to: midnight)!, name: name)
+}
+let coming = SeasonAiring(season: 2, episodes: [on(3, 1, 30), on(3, 2, 30), on(2, 6, 7, "Финал"), on(2, 5, 0), on(2, 4, -2), on(2, 3, -20)])
+let at4 = EpisodePlace(season: 2, episode: 4)
+expect(coming.upcoming(after: at4, now: today, calendar: utc).map(\.title), ["2 сезон, 5 серия", "2 сезон, 6 серия", "3 сезон, 1–2 серии"], "by day, a day's episodes together")
+expect(coming.upcoming(after: at4, now: today, calendar: utc).map(\.name), [nil, "Финал", nil], "a name for a single one")
+expect(coming.upcoming(after: EpisodePlace(season: 2, episode: 5), now: today, calendar: utc).first?.title, "2 сезон, 6 серия", "today's already watched")
+expect(coming.late(after: EpisodePlace(season: 2, episode: 3), now: today, calendar: utc)?.title, "2 сезон, 4 серия", "aired two days ago")
+expect(coming.late(after: at4, now: today, calendar: utc), nil, "nothing aired past it")
+expect(SeasonAiring(season: 2, episodes: [on(2, 4, -8)]).late(after: EpisodePlace(season: 2, episode: 3), now: today, calendar: utc), nil, "aired too long ago")
+expect(EpisodeRelease.grouped([on(1, 1, 0, "相棒")]).first?.name, nil, "a name nobody here reads")
+let dates = utc
+let december = ReleaseDay.parse("12 декабря 2026 года", calendar: dates)!
+expect(dates.dateComponents([.year, .month, .day], from: december), DateComponents(year: 2026, month: 12, day: 12), "the site's date")
+expect(ReleaseDay.parse("2026", calendar: dates), nil, "only a year")
+func later(_ days: Int) -> Date { dates.date(byAdding: .day, value: days, to: december)! }
+expect([0, 1, 4, 24].map { ReleaseDay.title(later($0), now: december, calendar: dates) }, ["Сегодня", "Завтра", "Среда, 16 декабря", "5 января 2027"], "days in words")
+expect([0, 1, 2, 5, 11, 21].map { ReleaseDay.countdown(later($0), now: december, calendar: dates) }, [nil, nil, "через 2 дня", "через 5 дней", "через 11 дней", "через 21 день"], "days left")
+expect([0, -1, -2, -400].map { ReleaseDay.past(later($0), now: december, calendar: dates) }, ["сегодня", "вчера", "10 декабря", "7 ноября 2025"], "days gone by")
+expect([1, 3, 11, 22, 112].map { $0.counted("тайтл", "тайтла", "тайтлов") }, ["1 тайтл", "3 тайтла", "11 тайтлов", "22 тайтла", "112 тайтлов"], "how many")
+
+// The card beside a poster.
+let room = CGSize(width: 1000, height: 700), about = CGSize(width: 330, height: 300)
+expect(LayoutMath.hoverCardOrigin(card: about, beside: CGRect(x: 100, y: 200, width: 150, height: 280), in: room), CGPoint(x: 264, y: 200), "right of it")
+expect(LayoutMath.hoverCardOrigin(card: about, beside: CGRect(x: 800, y: 200, width: 150, height: 280), in: room), CGPoint(x: 456, y: 200), "left at the window's edge")
+expect(LayoutMath.hoverCardOrigin(card: about, beside: CGRect(x: 100, y: 600, width: 150, height: 280), in: room), CGPoint(x: 264, y: 388), "kept inside the bottom")
+expect(LayoutMath.hoverCardOrigin(card: about, beside: CGRect(x: 100, y: -80, width: 150, height: 280), in: room), CGPoint(x: 264, y: 12), "and the top")
 
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)

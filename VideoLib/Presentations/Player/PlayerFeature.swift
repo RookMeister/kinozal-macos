@@ -97,8 +97,6 @@ struct PlayerFeature {
         fileprivate var isVoiceLoading = false
         /// Since playback last started or resumed: when, and how far in.
         fileprivate var playStart: PlayStart?
-        /// This window, for «a player is open»: the background catalogue reading waits meanwhile.
-        fileprivate let windowId = UUID()
 
         init(data: PlayerData) {
             let details = data.details

@@ -33,10 +33,13 @@ class Downloader {
             if hasDownloads == downloads.isEmpty {
                 hasDownloads = !downloads.isEmpty
             }
+            if downloadCount != downloads.count { downloadCount = downloads.count }
         }
     }
 
     private(set) var hasDownloads: Bool = false
+    /// For what shows only how many: `downloads` itself changes every second (the speed, the progress).
+    private(set) var downloadCount = 0
 
     /// Given a fresh link after an error, until they finish: a second error in a row is told about.
     @ObservationIgnored private var relinked: Set<String> = []
