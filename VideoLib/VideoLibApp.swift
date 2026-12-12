@@ -143,7 +143,7 @@ extension AppDelegate: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [updateNotificationIdentifier])
     }
 
-    /// «Установить и перезапустить» while something is downloading: relaunching stops aria2 and cuts the files short.
+    /// «Установить и перезапустить» while something is downloading: relaunching stops aria2 (the new version goes on with the files).
     /// The app asks first; by default it waits and relaunches into the new version by itself once the last download
     /// has finished and no film is playing.
     func updater(_: SPUUpdater, shouldPostponeRelaunchForUpdate _: SUAppcastItem, untilInvokingBlock installHandler: @escaping () -> Void) -> Bool {
@@ -155,7 +155,7 @@ extension AppDelegate: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
         Task { @MainActor in
             let alert = NSAlert()
             alert.messageText = "Обновление установится после загрузок"
-            alert.informativeText = "Перезапуск прервёт то, что сейчас скачивается. \(AppInfo.name) перезапустится и обновится сам, когда загрузки закончатся."
+            alert.informativeText = "\(AppInfo.name) перезапустится и обновится сам, когда загрузки закончатся. Можно и сейчас: после перезапуска они продолжатся с того же места."
             alert.addButton(withTitle: "Подождать")
             alert.addButton(withTitle: "Перезапустить сейчас")
 

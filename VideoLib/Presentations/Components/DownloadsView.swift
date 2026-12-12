@@ -11,8 +11,16 @@ struct DownloadsView: View {
                 } else {
                     ForEach(downloader.downloads, id: \.gid) { download in
                         HStack(alignment: .center, spacing: 15) {
-                            ProgressView(download.progress)
-                                .progressViewStyle(.linear)
+                            VStack(alignment: .leading, spacing: 4) {
+                                ProgressView(download.progress)
+                                    .progressViewStyle(.linear)
+
+                                if download.isWaitingForServer {
+                                    Text(verbatim: "Ждём ответа видеосервера. Если включён VPN, он может мешать")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
 
                             if let status = download.status {
                                 Button {

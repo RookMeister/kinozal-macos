@@ -164,10 +164,10 @@ struct DownloadSheetView: View {
                                 Spacer()
 
                                 Menu {
-                                    if acting.filter({ $0 != selectedActing }).contains(where: \.isPremium) {
+                                    if acting.contains(where: \.isPremium) {
                                         Section {
-                                            ForEach(acting.filter(\.isPremium).filter { $0 != selectedActing }) { acting in
-                                                Button {
+                                            ForEach(acting.filter(\.isPremium)) { acting in
+                                                Choice(isSelected: acting == selectedActing) {
                                                     if isUserPremium != nil {
                                                         withAnimation(.easeInOut) {
                                                             selectedActing = acting
@@ -192,10 +192,8 @@ struct DownloadSheetView: View {
                                         Divider()
                                     }
 
-                                    ForEach(acting.filter {
-                                        !$0.isPremium
-                                    }.filter { $0 != selectedActing }) { acting in
-                                        Button {
+                                    ForEach(acting.filter { !$0.isPremium }) { acting in
+                                        Choice(isSelected: acting == selectedActing) {
                                             withAnimation(.easeInOut) {
                                                 selectedActing = acting
                                             }
@@ -241,8 +239,8 @@ struct DownloadSheetView: View {
                                 Spacer()
 
                                 Menu {
-                                    ForEach((seasons ?? []).filter { $0 != selectedSeason }) { season in
-                                        Button {
+                                    ForEach(seasons ?? []) { season in
+                                        Choice(isSelected: season == selectedSeason) {
                                             withAnimation(.easeInOut) {
                                                 selectedSeason = season
                                             }
@@ -286,8 +284,8 @@ struct DownloadSheetView: View {
                                 Spacer()
 
                                 Menu {
-                                    ForEach((selectedSeason?.episodes ?? []).filter { $0 != selectedEpisode }) { episode in
-                                        Button {
+                                    ForEach(selectedSeason?.episodes ?? []) { episode in
+                                        Choice(isSelected: episode == selectedEpisode) {
                                             withAnimation(.easeInOut) {
                                                 selectedEpisode = episode
                                             }
@@ -333,24 +331,13 @@ struct DownloadSheetView: View {
                     HStack {
                         Text("key.quality")
 
-                        if let selectedQuality, let movie, let links = movie.getClosestTo(quality: selectedQuality) {
-                            ForEach(links, id: \.self) { link in
-                                ShareLink(item: link) {
-                                    Image(systemName: "square.and.arrow.up")
-                                        .foregroundStyle(.secondary)
-                                        .font(KP.font(13, .medium))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-
                         Spacer()
 
                         Menu {
                             if !(movie?.getAccountQualities() ?? []).isEmpty {
                                 Section {
                                     ForEach(movie?.getAccountQualities() ?? [], id: \.self) { quality in
-                                        Button {
+                                        Choice(isSelected: quality == selectedQuality) {
                                             if isLoggedIn {
                                                 withAnimation(.easeInOut) {
                                                     selectedQuality = quality
@@ -372,7 +359,7 @@ struct DownloadSheetView: View {
                             if !(movie?.getPremiumQualities() ?? []).isEmpty {
                                 Section {
                                     ForEach(movie?.getPremiumQualities() ?? [], id: \.self) { quality in
-                                        Button {
+                                        Choice(isSelected: quality == selectedQuality) {
                                             if isUserPremium != nil {
                                                 withAnimation(.easeInOut) {
                                                     selectedQuality = quality
@@ -396,7 +383,7 @@ struct DownloadSheetView: View {
                             if !(movie?.getLockedQualities() ?? []).isEmpty {
                                 Section {
                                     ForEach(movie?.getLockedQualities() ?? [], id: \.self) { quality in
-                                        Button {
+                                        Choice(isSelected: quality == selectedQuality) {
                                             if isUserPremium != nil, isLoggedIn {
                                                 withAnimation(.easeInOut) {
                                                     selectedQuality = quality
@@ -419,8 +406,8 @@ struct DownloadSheetView: View {
                                 Divider()
                             }
 
-                            ForEach((movie?.getAvailableQualities() ?? []).filter { $0 != selectedQuality }, id: \.self) { quality in
-                                Button {
+                            ForEach(movie?.getAvailableQualities() ?? [], id: \.self) { quality in
+                                Choice(isSelected: quality == selectedQuality) {
                                     withAnimation(.easeInOut) {
                                         selectedQuality = quality
                                     }
@@ -473,18 +460,16 @@ struct DownloadSheetView: View {
                         Spacer()
 
                         Menu {
-                            if selectedSubtitles != nil {
-                                Button {
-                                    withAnimation(.easeInOut) {
-                                        selectedSubtitles = nil
-                                    }
-                                } label: {
-                                    Text("key.none")
+                            Choice(isSelected: selectedSubtitles == nil) {
+                                withAnimation(.easeInOut) {
+                                    selectedSubtitles = nil
                                 }
+                            } label: {
+                                Text("key.none")
                             }
 
-                            ForEach(movie.subtitles.filter { $0 != selectedSubtitles }) { subtitles in
-                                Button {
+                            ForEach(movie.subtitles) { subtitles in
+                                Choice(isSelected: subtitles == selectedSubtitles) {
                                     withAnimation(.easeInOut) {
                                         selectedSubtitles = subtitles
                                     }
@@ -520,11 +505,13 @@ struct DownloadSheetView: View {
         }
     }
 
+    /// Each starts a download and closes the window: how it goes is in «Загрузки».
     private var actions: some View {
         VStack(alignment: .center, spacing: 10) {
             Button {
                 if let details, let selectedActing, let selectedQuality {
                     downloader.download(.init(details: details, acting: selectedActing, season: selectedSeason, episode: selectedEpisode, quality: selectedQuality, subtitles: selectedSubtitles))
+                    dismiss()
                 }
             } label: {
                 Text("key.download")
@@ -552,7 +539,7 @@ struct DownloadSheetView: View {
                             ])
                         )
                     }
-
+                    dismiss()
                 } label: {
                     Text(ExternalDownloaders.folx.localizedKey)
                 }
@@ -575,7 +562,7 @@ struct DownloadSheetView: View {
                             ])
                         )
                     }
-
+                    dismiss()
                 } label: {
                     Text(ExternalDownloaders.motrix.localizedKey)
                 }
@@ -587,6 +574,7 @@ struct DownloadSheetView: View {
                 Button {
                     if let selectedActing, let selectedQuality, let selectedSeason {
                         downloader.download(.init(details: details, acting: selectedActing, season: selectedSeason, episode: selectedEpisode, quality: selectedQuality, subtitles: selectedSubtitles, all: true))
+                        dismiss()
                     }
                 } label: {
                     Text("key.download.season")
@@ -604,6 +592,17 @@ struct DownloadSheetView: View {
                 Text("key.cancel")
             }
             .buttonStyle(KPSheetButtonStyle())
+        }
+    }
+
+    /// A line of a menu, ticked when it's the chosen one.
+    private struct Choice<Title: View>: View {
+        let isSelected: Bool
+        let choose: () -> Void
+        @ViewBuilder let label: () -> Title
+
+        var body: some View {
+            Toggle(isOn: Binding(get: { isSelected }, set: { _ in if !isSelected { choose() } }), label: label)
         }
     }
 

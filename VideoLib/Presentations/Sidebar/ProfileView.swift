@@ -155,30 +155,3 @@ struct ProfileView: View {
         return end.formatted(.dateTime.day().month(.wide))
     }
 }
-
-/// «Загрузки» in the sidebar: what's downloading, and the folder.
-struct DownloadsPage: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            KPScreenHeader(title: "Загрузки", subtitle: "Папка «Загрузки › \(Downloader.folderName)»") {
-                Button {
-                    guard let folder = Downloader.folderURL else { return }
-                    let target = FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) ? folder : folder.deletingLastPathComponent()
-                    NSWorkspace.shared.open(target)
-                } label: {
-                    Label("Показать в Finder", systemImage: "folder")
-                }
-                .buttonStyle(KPSecondaryButtonStyle(size: 13))
-            }
-
-            DownloadsView()
-                .frame(maxWidth: 760, alignment: .leading)
-                .padding(.horizontal, KP.gutter)
-
-            Spacer(minLength: 0)
-        }
-        .kpBelowTopBar()
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .kpScreenBackground()
-    }
-}

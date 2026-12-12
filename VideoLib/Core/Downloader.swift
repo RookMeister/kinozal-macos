@@ -24,7 +24,6 @@ class Downloader {
     @ObservationIgnored @Dependency(\.callUseCase) private var callUseCase
     @ObservationIgnored @Dependency(\.multicallUseCase) private var multicallUseCase
 
-
     @ObservationIgnored private let process: Process
 
     var isRunning: Bool = false
@@ -38,6 +37,9 @@ class Downloader {
     }
 
     private(set) var hasDownloads: Bool = false
+
+    /// Given a fresh link after an error, until they finish: a second error in a row is told about.
+    @ObservationIgnored private var relinked: Set<String> = []
 
     init() {
         let open = UNNotificationAction(identifier: "open", title: String(localized: "key.open"))
@@ -77,6 +79,12 @@ class Downloader {
             "--split=16",
             "--max-concurrent-downloads=\(Defaults[.maxConcurrentDownloads])",
             "--allow-overwrite=true",
+            // The connection may go for a while (a VPN switched on: the video servers don't answer through some): it
+            // waits and tries again for as long as it takes, rather than give the file up.
+            "--max-tries=0",
+            "--retry-wait=5",
+            "--connect-timeout=15",
+            "--timeout=30",
             "--stop-with-process=\(ProcessInfo.processInfo.processIdentifier)",
             "--quiet=true",
             "--no-conf",
@@ -112,6 +120,50 @@ class Downloader {
                 await self?.poll()
             }
         }
+
+        Task { await resumeUnfinished() }
+    }
+
+    // MARK: - Kept between launches
+
+    /// Goes on with what the last launch left unfinished, in the same order; the paused ones stay paused.
+    private func resumeUnfinished() async {
+        let unfinished = Defaults[.unfinishedDownloads]
+        guard !unfinished.isEmpty, SiteAddress.isConfigured else { return }
+
+        // The downloader has just been started: until it answers, nothing can be handed to it.
+        for _ in 0 ..< 20 {
+            let answer: Aria2Response<GlobalStatusResult>? = try? await callUseCase(
+                data: Aria2Request(method: .getGlobalStat, params: EmptyTokenParams(token: Const.token))
+            )
+            if answer?.result != nil { break }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+
+        for download in unfinished {
+            self.download(download.data, resuming: download)
+        }
+    }
+
+    private func remember(_ data: DownloadData) {
+        guard !Defaults[.unfinishedDownloads].contains(where: { $0.data.notificationId == data.notificationId }) else { return }
+        Defaults[.unfinishedDownloads].append(UnfinishedDownload(data: data))
+    }
+
+    private func forget(_ data: DownloadData) {
+        Defaults[.unfinishedDownloads].removeAll { $0.data.notificationId == data.notificationId }
+    }
+
+    /// The same file downloaded again moves to the top.
+    private func addToHistory(_ download: Download, size: Int64) {
+        var finished = Defaults[.finishedDownloads].filter { $0.fileURL != download.fileURL }
+        finished.insert(FinishedDownload(download, size: size, date: .now), at: 0)
+        Defaults[.finishedDownloads] = finished
+    }
+
+    private func rememberPause(_ data: DownloadData, _ isPaused: Bool) {
+        guard let index = Defaults[.unfinishedDownloads].firstIndex(where: { $0.data.notificationId == data.notificationId }) else { return }
+        Defaults[.unfinishedDownloads][index].isPaused = isPaused
     }
 
     private func poll() async {
@@ -192,6 +244,8 @@ class Downloader {
                     if status.status == .complete,
                        let download = downloads.first(where: { $0.gid == status.gid })
                     {
+                        addToHistory(download, size: status.totalLength)
+
                         notificate(download.data.notificationId, String(localized: "key.download.success"), String(localized: "key.download.success.notification-\(download.data.name)"), "open", ["url": download.fileURL.absoluteString])
 
                         if download.data.all, let episode = download.data.episode, let nextEpisode = download.data.season?.episodes.element(after: episode) {
@@ -200,8 +254,20 @@ class Downloader {
                     }
 
                     if status.status == .error,
+                       let download = downloads.first(where: { $0.gid == status.gid }),
+                       relinked.insert(download.data.notificationId).inserted
+                    {
+                        // The site's links run out after a while: once more with a new one, from the same place.
+                        removeDownloadResult(status.gid)
+                        downloads.removeAll { $0.gid == status.gid }
+                        self.download(download.data, resuming: UnfinishedDownload(data: download.data))
+                        continue
+                    }
+
+                    if status.status == .error,
                        let download = downloads.first(where: { $0.gid == status.gid })
                     {
+                        relinked.remove(download.data.notificationId)
                         let errorCode = status.errorCode.flatMap(Aria2ErrorCode.init(rawValue:)) ?? .unknownError
 
                         if let retryData = download.data.retryData {
@@ -213,6 +279,11 @@ class Downloader {
 
                     removeDownloadResult(status.gid)
 
+                    // One that failed is tried again on the next launch.
+                    if status.status != .error, let download = downloads.first(where: { $0.gid == status.gid }) {
+                        forget(download.data)
+                        relinked.remove(download.data.notificationId)
+                    }
                     downloads.removeAll(where: { $0.gid == status.gid })
                 } else if let index = downloads.firstIndex(where: { $0.gid == status.gid }), downloads[index].status != status {
                     downloads[index].updateStatus(status)
@@ -248,7 +319,8 @@ class Downloader {
         }
     }
 
-    func download(_ data: DownloadData) {
+    /// `resuming`: left unfinished by the last launch. One that can't start now (no connection) is kept for the next.
+    func download(_ data: DownloadData, resuming: UnfinishedDownload? = nil) {
         guard let retryData = data.retryData else {
             notificate(UUID().uuidString, String(localized: "key.download.failed"))
 
@@ -291,11 +363,14 @@ class Downloader {
                 return
             }
 
+            remember(data)
+
             Task {
-                await start(data, retryData: retryData, season: season, episode: episode, destination: movieDestination, file: movieFile)
+                let started = await start(data, retryData: retryData, season: season, episode: episode, destination: movieDestination, file: movieFile, paused: resuming?.isPaused == true)
+                if !started, resuming == nil { forget(data) }
             }
         } else if let season = data.season, let episode = season.episodes.first {
-            download(data.newEpisede(episode))
+            download(data.newEpisede(episode), resuming: resuming)
         } else {
             let file = name.count > 255 - 4 - actingName.count - qualityName.count ? "\(name.prefix(255 - 8 - actingName.count - qualityName.count))... \(qualityName)\(actingName).mp4" : "\(name)\(qualityName)\(actingName).mp4"
 
@@ -307,13 +382,17 @@ class Downloader {
                 return
             }
 
+            remember(data)
+
             Task {
-                await start(data, retryData: retryData, season: nil, episode: nil, destination: movieDestination, file: file)
+                let started = await start(data, retryData: retryData, season: nil, episode: nil, destination: movieDestination, file: file, paused: resuming?.isPaused == true)
+                if !started, resuming == nil { forget(data) }
             }
         }
     }
 
-    private func start(_ data: DownloadData, retryData: Data, season: MovieSeason?, episode: MovieEpisode?, destination: URL, file: String) async {
+    /// Whether the downloader took it.
+    private func start(_ data: DownloadData, retryData: Data, season: MovieSeason?, episode: MovieEpisode?, destination: URL, file: String, paused: Bool) async -> Bool {
         let movie: MovieVideo
 
         do {
@@ -321,18 +400,19 @@ class Downloader {
         } catch {
             notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)-\(error.localizedDescription)"), "retry", ["data": retryData])
 
-            return
+            return false
         }
 
         guard !movie.needPremium else {
             notificate(data.notificationId, String(localized: "key.download.needPremium"), String(localized: "key.download.needPremium.notification-\(data.name)"), "need_premium")
+            forget(data)
 
-            return
+            return false
         }
 
         // КиноЗал: скачивание не считается просмотром — ни на сайте, ни в памяти выбора серии.
 
-        guard let movieUrls = movie.getClosestTo(quality: data.quality) else { return }
+        guard let movieUrls = movie.getClosestTo(quality: data.quality) else { return false }
 
         let out = file.replacingOccurrences(of: ":", with: ".").replacingOccurrences(of: "/", with: ":")
 
@@ -366,11 +446,12 @@ class Downloader {
                     options: [
                         "dir": destination.path(percentEncoded: false),
                         "out": out,
+                        "pause": paused ? "true" : "false",
                     ]
                 )
             )
         ) else {
-            return
+            return false
         }
 
         if let gid = response.result {
@@ -383,11 +464,15 @@ class Downloader {
             )
 
             notificate(data.notificationId, String(localized: "key.download.downloading"), String(localized: "key.download.downloading.notification-\(data.name)"), "cancel", ["gid": gid])
+
+            return true
         } else if let error = response.error {
             notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)-\(error.code.description)"), "retry", ["data": retryData])
         } else {
             notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)"), "retry", ["data": retryData])
         }
+
+        return false
     }
 
     func maxConcurrentDownloadsChange() {
@@ -423,6 +508,8 @@ class Downloader {
             }
 
             if let download = downloads.first(where: { $0.gid == gid }) {
+                forget(download.data)
+
                 if let retryData = download.data.retryData {
                     notificate(download.data.notificationId, String(localized: "key.download.canceled"), String(localized: "key.download.canceled.notification-\(download.data.name)"), "retry", ["data": retryData])
                 } else {
@@ -454,6 +541,7 @@ class Downloader {
             }
 
             downloads[index].pause()
+            rememberPause(downloads[index].data, true)
         }
     }
 
@@ -475,6 +563,7 @@ class Downloader {
             }
 
             downloads[index].unpause()
+            rememberPause(downloads[index].data, false)
         }
     }
 

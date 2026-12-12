@@ -28,6 +28,12 @@ extension Download {
         status?.unpause()
     }
 
+    /// Started, but nothing is coming in.
+    var isWaitingForServer: Bool {
+        guard let status else { return false }
+        return status.status == .active && status.downloadSpeed == 0
+    }
+
     var progress: Progress {
         let progress = Progress()
 
