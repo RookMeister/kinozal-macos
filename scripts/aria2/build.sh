@@ -78,4 +78,5 @@ for ARCH in arm64 x86_64; do
   echo "  $BIN: $(shasum -a 256 "$BIN" | cut -d' ' -f1)"
 done
 
-echo "Done. Update the SHA-256 sums in THIRD_PARTY_NOTICES.md if they changed."
+(cd "$OUT" && shasum -a 256 aria2c-arm64 aria2c-x86_64) > scripts/aria2/SHA256SUMS
+echo "Done. The SHA-256 sums are in scripts/aria2/SHA256SUMS."

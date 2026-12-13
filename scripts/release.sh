@@ -175,7 +175,7 @@ for ARIA2 in "$APP/Contents/Resources/aria2c-arm64" "$APP/Contents/Resources/ari
   NAME=$(basename "$ARIA2")
   [ -f "$ARIA2" ] || die "$NAME is missing"
   SUM=$(shasum -a 256 "$ARIA2" | cut -d' ' -f1)
-  grep -qF "\`$NAME\`: \`$SUM\`" THIRD_PARTY_NOTICES.md || die "$NAME isn't the build recorded in THIRD_PARTY_NOTICES.md"
+  grep -qF "$SUM  $NAME" scripts/aria2/SHA256SUMS || die "$NAME isn't the build recorded in scripts/aria2/SHA256SUMS"
 done
 echo "  $ARCHS_BUILT, $VERSION ($BUILD), signed ad hoc, verified"
 
