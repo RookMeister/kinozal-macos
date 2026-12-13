@@ -56,6 +56,8 @@ if [ $TEST = 1 ]; then
     plutil -replace CFBundleName -string "$APP_NAME" "$strings"
     plutil -replace CFBundleDisplayName -string "$APP_NAME" "$strings"
   done
+  # No update feed: a public release must never replace the test app with the main one.
+  /usr/libexec/PlistBuddy -c "Set :SUFeedURL ''" -c "Set :SUEnableAutomaticChecks false" "$DEST/Contents/Info.plist"
 fi
 codesign -d --entitlements :- "$BUILT" > "$DERIVED/entitlements.plist" 2>/dev/null
 # Signed with this Mac's own development certificate when there is one: the signature then stays the same from build to
