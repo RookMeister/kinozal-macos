@@ -53,7 +53,7 @@ struct BookmarksView: View {
                             }
                     }
                 } else if let error = store.movies.error {
-                    KPErrorView(message: error.kpMessage) { store.send(.reloadMovies) }
+                    KPErrorView(error: error) { store.send(.reloadMovies) }
                         .frame(height: 280)
                 } else if store.bookmarks.data?.isEmpty == false, let movies = store.movies.data, movies.isEmpty {
                     KPEmptyView(message: store.selectedBookmark == nil ? "Выберите папку" : "В этой папке пока пусто", symbol: "bookmark")
@@ -73,7 +73,7 @@ struct BookmarksView: View {
         .kpReportsScrolling()
         .overlay {
             if let error = store.bookmarks.error {
-                KPErrorView(message: error.kpMessage) {
+                KPErrorView(error: error) {
                     store.send(.reloadBookmarks(reset: true))
                 }
             } else if let bookmarks = store.bookmarks.data, bookmarks.isEmpty {
@@ -132,7 +132,12 @@ struct BookmarksView: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label("Фильтры", systemImage: "line.3.horizontal.decrease")
+            // What the bookmarks are sorted and filtered by: «По дате добавления · Сериалы».
+            Label {
+                store.genre == .all ? Text(store.filter.rawValue) : Text(store.filter.rawValue) + Text(verbatim: " · ") + Text(store.genre.rawValue)
+            } icon: {
+                Image(systemName: "line.3.horizontal.decrease")
+            }
         }
         .menuStyle(.button)
         .buttonStyle(KPSecondaryButtonStyle(size: 13))

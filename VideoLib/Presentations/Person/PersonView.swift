@@ -19,7 +19,7 @@ struct PersonView: View {
         .kpReportsScrolling()
         .overlay {
             if let error = store.details.error {
-                KPErrorView(message: error.kpMessage) {
+                KPErrorView(error: error) {
                     store.send(.reload)
                 }
             } else if store.details.isLoading {

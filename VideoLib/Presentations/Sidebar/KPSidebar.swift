@@ -3,7 +3,7 @@ import Defaults
 import Dependencies
 import SwiftUI
 
-/// A place in the sidebar, as in the Apple TV app: the sections, «Каталог» (films, series…), then «Библиотека» (the lists of «Досмотреть», the
+/// A place in the sidebar, as in the Apple TV app: the sections, «Каталог» (films, series… the collections), then «Библиотека» (the lists of «Досмотреть», the
 /// bookmarks, the downloads), the account at the bottom.
 enum SidebarItem: Hashable {
     case tab(Tabs)
@@ -30,12 +30,20 @@ enum SidebarItem: Hashable {
     }
 }
 
+extension Defaults.Keys {
+    /// «Каталог» and «Библиотека» folded or not, as they were left.
+    static let sidebarCatalogExpanded = Key<Bool>("sidebar_catalog_expanded", default: true)
+    static let sidebarLibraryExpanded = Key<Bool>("sidebar_library_expanded", default: true)
+}
+
 struct KPSidebar: View {
     @Bindable var store: StoreOf<AppFeature>
 
     @Default(.isLoggedIn) private var isLoggedIn
     @Default(.isUserPremium) private var isUserPremium
     @Default(.siteProfile) private var siteProfile
+    @Default(.sidebarCatalogExpanded) private var isCatalogExpanded
+    @Default(.sidebarLibraryExpanded) private var isLibraryExpanded
     @Environment(Downloader.self) private var downloader
     @Dependency(\.getProfileUseCase) private var getProfileUseCase
 
@@ -70,24 +78,29 @@ struct KPSidebar: View {
     var body: some View {
         List(selection: selection) {
             Section {
+                // The logo and name, as in the first versions' top bar: not a place to go.
+                KPLogo(height: 22, mark: Image(.kinoZalMark))
+                    .padding(.bottom, 8)
+                    .selectionDisabled()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 row(.tab(.search))
                 row(.tab(.home))
-                row(.tab(.catalog(.announced)))
-                row(.tab(.collections))
                 if isLoggedIn {
                     row(.tab(.newEpisodes))
                 }
                 row(.tab(.upcoming))
             }
 
-            Section("Каталог") {
-                ForEach(CatalogSection.kinds) { section in
+            Section("Каталог", isExpanded: $isCatalogExpanded) {
+                ForEach(CatalogSection.allCases) { section in
                     row(.tab(.catalog(section)))
                 }
+                row(.tab(.collections))
             }
 
             if isLoggedIn {
-                Section("Библиотека") {
+                Section("Библиотека", isExpanded: $isLibraryExpanded) {
                     ForEach(WatchingSegment.allCases) { segment in
                         row(.list(segment), count: store.watchingLater.count(segment))
                     }
@@ -103,8 +116,10 @@ struct KPSidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             account
         }
-        // One width, always: the sidebar can't be dragged wider or narrower, nor hidden (no button, no menu item).
-        .navigationSplitViewColumnWidth(220)
+        // One width, always: the sidebar can't be dragged wider or narrower, nor hidden (no button, no menu item), and
+        // AppKit can't lay it out narrower either (SidebarWidthLock).
+        .navigationSplitViewColumnWidth(SidebarWidthLock.width)
+        .background(SidebarWidthLock())
         .task(id: isLoggedIn) {
             // The nickname and avatar from the site's account page; gone on signing out.
             guard isLoggedIn else {
@@ -186,7 +201,11 @@ struct KPSidebar: View {
             }
         }
         .padding(.horizontal, 10)
+        .padding(.top, 6)
         .padding(.bottom, 10)
+        // The list goes under it when it doesn't fit: hidden there, not showing through.
+        .background(.regularMaterial)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 

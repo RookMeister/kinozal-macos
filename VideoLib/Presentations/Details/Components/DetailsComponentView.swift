@@ -431,6 +431,7 @@ struct DetailsComponentView: View {
             }
             .buttonStyle(KPIconButtonStyle())
             .help("Скачать")
+            .accessibilityLabel(Text(verbatim: "Скачать"))
         }
 
     }
@@ -462,6 +463,10 @@ struct DetailsComponentView: View {
         .buttonStyle(KPSecondaryButtonStyle())
         .menuIndicator(.hidden)
         .fixedSize()
+        // One control for VoiceOver, «В закладки», not its icon and arrow apart.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: store.isBookmarked ? "В закладках" : "В закладки"))
+        .accessibilityAddTraits(.isButton)
     }
 
 }

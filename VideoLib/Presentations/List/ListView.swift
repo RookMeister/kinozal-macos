@@ -50,7 +50,7 @@ struct ListView<Intro: View>: View {
         .kpReportsScrolling()
         .overlay {
             if let error = store.movies.error {
-                KPErrorView(message: error.kpMessage) {
+                KPErrorView(error: error) {
                     store.send(.reload)
                 }
             } else if let movies = store.movies.data, movies.isEmpty {
@@ -99,13 +99,33 @@ struct ListView<Intro: View>: View {
                 .pickerStyle(.inline)
             }
         } label: {
-            Label("Фильтры", systemImage: "line.3.horizontal.decrease")
+            Label {
+                filterTitle
+            } icon: {
+                Image(systemName: "line.3.horizontal.decrease")
+            }
         }
         .menuStyle(.button)
         .buttonStyle(KPSecondaryButtonStyle(size: 13))
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(store.movies.isLoading)
+    }
+
+    /// What the list is filtered by, on the button itself: «Популярные · Сериалы» (the genre once one is chosen).
+    private var filterTitle: Text {
+        var parts: [Text] = []
+        if store.isGenre || store.isCollection || store.isCountry {
+            parts.append(Text(store.filter.rawValue))
+        }
+        if store.state.isCategory(.newest) {
+            parts.append(Text(store.newFilter.rawValue))
+        }
+        if store.isCategory || store.isCountry, store.filterGenre != .all {
+            parts.append(Text(store.filterGenre.rawValue))
+        }
+        guard let first = parts.first else { return Text(verbatim: "Фильтры") }
+        return parts.dropFirst().reduce(first) { $0 + Text(verbatim: " · ") + $1 }
     }
 }
 

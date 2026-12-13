@@ -9,8 +9,8 @@ import UserNotifications
 class Downloader {
     @ObservationIgnored static let shared = Downloader()
 
-    /// The folder in ~/Downloads that downloads go into.
-    @ObservationIgnored static let folderName = "КиноЗал"
+    /// The folder in ~/Downloads that downloads go into: the app's name («КиноЗал Тест» for the test build).
+    @ObservationIgnored static let folderName = AppInfo.name
 
     /// ~/Downloads/КиноЗал (Settings → «Загрузки» shows it in Finder).
     static var folderURL: URL? {

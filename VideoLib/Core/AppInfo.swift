@@ -19,9 +19,9 @@ enum AppInfo {
         Bundle.main.object(forInfoDictionaryKey: kCFBundleVersionKey as String) as? String ?? "—"
     }
 
-    /// «Версия 1.0.0 (1)».
+    /// «Версия 1.0.0» (the build number stays for Sparkle, not shown).
     static var versionLine: String {
-        "Версия \(version) (\(build))"
+        "Версия \(version)"
     }
 
     /// «© 2026 КиноЗал» (Info.plist's copyright line, the same text when it's missing).

@@ -37,7 +37,8 @@ struct UpdatesSettings: View {
                         .font(KP.font(16, .bold))
                         .foregroundStyle(KP.fg)
 
-                    Text(verbatim: "Сборка \(AppInfo.build) · \(lastCheckText)")
+                    // The build number stays out of sight (Sparkle's business): only when it was last checked.
+                    Text(verbatim: lastCheckText.prefix(1).uppercased() + lastCheckText.dropFirst())
                         .font(KP.font(12.5, .medium).monospacedDigit())
                         .foregroundStyle(KP.fg55)
                 }

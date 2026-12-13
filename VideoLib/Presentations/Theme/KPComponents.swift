@@ -1,3 +1,5 @@
+import Defaults
+import Dependencies
 import SwiftUI
 
 // MARK: - Poster card
@@ -602,11 +604,32 @@ extension KP {
 /// A screen that couldn't load: what went wrong and «Повторить».
 struct KPErrorView: View {
     let message: String
+    /// The site wants a signed-in account: the button opens the sign-in instead of trying again.
+    var signIn = false
     let retry: () -> Void
+
+    @Dependency(\.appRouter) private var appRouter
+    /// Signed in since the error: trying again is the way on now.
+    @Default(.isLoggedIn) private var isLoggedIn
+
+    private var asksToSignIn: Bool { signIn && !isLoggedIn }
+
+    init(message: String, signIn: Bool = false, retry: @escaping () -> Void) {
+        self.message = message
+        self.signIn = signIn
+        self.retry = retry
+    }
+
+    /// What went wrong in words, and «Войти» in place of «Повторить» when only signing in helps.
+    init(error: Error, retry: @escaping () -> Void) {
+        message = error.kpMessage
+        signIn = error.needsSignIn
+        self.retry = retry
+    }
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "wifi.exclamationmark")
+            Image(systemName: asksToSignIn ? "person.crop.circle.badge.exclamationmark" : "wifi.exclamationmark")
                 .font(.system(size: 28, weight: .medium))
                 .foregroundStyle(KP.fg38)
             Text(verbatim: message)
@@ -614,8 +637,17 @@ struct KPErrorView: View {
                 .foregroundStyle(KP.fg70)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 460)
-            Button("Повторить", action: retry)
-                .buttonStyle(KPSecondaryButtonStyle())
+            if asksToSignIn {
+                Button {
+                    appRouter.present(.signIn)
+                } label: {
+                    Label("Войти", systemImage: "person.crop.circle")
+                }
+                .buttonStyle(KPPrimaryButtonStyle())
+            } else {
+                Button("Повторить", action: retry)
+                    .buttonStyle(KPSecondaryButtonStyle())
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -2025,6 +2025,28 @@
         }
       }
     },
+    "key.filters.announced" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announced"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Анонсы"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Анонсы"
+          }
+        }
+      }
+    },
     "key.filters.date" : {
       "localizations" : {
         "en" : {

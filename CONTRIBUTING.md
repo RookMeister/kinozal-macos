@@ -1,6 +1,6 @@
 # Как помочь проекту
 
-Спасибо, что заглянули! Ошибки и идеи присылайте через [Issues](https://github.com/RookMeister/kinozal/issues/new/choose), код — через pull request.
+Спасибо, что заглянули! Ошибки и идеи присылайте через [Issues](https://github.com/RookMeister/kinozal-macos/issues/new/choose), код — через pull request.
 
 ## Сборка
 
@@ -9,7 +9,8 @@
 - Из командной строки:
 
   ```bash
-  ./build-mac.sh --no-launch    # Release для этого Mac, установка в /Applications/КиноЗал.app
+  ./build-mac.sh --no-launch          # Release для этого Mac, установка в /Applications/КиноЗал.app
+  ./build-mac.sh --test --no-launch   # то же как «КиноЗал Тест» рядом с основным
   ```
 
   Или вручную, без подписи разработчика:
@@ -20,6 +21,7 @@
     -skipMacroValidation -skipPackagePluginValidation build
   ```
 
+- Изменения проверяйте в «КиноЗал Тест» (`--test`): у него свой bundle id `com.kinozal.mac.test`, свои настройки, вход, история, токен MyShows и папка загрузок, так что основное приложение и его данные не задеваются. Основное обновляется из релизов на GitHub.
 - При первом запуске приложение попросит адрес сайта. Он хранится только в настройках на вашем Mac.
 
 ## Как устроен код

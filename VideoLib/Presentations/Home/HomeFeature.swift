@@ -110,6 +110,7 @@ struct HomeFeature {
     @Dependency(\.getWatchingNowMoviesUseCase) private var getWatchingNowMoviesUseCase
     @Dependency(\.getLatestMoviesUseCase) private var getLatestMoviesUseCase
     @Dependency(\.getLatestNewestMoviesUseCase) private var getLatestNewestMoviesUseCase
+    @Dependency(\.getLatestMoviesByGenreUseCase) private var getLatestMoviesByGenreUseCase
     @Dependency(\.getPopularMoviesUseCase) private var getPopularMoviesUseCase
     @Dependency(\.getSoonMoviesUseCase) private var getSoonMoviesUseCase
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
@@ -450,6 +451,7 @@ struct HomeFeature {
         case .watchingNow: try await getWatchingNowMoviesUseCase(page: 1, genre: 0)
         case .latest: try await getLatestMoviesUseCase(page: 1, genre: 0)
         case .newest: try await getLatestNewestMoviesUseCase(page: 1, genre: 0)
+        case .announced: try await getLatestMoviesByGenreUseCase(genreId: MovieGenre.announcedId, page: 1)
         case .popular: try await getPopularMoviesUseCase(page: 1, genre: 0)
         case .soon: try await getSoonMoviesUseCase(page: 1, genre: 0)
         }

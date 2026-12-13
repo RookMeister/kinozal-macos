@@ -6,12 +6,17 @@ import Foundation
 import SwiftSoup
 
 extension SwiftSoup.Document {
-    func checker() throws -> SwiftSoup.Document {
-        let body = try body().orThrow()
-
-        guard try body.select("#check-form").isEmpty() else {
+    /// The site's sign-in page, which it shows at every address until one signs in (the old form or the new one), in
+    /// place of what was asked for: «Войти» rather than «Что-то пошло не так». Safe on a page's fragment too.
+    func signInCheck() throws -> SwiftSoup.Document {
+        guard try select("#check-form, #loginForm, form[action$=/ajax/login/]").isEmpty() else {
             throw VideoLibError.loginRequired(Defaults[.mirror])
         }
+        return self
+    }
+
+    func checker() throws -> SwiftSoup.Document {
+        let body = try signInCheck().body().orThrow()
 
         guard try !body.select("#wrapper").isEmpty() else {
             throw VideoLibError.mirrorBanned(Defaults[.mirror])
@@ -147,7 +152,9 @@ func handleError(_ error: Error) -> Error {
         return avError
     } else if let afError = error.asAFError {
         if afError.responseCode != nil || afError.isSessionTaskError {
-            if let code = afError.responseCode, code == 403 {
+            // Refused: 403, or, before signing in, the site turning away what it serves only to accounts (405 to
+            // its page requests, 401). «Войти» is the way on, not «Повторить».
+            if let code = afError.responseCode, code == 403 || (!Defaults[.isLoggedIn] && [401, 405].contains(code)) {
                 appRouter.present(.signIn)
 
                 return VideoLibError.loginRequired(Defaults[.mirror])

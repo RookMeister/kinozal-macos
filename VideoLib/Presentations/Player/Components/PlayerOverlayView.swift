@@ -104,6 +104,7 @@ struct PlayerOverlayView: View {
                     .buttonStyle(PlainIconStyle())
                     .disabled(store.isPictureInPictureActive || !store.isPictureInPicturePossible)
                     .help("Картинка в картинке")
+                    .accessibilityLabel(Text(verbatim: "Картинка в картинке"))
                 }
 
                 if store.routesDetected {
@@ -122,6 +123,7 @@ struct PlayerOverlayView: View {
                 .buttonStyle(PlainIconStyle())
                 .keyboardShortcut(.init("m"), modifiers: [])
                 .help("Звук (M)")
+                .accessibilityLabel(Text(verbatim: "Звук"))
 
                 SliderWithoutTextView(value: Binding {
                     store.volume
@@ -151,6 +153,7 @@ struct PlayerOverlayView: View {
             }
             .buttonStyle(KPGlassIconButtonStyle(diameter: metrics.playerSkip, symbolScale: 0.42))
             .help("Назад на 10 секунд (←)")
+            .accessibilityLabel(Text(verbatim: "Назад на 10 секунд"))
 
             ZStack {
                 if store.isLoading {
@@ -169,7 +172,8 @@ struct PlayerOverlayView: View {
                     }
                     .buttonStyle(KPGlassIconButtonStyle(diameter: metrics.playerMain, symbolScale: 0.38))
                     .keyboardShortcut(.space, modifiers: [])
-                    .help("Пауза (пробел)")
+                    .help(store.isPlaying ? "Пауза (пробел)" : "Смотреть (пробел)")
+                    .accessibilityLabel(Text(verbatim: store.isPlaying ? "Пауза" : "Смотреть"))
                 }
             }
             .frame(width: metrics.playerMain, height: metrics.playerMain)
@@ -181,6 +185,7 @@ struct PlayerOverlayView: View {
             }
             .buttonStyle(KPGlassIconButtonStyle(diameter: metrics.playerSkip, symbolScale: 0.42))
             .help("Вперёд на 10 секунд (→)")
+            .accessibilityLabel(Text(verbatim: "Вперёд на 10 секунд"))
         }
     }
 
@@ -219,6 +224,7 @@ struct PlayerOverlayView: View {
                             .disabled(!store.hasPreviousEpisode)
                             .opacity(store.hasPreviousEpisode ? 1 : 0.4)
                             .help("Предыдущая серия")
+                            .accessibilityLabel(Text(verbatim: "Предыдущая серия"))
 
                             Button {
                                 toggleEpisodes()
@@ -236,6 +242,7 @@ struct PlayerOverlayView: View {
                             .disabled(!store.hasNextEpisode)
                             .opacity(store.hasNextEpisode ? 1 : 0.4)
                             .help("Следующая серия")
+                            .accessibilityLabel(Text(verbatim: "Следующая серия"))
                         }
 
                         if !store.subtitlesOptions.isEmpty {
@@ -253,6 +260,7 @@ struct PlayerOverlayView: View {
                         .buttonStyle(KPGlassIconButtonStyle())
                         .keyboardShortcut("f", modifiers: [])
                         .help("Во весь экран (F)")
+                        .accessibilityLabel(Text(verbatim: "Во весь экран"))
                     }
                 }
             }
@@ -302,6 +310,7 @@ struct PlayerOverlayView: View {
         .buttonStyle(KPGlassIconButtonStyle(onPress: lockWhilePressed))
         .fixedSize()
         .help("Субтитры")
+        .accessibilityLabel(Text(verbatim: "Субтитры"))
     }
 
     private var settingsMenu: some View {
@@ -371,6 +380,7 @@ struct PlayerOverlayView: View {
         .buttonStyle(KPGlassIconButtonStyle(onPress: lockWhilePressed))
         .fixedSize()
         .help("Озвучка, качество, скорость, таймер сна")
+        .accessibilityLabel(Text(verbatim: "Озвучка, качество, скорость, таймер сна"))
     }
 
     /// «Дубляж  ·  42% · с рекламой»: the share of the viewers and the site's marks, as on the title's page.

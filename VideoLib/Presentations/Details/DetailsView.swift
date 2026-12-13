@@ -22,7 +22,7 @@ struct DetailsView: View {
         .ignoresSafeArea(edges: .top)
         .overlay {
             if let error = store.details.error {
-                KPErrorView(message: error.kpMessage) {
+                KPErrorView(error: error) {
                     store.send(.reload)
                 }
             }

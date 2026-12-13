@@ -27,8 +27,13 @@ struct ListFeature {
 
         fileprivate var page = 1
 
-        init(source: Source) {
+        /// `firstPage`: the titles already at hand, shown at once; the next page is asked for as usual.
+        init(source: Source, firstPage: [MovieSimple] = []) {
             self.source = source
+            if !firstPage.isEmpty {
+                movies = .data(firstPage)
+                page = 2
+            }
 
             let title: String? = switch source {
             case let .list(list): list.name
@@ -46,7 +51,7 @@ struct ListFeature {
         var hasFilters: Bool {
             switch source {
             case .movies, .list: false
-            case let .genre(genre): genre.genreId != CatalogSection.announced.path
+            case .category(.announced): false
             default: true
             }
         }
@@ -223,6 +228,8 @@ struct ListFeature {
             case .watching:
                 try await getWatchingNowNewestMoviesUseCase(page: page, genre: filterGenre.genreCode)
             }
+        case .announced:
+            try await getLatestMoviesByGenreUseCase(genreId: MovieGenre.announcedId, page: page)
         case .latest:
             try await getLatestMoviesUseCase(page: page, genre: filterGenre.genreCode)
         case .popular:

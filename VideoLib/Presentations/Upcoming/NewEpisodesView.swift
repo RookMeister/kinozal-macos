@@ -43,7 +43,7 @@ struct NewEpisodesView: View {
     private var days: some View {
         Group {
             if let error = store.seriesUpdates.error {
-                KPErrorView(message: error.kpMessage) { store.send(.reload) }
+                KPErrorView(error: error) { store.send(.reload) }
                     .frame(height: 320)
             } else if let all = store.seriesUpdates.data {
                 let groups = store.state.visibleGroups(all)

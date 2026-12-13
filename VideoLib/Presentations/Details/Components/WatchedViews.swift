@@ -33,7 +33,13 @@ struct WatchedButton: View {
             }
         }
         .transition(.opacity)
-        .help(watched ? "Просмотрено: снять отметку" : !isSeries ? "Отметить фильм просмотренным" : wholeSeries ? "Отметить сериал просмотренным" : "Отметить серию просмотренной")
+        .help(hint(watched: watched, wholeSeries: wholeSeries))
+        // VoiceOver reads what the button does, not the name of its icon.
+        .accessibilityLabel(Text(verbatim: hint(watched: watched, wholeSeries: wholeSeries)))
+    }
+
+    private func hint(watched: Bool, wholeSeries: Bool) -> String {
+        watched ? "Просмотрено: снять отметку" : !isSeries ? "Отметить фильм просмотренным" : wholeSeries ? "Отметить сериал просмотренным" : "Отметить серию просмотренной"
     }
 
     /// A switch: pressed again, it takes the mark back.

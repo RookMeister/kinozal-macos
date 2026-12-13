@@ -28,7 +28,7 @@ struct SearchView: View {
                         }
                     }
                 } else if let error = store.movies.error {
-                    KPErrorView(message: error.kpMessage) { store.send(.reload) }
+                    KPErrorView(error: error) { store.send(.reload) }
                         .frame(height: 300)
                 } else if store.query.trimmingCharacters(in: .whitespaces).isEmpty {
                     idle

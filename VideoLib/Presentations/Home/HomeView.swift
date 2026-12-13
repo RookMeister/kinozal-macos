@@ -54,7 +54,7 @@ struct HomeView: View {
                 if let categories = store.categories.data {
                     ForEach(categories) { category in
                         KPRow(title: category.title, items: category.movies, seeAll: {
-                            store.send(.delegate(.push(.category(category.category))))
+                            store.send(.delegate(.push(.category(category.category, category.movies))))
                         }) { movie in
                             CardView(movie: movie)
                                 .equatable()
@@ -105,7 +105,7 @@ struct HomeView: View {
         .ignoresSafeArea(edges: .top)
         .overlay {
             if let error = store.categories.error {
-                KPErrorView(message: error.kpMessage) {
+                KPErrorView(error: error) {
                     store.send(.reload)
                 }
             } else if let categories = store.categories.data, categories.isEmpty {

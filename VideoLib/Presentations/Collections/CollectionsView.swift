@@ -36,7 +36,7 @@ struct CollectionsView: View {
         .kpReportsScrolling()
         .overlay {
             if let error = store.collections.error {
-                KPErrorView(message: error.kpMessage) {
+                KPErrorView(error: error) {
                     store.send(.reload)
                 }
             } else if let collections = store.collections.data, collections.isEmpty {

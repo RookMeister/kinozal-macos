@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Уязвимость или обращение правообладателя
-    url: https://github.com/RookMeister/kinozal/blob/main/SECURITY.md
+    url: https://github.com/RookMeister/kinozal-macos/blob/main/SECURITY.md
     about: Закрыто, как описано в SECURITY.md, не в публичных Issues.

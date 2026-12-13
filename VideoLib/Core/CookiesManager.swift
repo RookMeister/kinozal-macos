@@ -18,11 +18,9 @@ class CookiesManager {
     private func observe() {
         observation = Task { [notificationCenter] in
             for await _ in notificationCenter.notifications(named: .NSHTTPCookieManagerCookiesChanged, object: HTTPCookieStorage.shared) {
-                guard let cookies = HTTPCookieStorage.shared.cookies(for: Defaults[.mirror]) else { continue }
+                guard HTTPCookieStorage.shared.cookies(for: Defaults[.mirror]) != nil else { continue }
 
-                if cookies.contains(where: { $0.name == "dle_user_id" }),
-                   cookies.contains(where: { $0.name == "dle_password" })
-                {
+                if Self.hasAccountCookies(for: Defaults[.mirror]) {
                     Defaults[.isLoggedIn] = true
                 } else {
                     Defaults[.isLoggedIn] = false
@@ -30,6 +28,12 @@ class CookiesManager {
                 }
             }
         }
+    }
+
+    /// Whether the site has signed an account in at this address: it leaves the account's two cookies.
+    nonisolated static func hasAccountCookies(for mirror: URL) -> Bool {
+        let cookies = HTTPCookieStorage.shared.cookies(for: mirror) ?? []
+        return cookies.contains { $0.name == "dle_user_id" } && cookies.contains { $0.name == "dle_password" }
     }
 
     func setMirror(_ mirror: URL) {

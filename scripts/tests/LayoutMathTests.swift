@@ -112,5 +112,14 @@ expect(LayoutMath.hoverCardOrigin(card: about, beside: CGRect(x: 800, y: 200, wi
 expect(LayoutMath.hoverCardOrigin(card: about, beside: CGRect(x: 100, y: 600, width: 150, height: 280), in: room), CGPoint(x: 264, y: 388), "kept inside the bottom")
 expect(LayoutMath.hoverCardOrigin(card: about, beside: CGRect(x: 100, y: -80, width: 150, height: 280), in: room), CGPoint(x: 264, y: 12), "and the top")
 
+// Whether an address opens the site itself.
+let sitePage = "<div class=\"b-topnav__item\"></div><div class=\"b-content__inline_item\"></div>"
+expect(SitePage.isTheSite(html: sitePage), true, "the site's main page")
+expect(SitePage.isTheSite(html: "<h1>Sorry, you have been blocked</h1>"), false, "a block page isn't the site")
+expect(SitePage.isTheSite(html: "<div class=\"b-topnav\"></div>"), false, "a menu alone isn't enough")
+let signIn = "<form id=\"loginForm\" action=\"/ajax/login/\"><input name=\"login_name\"><input name=\"login_password\"></form>"
+expect(SitePage.isTheSite(html: signIn), true, "the site's sign-in page, shown until one signs in")
+expect(SitePage.isTheSite(html: "<form action=\"/login\"><input name=\"login_name\"></form>"), false, "someone else's sign-in form")
+
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)

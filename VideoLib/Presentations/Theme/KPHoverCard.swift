@@ -2,10 +2,6 @@ import Defaults
 import Dependencies
 import SwiftUI
 
-extension Defaults.Keys {
-    static let hoverCards = Key<Bool>("hover_cards", default: true)
-}
-
 /// КиноЗал: the card beside a poster the pointer rests on: what the title is about, its ratings, the cast, without
 /// opening its page. One object for the window; the window draws it over everything (a row would cut it off).
 @MainActor @Observable
@@ -40,7 +36,7 @@ final class KPHoverCard {
     private static let rest: Duration = .seconds(1)
 
     func pointerRests(on movieId: String, title: String, frame: CGRect) {
-        guard Defaults[.hoverCards], let id = movieId.id, target?.id != id || target?.frame != frame else { return }
+        guard let id = movieId.id, target?.id != id || target?.frame != frame else { return }
         target = (id, frame)
         task?.cancel()
         // Straight from one poster to the next: the last one's card doesn't wait for this one's.

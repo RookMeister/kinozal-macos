@@ -278,15 +278,15 @@ struct KPRatingChip: View {
     }
 }
 
-/// «Кино» white, «Зал» in the sun's gradient, the sun before them.
+/// «Кино» white, «Зал» in the sun's gradient, the app's mark before them.
 struct KPLogo: View {
     var height: CGFloat = 26
-    var sun: Image?
+    var mark: Image?
 
     var body: some View {
         HStack(spacing: height * 0.28) {
-            if let sun {
-                sun
+            if let mark {
+                mark
                     .resizable()
                     .interpolation(.high)
                     .frame(width: height * 1.35, height: height * 1.35)

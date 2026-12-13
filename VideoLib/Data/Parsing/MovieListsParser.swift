@@ -16,6 +16,7 @@ class MovieListsParser {
 
     static func parseHotMovies(from: String) throws -> [MovieSimple] {
         try SwiftSoup.parseHTML(from, Defaults[.mirror].absoluteString)
+            .signInCheck()
             .getMovies()
             .map { try $0.getMovie() }
     }

@@ -42,6 +42,11 @@ struct AccountRepositoryImpl: AccountRepository {
 
     func signIn(login: String, password: String) async throws {
         try await authorize(.signIn(login: login, password: password), function: "signIn")
+
+        // «success» alone isn't a signed-in account: without the account's cookies the login or the password was wrong.
+        guard CookiesManager.hasAccountCookies(for: Defaults[.mirror]) else {
+            throw VideoLibError.site(["Неверный логин или пароль."])
+        }
     }
 
     func signUp(email: String, login: String, password: String, verifyCode: String, step: Int) async throws {

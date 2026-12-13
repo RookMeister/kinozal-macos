@@ -12,7 +12,7 @@ struct CommentsSection: View {
             KPSectionTitle(title: "Отзывы", count: store.count > 0 ? store.count : nil)
 
             if let error = store.comments.error {
-                KPErrorView(message: error.kpMessage) { store.send(.reload) }
+                KPErrorView(error: error) { store.send(.reload) }
                     .frame(height: 200)
             } else if let comments = store.comments.data {
                 if comments.isEmpty {

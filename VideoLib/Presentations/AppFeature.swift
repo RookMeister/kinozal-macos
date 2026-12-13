@@ -285,6 +285,9 @@ struct AppFeature {
 
                 // Signed in or out: Home's banner, rows and «Продолжить просмотр» are different now (the site may
                 // show some title pages to signed-in viewers only).
+                // Signed out, the site isn't asked: its sections only ask to sign in.
+                guard isLoggedIn else { return .send(.upcoming(.planAiringDays([]))) }
+
                 return .merge(.send(.home(.reload)), .send(.upcoming(.planAiringDays([]))))
 
             case .destination(.presented(.signIn(.delegate(.showRestore)))):
@@ -322,7 +325,7 @@ extension AppFeature.Path.State {
         case let .details(movie): .details(DetailsFeature.State(movie: movie))
         case let .watch(movie): .details(DetailsFeature.State(movie: movie, autoWatch: true))
         case let .country(country): .list(ListFeature.State(source: .country(country)))
-        case let .category(category): .list(ListFeature.State(source: .category(category)))
+        case let .category(category, movies): .list(ListFeature.State(source: .category(category), firstPage: movies))
         case let .genre(genre): .list(ListFeature.State(source: .genre(genre)))
         case let .collection(collection): .list(ListFeature.State(source: .collection(collection)))
         case let .customList(movies, title): .list(ListFeature.State(source: .movies(movies, title: title)))

@@ -47,7 +47,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func handleQuit(_: NSAppleEventDescriptor, withReplyEvent _: NSAppleEventDescriptor) {
-        NSApp.terminateClosingSheets()
+        NSApp.quitNow()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
@@ -203,23 +203,17 @@ extension AppDelegate: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
 }
 
 extension NSApplication {
-    /// AppKit won't quit while a window has a sheet attached: ⌘Q and «Не сейчас — выйти» on the first-run sheet
-    /// would do nothing. Ends them, innermost first (a sheet can carry its own).
-    func closeSheets() {
-        for _ in 0 ... windows.count {
-            guard let window = windows.first(where: { $0.attachedSheet != nil && $0.attachedSheet?.attachedSheet == nil }),
-                  let sheet = window.attachedSheet
-            else { return }
-            window.endSheet(sheet)
+    /// Quits at once, even with a sheet open (the first-run one): AppKit won't quit through a sheet, and ending it
+    /// doesn't help, as SwiftUI puts a sheet whose binding is still on straight back. So with a sheet the app quits
+    /// without going through it: the delegate gets the same notice as from a normal quit (aria2 stopped, notifications
+    /// tidied), then the process ends. The settings are written as they change, nothing waits to be saved.
+    func quitNow() {
+        guard windows.contains(where: { $0.attachedSheet != nil }) else {
+            terminate(nil)
+            return
         }
-    }
-
-    /// Quits even with a sheet open: the sheets go first, the app on the next turn of the run loop.
-    func terminateClosingSheets() {
-        closeSheets()
-        DispatchQueue.main.async {
-            self.terminate(nil)
-        }
+        NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: self)
+        exit(0)
     }
 }
 
@@ -379,7 +373,7 @@ struct VideoLibApp: App {
 
         CommandGroup(replacing: .appTermination) {
             Button {
-                NSApp.terminateClosingSheets()
+                NSApp.quitNow()
             } label: {
                 Text("key.close-\(AppInfo.name)")
             }

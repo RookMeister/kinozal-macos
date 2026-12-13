@@ -54,6 +54,17 @@ enum Tabs: Hashable, Identifiable {
         }
     }
 
+    /// Its pages come from the site, which shows them to signed-in accounts only (not the downloads, nor the
+    /// releases kept on this Mac).
+    var needsSite: Bool {
+        switch self {
+        case .downloads, .upcoming:
+            false
+        default:
+            true
+        }
+    }
+
     var needAccount: Bool {
         switch self {
         case .watchingLater, .bookmarks, .profile, .newEpisodes:
@@ -73,7 +84,8 @@ enum Destinations: Hashable, Identifiable {
     /// The title's page with the voice-over and episode choice opened at once («Смотреть» on Home's banner).
     case watch(MovieSimple)
     case country(MovieCountry)
-    case category(Categories)
+    /// One of Home's rows in full, with the titles the row already has: its first page.
+    case category(Categories, [MovieSimple])
     case genre(MovieGenre)
     case collection(MoviesCollection)
     case customList([MovieSimple], String)

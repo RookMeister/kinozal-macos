@@ -220,6 +220,16 @@ struct ContentView: View {
 
     @ViewBuilder
     private func root(for tab: Tabs) -> some View {
+        // Signed out (as the settings say, the site isn't asked): the site's sections only ask to sign in.
+        if !isLoggedIn, SiteAddress.isConfigured(mirror), tab.needsSite {
+            KPErrorView(message: "Войдите в аккаунт", signIn: true) {}
+        } else {
+            page(for: tab)
+        }
+    }
+
+    @ViewBuilder
+    private func page(for tab: Tabs) -> some View {
         switch tab {
         case .home:
             HomeView(store: store.scope(state: \.home, action: \.home))

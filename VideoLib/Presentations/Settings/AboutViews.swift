@@ -159,10 +159,9 @@ struct AboutSettings: View {
 
 // MARK: - The About window
 
-/// «О программе «КиноПохуй»»: a small window of its own in place of the standard panel.
+/// «О программе «КиноЗал»»: a small window of its own in place of the standard panel. The credit and the licenses
+/// are in Settings → «О программе».
 struct AboutView: View {
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(spacing: 22) {
@@ -171,28 +170,10 @@ struct AboutView: View {
             if AboutLinks.isAvailable {
                 AboutLinks()
             }
-
-            VStack(spacing: 8) {
-                Rectangle()
-                    .fill(KP.line)
-                    .frame(height: 1)
-                    .padding(.bottom, 6)
-
-                UpstreamCredit()
-
-                Button {
-                    openWindow(id: Windows.licenses.id)
-                } label: {
-                    Text(verbatim: "Лицензии")
-                        .font(KP.font(11.5, .medium))
-                        .foregroundStyle(KP.fg55)
-                }
-                .buttonStyle(.plain)
-            }
         }
         .padding(.horizontal, 32)
         .padding(.top, 44)
-        .padding(.bottom, 22)
+        .padding(.bottom, 32)
         .frame(width: 460)
         .background(KP.bg)
     }

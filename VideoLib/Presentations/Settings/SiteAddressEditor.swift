@@ -127,11 +127,11 @@ struct SiteAddressEditor: View {
         case .invalid:
             SettingsStatusLine(text: "Это не похоже на адрес сайта. Пример: https://site.example", symbol: "exclamationmark.circle.fill", tone: .bad)
         case .checking:
-            SettingsStatusLine(text: "Проверяем, отвечает ли сайт…", symbol: "clock")
+            SettingsStatusLine(text: "Проверяем адрес…", symbol: "clock")
         case .reachable:
-            SettingsStatusLine(text: "Сайт отвечает", symbol: "checkmark.circle.fill", tone: .good)
+            SettingsStatusLine(text: "Проверка прошла успешно", symbol: "checkmark.circle.fill", tone: .good)
         case let .saved(verified):
-            SettingsStatusLine(text: verified ? "Сайт отвечает, адрес сохранён" : "Адрес сохранён без проверки", symbol: "checkmark.circle.fill", tone: verified ? .good : .warning)
+            SettingsStatusLine(text: verified ? "Проверка прошла успешно, адрес сохранён" : "Адрес сохранён без проверки", symbol: "checkmark.circle.fill", tone: verified ? .good : .warning)
         case let .failed(url, message):
             VStack(alignment: .leading, spacing: 8) {
                 SettingsStatusLine(text: message, symbol: "exclamationmark.triangle.fill", tone: .bad)

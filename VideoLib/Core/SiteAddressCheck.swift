@@ -34,11 +34,14 @@ enum SiteAddressCheck {
         return clean.url
     }
 
-    /// One plain request to the address (headers only, nothing is downloaded or remembered): any answer short of a
-    /// server error counts, since the site may turn away an unknown client with 403 yet work in the app. A redirect to
-    /// a different host is reported, so the user can check the address.
+    /// How much of the main page is read for the marks (it's a few hundred kilobytes).
+    private static let pageLimit = 3_000_000
+
+    /// Opens the address's main page (nothing is remembered) and checks it is the site the app works with, not just
+    /// that something answers: a redirect to another host, an error page or someone else's site fail with a message
+    /// the user can act on (or save anyway).
     static func check(_ url: URL, userAgent: String) async -> Outcome {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 10)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 15)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
         let session = URLSession(configuration: .ephemeral)
@@ -46,45 +49,45 @@ enum SiteAddressCheck {
 
         do {
             let (bytes, response) = try await session.bytes(for: request)
+
+            // Another host after redirects, a server error, a block page or someone else's site: all the same to
+            // the user, the address doesn't open the site.
+            guard let http = response as? HTTPURLResponse, http.statusCode < 500, !redirectsElsewhere(from: url, to: http.url) else {
+                bytes.task.cancel()
+                return .failed(notTheSite)
+            }
+
+            var data = Data()
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count >= pageLimit { break }
+            }
             bytes.task.cancel()
 
-            guard let http = response as? HTTPURLResponse else {
-                return .failed("По этому адресу отвечает не сайт. Проверьте адрес.")
-            }
-
-            if let host = url.host()?.lowercased(),
-               let finalHost = http.url?.host()?.lowercased(),
-               finalHost != host, !finalHost.hasSuffix("." + host), !host.hasSuffix("." + finalHost)
-            {
-                return .failed("Адрес ведёт на другой сайт (\(finalHost)). Проверьте адрес.")
-            }
-
-            if http.statusCode >= 500 {
-                return .failed("Сайт ответил ошибкой \(http.statusCode). Попробуйте позже.")
-            }
-
-            return .reachable
+            return SitePage.isTheSite(html: String(decoding: data, as: UTF8.self)) ? .reachable : .failed(notTheSite)
         } catch let error as URLError {
             return .failed(message(for: error))
         } catch {
-            return .failed("Не удалось открыть сайт. Проверьте адрес.")
+            return .failed(notTheSite)
         }
     }
 
+    /// What the user reads when the address doesn't lead to the site, whatever is there instead.
+    static let notTheSite = "По этому адресу открывается другой сайт: КиноЗал с ним не работает. Проверьте адрес."
+
+    /// Whether the answer came from another site than the address's (its own subdomains count as its own).
+    private static func redirectsElsewhere(from url: URL, to final: URL?) -> Bool {
+        guard let host = url.host()?.lowercased(), let finalHost = final?.host()?.lowercased() else { return false }
+        return finalHost != host && !finalHost.hasSuffix("." + host) && !host.hasSuffix("." + finalHost)
+    }
+
+    /// Only a Mac without internet is said as such: every other failure means the address doesn't open the site.
     private static func message(for error: URLError) -> String {
         switch error.code {
-        case .cannotFindHost, .dnsLookupFailed:
-            "Такой адрес не найден. Проверьте, нет ли опечатки."
-        case .cannotConnectToHost, .networkConnectionLost, .secureConnectionFailed:
-            "Не удалось подключиться к сайту по этому адресу. Проверьте адрес и подключение к интернету."
-        case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot:
-            "У сайта недействительный сертификат. Проверьте адрес."
-        case .timedOut:
-            "Сайт слишком долго не отвечает. Попробуйте ещё раз позже."
         case .notConnectedToInternet, .dataNotAllowed:
             "Нет подключения к интернету."
         default:
-            "Не удалось открыть сайт. Проверьте адрес."
+            notTheSite
         }
     }
 }

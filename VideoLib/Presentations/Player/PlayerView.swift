@@ -26,7 +26,7 @@ struct PlayerView: View {
     var body: some View {
         Group {
             if let error = store.error {
-                KPErrorView(message: error.base.kpMessage) {
+                KPErrorView(error: error.base) {
                     store.send(.retryTapped)
                 }
             } else if let player = engine.player {

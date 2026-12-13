@@ -94,7 +94,7 @@ struct OnboardingView: View {
             KPLogo(height: 36)
                 .padding(.top, 4)
 
-            Text(verbatim: "Каталог, плеер, закладки и загрузки в одном тёмном окне на Mac.")
+            Text(verbatim: "Каталог, плеер, закладки и загрузки в одном окне на Mac.")
                 .font(KP.font(14, .medium))
                 .foregroundStyle(KP.fg70)
                 .multilineTextAlignment(.center)
@@ -122,7 +122,7 @@ struct OnboardingView: View {
             .keyboardShortcut(.defaultAction)
 
             Button {
-                NSApp.terminateClosingSheets()
+                NSApp.quitNow()
             } label: {
                 Text(verbatim: "Не сейчас — выйти")
                     .font(KP.font(12.5, .medium))
@@ -201,7 +201,7 @@ struct OnboardingView: View {
 
     private var doneMessage: String {
         switch verified {
-        case true?: "Сайт отвечает, адрес сохранён."
+        case true?: "Проверка прошла успешно, адрес сохранён."
         case false?: "Адрес сохранён. Если страницы не откроются, проверьте адрес в настройках."
         case nil: "Адрес сайта указан. Если страницы не откроются, проверьте адрес в настройках."
         }

@@ -17,7 +17,8 @@ extension Defaults.Keys {
 
 /// The user's MyShows token, kept in the login keychain (never in the preferences, never shown again once saved).
 enum MyShowsToken {
-    private static let service = "com.kinozal.mac.myshows"
+    /// «com.kinozal.mac.myshows»; the test build («КиноЗал Тест») keeps a token of its own.
+    private static let service = "\(Bundle.main.bundleIdentifier ?? "com.kinozal.mac").myshows"
     private static let account = "scrobble-token"
 
     static var value: String? {

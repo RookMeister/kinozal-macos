@@ -50,7 +50,7 @@ struct WatchingLaterView: View {
         .kpReportsScrolling()
         .overlay {
             if let error = store.movies.error {
-                KPErrorView(message: error.kpMessage) {
+                KPErrorView(error: error) {
                     store.send(.reload)
                 }
             } else if let movies = store.movies.data, movies.isEmpty {

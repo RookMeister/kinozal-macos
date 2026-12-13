@@ -15,7 +15,6 @@ struct GeneralSettings: View {
     @Default(.recentSearches) private var recentSearches
     @Default(.appTheme) private var appTheme
     @Default(.newEpisodeNotifications) private var newEpisodeNotifications
-    @Default(.hoverCards) private var hoverCards
     @Default(.airingDayNotifications) private var airingDayNotifications
 
     @Dependency(\.appRouter) private var appRouter
@@ -72,7 +71,6 @@ struct GeneralSettings: View {
                     theme.apply()
                 }
             }
-            SettingsToggle(title: "Карточка у постера", subtitle: "Описание, рейтинги и актёры, если задержать указатель на постере", isOn: $hoverCards)
         }
 
         SettingsGroup(title: "Уведомления") {

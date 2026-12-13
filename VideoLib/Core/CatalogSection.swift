@@ -1,17 +1,12 @@
 import Foundation
 
-/// КиноЗал: the kinds of title under «Каталог» in the sidebar, and the announcements (under «Главная»).
+/// КиноЗал: the kinds of title under «Каталог» in the sidebar.
 enum CatalogSection: String, CaseIterable, Identifiable, Hashable, Sendable {
-    /// What the site has announced and doesn't have yet.
-    case announced
     case films
     case series
     case cartoons
     case anime
     case shows
-
-    /// Those under «Каталог».
-    static let kinds: [Self] = [.films, .series, .cartoons, .anime, .shows]
 
     var id: Self { self }
 
@@ -22,7 +17,6 @@ enum CatalogSection: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .cartoons: "Мультфильмы"
         case .anime: "Аниме"
         case .shows: "Передачи и шоу"
-        case .announced: "Анонсы"
         }
     }
 
@@ -33,7 +27,6 @@ enum CatalogSection: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .cartoons: "sparkles.tv"
         case .anime: "wand.and.stars"
         case .shows: "theatermasks"
-        case .announced: "megaphone"
         }
     }
 
@@ -45,7 +38,6 @@ enum CatalogSection: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .cartoons: "cartoons"
         case .anime: "animation"
         case .shows: "show"
-        case .announced: "announce"
         }
     }
 }
