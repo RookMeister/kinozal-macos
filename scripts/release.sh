@@ -7,7 +7,6 @@
 #   appcast.xml            the update feed, uploaded with the release: the app asks
 #                          releases/latest/download/appcast.xml (AppLinks.appcast)
 #   aria2-<v>.tar.xz       aria2's source (GPL), as the license asks
-#   SHA256SUMS.txt
 # It publishes nothing: at the end it prints the `gh release create` command to run yourself.
 #
 # Usage: scripts/release.sh VERSION [--no-updates]
@@ -208,12 +207,11 @@ hdiutil verify "$DMG" >> "$LOG" 2>&1 || die "the DMG doesn't verify"
 cp "build/aria2/$ARIA2_TARBALL" "$OUT/$ARIA2_TARBALL"
 FILES=("$DMG_NAME" "$ARIA2_TARBALL")
 $UPDATES && FILES+=("$ZIP_NAME" appcast.xml)
-(cd "$OUT" && shasum -a 256 "${FILES[@]}" > SHA256SUMS.txt)
 
 step "Done: $OUT"
-cat "$OUT/SHA256SUMS.txt"
+printf '  %s\n' "${FILES[@]}"
 ASSETS=""
-for f in "${FILES[@]}" SHA256SUMS.txt; do ASSETS+=" \"$OUT/$f\""; done
+for f in "${FILES[@]}"; do ASSETS+=" \"$OUT/$f\""; done
 
 cat <<EOF
 
