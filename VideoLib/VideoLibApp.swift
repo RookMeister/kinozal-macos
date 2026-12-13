@@ -395,7 +395,7 @@ struct VideoLibApp: App {
             }
 
             // The project's own links, each once it's filled in (AppLinks).
-            if AppLinks.isSet(AppLinks.repository) || AppLinks.isSet(AppLinks.issues) || AppLinks.isSet(AppLinks.telegram) {
+            if AppLinks.isSet(AppLinks.repository) || AppLinks.isSet(AppLinks.issues) {
                 Divider()
             }
 
@@ -408,12 +408,6 @@ struct VideoLibApp: App {
             if AppLinks.isSet(AppLinks.issues) {
                 Link(destination: AppLinks.issues) {
                     Text(verbatim: "Сообщить о проблеме…")
-                }
-            }
-
-            if AppLinks.isSet(AppLinks.telegram) {
-                Link(destination: AppLinks.telegram) {
-                    Text(verbatim: "Канал в Telegram")
                 }
             }
 

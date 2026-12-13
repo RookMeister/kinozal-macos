@@ -44,8 +44,7 @@ struct AboutHero: View {
     }
 }
 
-/// The project's links: GitHub and «Сообщить о проблеме» always (greyed out until their address is decided), the
-/// Telegram channel once it's set.
+/// The project's links: GitHub and «Сообщить о проблеме» (greyed out until their address is decided).
 struct AboutLinks: View {
     private struct Item: Identifiable {
         let id: String
@@ -56,24 +55,14 @@ struct AboutLinks: View {
     private var items: [Item] {
         [
             Item(id: "GitHub", symbol: "chevron.left.forwardslash.chevron.right", url: AppLinks.repository),
-            Item(id: "Telegram", symbol: "paperplane.fill", url: AppLinks.telegram),
             Item(id: "Сообщить о проблеме", symbol: "exclamationmark.bubble.fill", url: AppLinks.issues),
         ]
-        .filter { $0.id != "Telegram" || AppLinks.isSet($0.url) }
     }
 
     static var isAvailable: Bool { true }
 
     var body: some View {
-        // One row when it fits; in a narrow window the third link goes under the first two.
-        ViewThatFits(in: .horizontal) {
-            row(items)
-
-            VStack(spacing: 8) {
-                row(Array(items.prefix(2)))
-                row(Array(items.dropFirst(2)))
-            }
-        }
+        row(items)
     }
 
     private func row(_ items: [Item]) -> some View {
