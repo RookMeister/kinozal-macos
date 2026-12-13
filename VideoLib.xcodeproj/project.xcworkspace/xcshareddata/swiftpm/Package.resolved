@@ -243,15 +243,6 @@
         "revision": "e7f85f4d3dd91ca9a1e94d3328aa1ed5120a8c0f",
         "version": "2.14.3"
       }
-    },
-    {
-      "identity": "swiftui-flow",
-      "kind": "remoteSourceControl",
-      "location": "https://github.com/tevelee/SwiftUI-Flow.git",
-      "state": {
-        "revision": "196e7256758333914eb2313e349032fcd057ba6e",
-        "version": "3.5.5"
-      }
     }
   ],
   "version": 3
