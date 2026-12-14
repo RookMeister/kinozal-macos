@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>КиноЗал — онлайн-кинотеатр для Mac</title>
+<meta name="description" content="КиноЗал — неофициальный нативный клиент онлайн-кинотеатра для macOS: библиотека, новые серии, MyShows, загрузки и свой плеер. Бесплатно, с открытым кодом.">
+<meta property="og:title" content="КиноЗал — онлайн-кинотеатр для Mac">
+<meta property="og:description" content="Нативный клиент для macOS: библиотека, новые серии, MyShows, загрузки и свой плеер. Бесплатно, с открытым кодом.">
+<meta property="og:image" content="media/banner.jpg">
+<meta property="og:type" content="website">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="media/icon.png">
+<style>
+  :root {
+    --accent: #ff7a00;
+    --accent-2: #ffb347;
+    --bg: #fbfaf8;
+    --bg-2: #f2efea;
+    --card: #ffffff;
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --line: rgba(0, 0, 0, .08);
+    --shadow: 0 30px 80px -30px rgba(60, 30, 0, .35);
+    --radius: 22px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d0c0b;
+      --bg-2: #171512;
+      --card: #1c1a17;
+      --text: #f5f5f7;
+      --muted: #a1a1a6;
+      --line: rgba(255, 255, 255, .1);
+      --shadow: 0 30px 80px -30px rgba(0, 0, 0, .8);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font: 17px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  img { display: block; max-width: 100%; }
+  .wrap { width: min(1120px, 100% - 40px); margin: 0 auto; }
+
+  /* Top bar */
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .wrap { display: flex; align-items: center; gap: 28px; height: 56px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; letter-spacing: -.01em; }
+  .brand img { width: 28px; height: 28px; border-radius: 7px; }
+  nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 14px; }
+  nav .links a { text-decoration: none; color: var(--muted); }
+  nav .links a:hover { color: var(--text); }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 18px; border-radius: 999px; font-weight: 600; font-size: 15px;
+    text-decoration: none; background: var(--accent); color: #fff;
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .pill:hover { transform: translateY(-1px); box-shadow: 0 10px 24px -10px var(--accent); }
+  .pill.small { padding: 6px 14px; font-size: 13px; }
+  .pill.ghost { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+  /* Hero */
+  .hero { text-align: center; padding: 84px 0 40px; position: relative; overflow: hidden; }
+  .hero::before {
+    content: ""; position: absolute; inset: -40% -20% auto; height: 120%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), transparent);
+    z-index: -1;
+  }
+  .hero .icon { width: 112px; height: 112px; margin: 0 auto 26px; border-radius: 26px; box-shadow: var(--shadow); }
+  .eyebrow { color: var(--accent); font-weight: 600; font-size: 15px; letter-spacing: .02em; }
+  h1 {
+    font-size: clamp(56px, 10vw, 112px); line-height: 1; margin: 10px 0 18px; letter-spacing: -.045em; font-weight: 800;
+    background: linear-gradient(100deg, var(--text) 10%, var(--accent) 60%, var(--accent-2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lead { font-size: clamp(19px, 2.4vw, 24px); color: var(--muted); max-width: 680px; margin: 0 auto 30px; }
+  .actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .actions .pill { padding: 13px 26px; font-size: 17px; }
+  .meta { margin-top: 16px; font-size: 14px; color: var(--muted); }
+  .shot {
+    margin: 56px auto 0; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow);
+    border: 1px solid var(--line); cursor: zoom-in; background: var(--card);
+  }
+
+  /* Sections */
+  section { padding: 90px 0; }
+  section.alt { background: var(--bg-2); }
+  .kicker { color: var(--accent); font-weight: 600; font-size: 15px; margin-bottom: 8px; }
+  h2 { font-size: clamp(36px, 5.4vw, 56px); line-height: 1.05; letter-spacing: -.035em; margin: 0 0 16px; font-weight: 800; }
+  .sub { color: var(--muted); font-size: 20px; max-width: 720px; margin: 0 0 44px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .tile {
+    background: var(--card); border-radius: var(--radius); padding: 28px 26px;
+    border: 1px solid var(--line);
+  }
+  .tile .emoji { font-size: 30px; margin-bottom: 12px; }
+  .tile b { display: block; font-size: 19px; margin-bottom: 6px; letter-spacing: -.01em; }
+  .tile p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+  .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+  figure { margin: 0; }
+  figure img {
+    border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 18px 40px -24px rgba(0,0,0,.45);
+    cursor: zoom-in; background: var(--card);
+  }
+  figcaption { margin-top: 12px; font-size: 15px; color: var(--muted); }
+  figcaption b { color: var(--text); }
+
+  .feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 48px; align-items: center; margin-bottom: 80px; }
+  .feature:last-child { margin-bottom: 0; }
+  .feature.flip { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .feature.flip .text { order: 2; }
+  .feature h3 { font-size: 30px; letter-spacing: -.025em; margin: 0 0 12px; }
+  .feature p { color: var(--muted); margin: 0 0 12px; }
+  .feature ul { color: var(--muted); padding-left: 20px; margin: 0; }
+  .feature li { margin: 6px 0; }
+  .feature li b { color: var(--text); }
+
+  .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
+  .key { display: flex; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .key span { color: var(--muted); }
+  kbd {
+    font: 600 14px/1 -apple-system, BlinkMacSystemFont, sans-serif; padding: 6px 9px; border-radius: 7px;
+    background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 0 var(--line); white-space: nowrap;
+  }
+
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; counter-reset: step; }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px 26px; }
+  .step::before {
+    counter-increment: step; content: counter(step);
+    display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-weight: 700; margin-bottom: 16px;
+  }
+  .step b { display: block; font-size: 19px; margin-bottom: 8px; }
+  .step p { color: var(--muted); margin: 0 0 14px; font-size: 15.5px; }
+  .code {
+    display: flex; align-items: center; gap: 10px; background: var(--bg-2); border-radius: 10px; padding: 10px 12px;
+    font: 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; overflow-x: auto;
+  }
+  .code code { flex: 1; white-space: nowrap; }
+  .code button {
+    border: 0; background: var(--accent); color: #fff; border-radius: 7px; padding: 5px 10px; font-size: 12px;
+    font-weight: 600; cursor: pointer;
+  }
+
+  footer { padding: 46px 0 60px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+  footer .row { display: flex; justify-content: space-between; gap: 30px; flex-wrap: wrap; }
+  footer p { margin: 0 0 8px; max-width: 640px; }
+
+  /* Zoom */
+  .zoom {
+    position: fixed; inset: 0; z-index: 50; display: none; place-items: center; padding: 30px;
+    background: rgba(0, 0, 0, .82); cursor: zoom-out;
+  }
+  .zoom.on { display: grid; }
+  .zoom img { max-height: 92vh; border-radius: 12px; box-shadow: 0 30px 90px rgba(0,0,0,.6); }
+
+  @media (max-width: 900px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .steps { grid-template-columns: minmax(0, 1fr); }
+    .feature, .feature.flip { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+    .feature.flip .text { order: 0; }
+    nav .links { display: none; }
+    nav .pill { margin-left: auto; }
+  }
+  @media (max-width: 620px) {
+    .tiles, .steps, .gallery, .keys { grid-template-columns: minmax(0, 1fr); }
+    section { padding: 64px 0; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="media/icon.png" alt="">КиноЗал</a>
+    <div class="links">
+      <a href="#overview">Обзор</a>
+      <a href="#site">Как на сайте</a>
+      <a href="#extras">Чего нет на сайте</a>
+      <a href="#install">Установка</a>
+    </div>
+    <a class="pill small" href="https://github.com/RookMeister/kinozal-macos/releases/latest/download/KinoZal.dmg">Скачать</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <img class="icon" src="media/icon.png" alt="Иконка КиноЗала">
+    <div class="eyebrow">Онлайн-кинотеатр для Mac</div>
+    <h1>КиноЗал</h1>
+    <p class="lead">Нативное приложение для фильмов и сериалов: своя библиотека, новые серии, MyShows и загрузки. Без рекламы и трекеров. Бесплатно и с открытым кодом.</p>
+    <div class="actions">
+      <a class="pill" href="https://github.com/RookMeister/kinozal-macos/releases/latest/download/KinoZal.dmg">Скачать для Mac</a>
+      <a class="pill ghost" href="https://github.com/RookMeister/kinozal-macos">Исходники на GitHub</a>
+    </div>
+    <div class="meta"><span id="version">Последняя версия</span> · macOS 15 и новее · Apple Silicon и Intel</div>
+    <img class="shot" src="media/home.jpg" alt="Главная КиноЗала: баннер «Сейчас в тренде» и ряд «Продолжить просмотр»" width="1440" height="795">
+  </div>
+</header>
+
+<section id="overview">
+  <div class="wrap">
+    <div class="kicker">Коротко</div>
+    <h2>Всё, что нужно для вечера.</h2>
+    <p class="sub">КиноЗал подключается к большому русскоязычному сайту с фильмами и сериалами. Адрес вы вводите сами при первом запуске — в приложение он не встроен.</p>
+    <div class="tiles">
+      <div class="tile"><div class="emoji">📚</div><b>Библиотека</b><p>«Смотрю», «Буду смотреть», «Перестал смотреть» и «Просмотрен» — по вашей истории на сайте.</p></div>
+      <div class="tile"><div class="emoji">📅</div><b>Новые серии</b><p>Что вышло за последние дни и что выйдет дальше по дням, с уведомлениями.</p></div>
+      <div class="tile"><div class="emoji">✅</div><b>MyShows</b><p>Досмотренное отмечается в MyShows само, пока вы смотрите.</p></div>
+      <div class="tile"><div class="emoji">⬇️</div><b>Загрузки</b><p>Фильм, серия или сезон для просмотра без интернета. Продолжаются после перезапуска.</p></div>
+      <div class="tile"><div class="emoji">▶️</div><b>Свой плеер</b><p>Миниатюры при перемотке, скорость до 2×, картинка в картинке, AirPlay и таймер сна.</p></div>
+      <div class="tile"><div class="emoji">🔄</div><b>Обновляется само</b><p>Новые версии приходят сами, без похода на GitHub. Тема светлая, тёмная или как в системе.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="site">
+  <div class="wrap">
+    <div class="kicker">Как на сайте</div>
+    <h2>Ваш аккаунт.<br>Только в окне Mac.</h2>
+    <p class="sub">Закладки, «Продолжить просмотр» и отметки серий — те же, что на сайте и на телевизоре.</p>
+    <div class="gallery">
+      <figure><img src="media/catalog.jpg" alt="Раздел «Фильмы»" loading="lazy"><figcaption><b>Каталог.</b> Фильмы, сериалы, мультфильмы, аниме, передачи и шоу с фильтрами.</figcaption></figure>
+      <figure><img src="media/title.jpg" alt="Страница сериала" loading="lazy"><figcaption><b>Страница тайтла.</b> Трейлер в баннере, рейтинги, озвучки, серии, актёры, франшиза и отзывы.</figcaption></figure>
+      <figure><img src="media/search.jpg" alt="Поиск" loading="lazy"><figcaption><b>Поиск.</b> Недавние запросы и то, что ищут сейчас.</figcaption></figure>
+      <figure><img src="media/person.jpg" alt="Страница актёра" loading="lazy"><figcaption><b>Актёры и режиссёры.</b> Карьера и все фильмы с оценками.</figcaption></figure>
+      <figure><img src="media/collections.jpg" alt="Подборки" loading="lazy"><figcaption><b>Подборки.</b> Готовые списки на любой вечер.</figcaption></figure>
+      <figure><img src="media/bookmarks.jpg" alt="Закладки" loading="lazy"><figcaption><b>Закладки.</b> Папки с сайта: создание, переименование, сортировка.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="extras">
+  <div class="wrap">
+    <div class="kicker">Только в приложении</div>
+    <h2>То, чего<br>сайт не умеет.</h2>
+    <p class="sub">Настоящая программа для Mac, а не вкладка браузера.</p>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Библиотека по полочкам.</h3>
+        <p>«Досмотреть» с сайта раскладывается на четыре списка:</p>
+        <ul>
+          <li><b>Смотрю</b> — смотрели недавно или вышла новая серия.</li>
+          <li><b>Буду смотреть</b> — закладки вроде «Посмотреть» и добавленное, но не начатое.</li>
+          <li><b>Перестал смотреть</b> — давно не открывали, а серии остались.</li>
+          <li><b>Просмотрен</b> — досмотрено всё вышедшее.</li>
+        </ul>
+      </div>
+      <img src="media/library.jpg" alt="Список «Смотрю»" loading="lazy" style="border-radius:12px;border:1px solid var(--line);cursor:zoom-in">
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>Новые серии и «Скоро выйдет».</h3>
+        <p>Что появилось на сайте за последние дни и что выйдет у ваших сериалов дальше — по дням. Уведомление придёт, когда серия появится на сайте, и в день премьеры.</p>
+        <p>Для фильма или сериала, которого сайт ещё ждёт, есть «Напомнить о выходе».</p>
+      </div>
+      <img src="media/upcoming.jpg" alt="«Скоро выйдет»: серии по дням" loading="lazy" style="border-radius:12px;border:1px solid var(--line);cursor:zoom-in">
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Плеер, который не мешает.</h3>
+        <p>Отдельное окно: миниатюры при перемотке, озвучка, качество и субтитры на лету, скорость до 2×, картинка в картинке и AirPlay. На панели видно, во сколько закончится серия.</p>
+        <p>А ещё экран паузы, таймер сна, подсветка в цвет кадра, автопереход на следующую серию и медиаклавиши. Позиция запоминается и уходит на сайт.</p>
+      </div>
+      <img src="media/settings.jpg" alt="Настройки плеера" loading="lazy" style="border-radius:12px;border:1px solid var(--line);cursor:zoom-in">
+    </div>
+
+    <div class="tiles" style="margin-top:80px">
+      <div class="tile"><b>MyShows</b><p>Вставьте токен из MyShows (нужен PRO) в настройки — серии и фильмы будут отмечаться сами. Токен хранится только на этом Mac.</p></div>
+      <div class="tile"><b>Загрузки</b><p>Скачивание в «Загрузки › КиноЗал», продолжается после перезапуска и обрыва связи.</p></div>
+      <div class="tile"><b>Без лишнего</b><p>Ни телеметрии, ни трекеров, ни своих серверов. Всё, что приложение знает о вас, остаётся на вашем Mac.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="keys">
+  <div class="wrap">
+    <div class="kicker">Горячие клавиши</div>
+    <h2>Мышь можно отложить.</h2>
+    <p class="sub">Самое нужное — с клавиатуры.</p>
+    <div class="keys">
+      <div class="key"><span>Пауза и воспроизведение</span><kbd>Пробел</kbd></div>
+      <div class="key"><span>Перемотка на 10 секунд</span><kbd>← →</kbd></div>
+      <div class="key"><span>Громкость</span><kbd>↑ ↓</kbd></div>
+      <div class="key"><span>Плеер на весь экран</span><kbd>F</kbd></div>
+      <div class="key"><span>Выключить звук</span><kbd>M</kbd></div>
+      <div class="key"><span>Назад</span><kbd>⌘ [</kbd></div>
+      <div class="key"><span>Обновить экран</span><kbd>⌘ R</kbd></div>
+      <div class="key"><span>Новая папка закладок</span><kbd>⌘ N</kbd></div>
+      <div class="key"><span>Настройки</span><kbd>⌘ ,</kbd></div>
+      <div class="key"><span>Выйти</span><kbd>⌘ Q</kbd></div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="kicker">Установка</div>
+    <h2>Три шага<br>до первого фильма.</h2>
+    <p class="sub">Понадобится аккаунт на сайте: без входа он ничего не показывает.</p>
+    <div class="steps">
+      <div class="step">
+        <b>Скачайте.</b>
+        <p>Откройте KinoZal.dmg и перетащите КиноЗал в папку «Программы».</p>
+        <a class="pill small" href="https://github.com/RookMeister/kinozal-macos/releases/latest/download/KinoZal.dmg">Скачать .dmg</a>
+      </div>
+      <div class="step">
+        <b>Разрешите запуск.</b>
+        <p>Приложение не нотарифицировано Apple. В первый раз откройте «Системные настройки → Конфиденциальность и безопасность» и нажмите «Всё равно открыть». Или в Терминале:</p>
+        <div class="code"><code id="cmd">xattr -dr com.apple.quarantine "/Applications/КиноЗал.app"</code><button type="button" id="copy">Копировать</button></div>
+      </div>
+      <div class="step">
+        <b>Смотрите.</b>
+        <p>Введите адрес сайта — подойдёт ссылка на любую его страницу — и войдите в аккаунт. Дальше КиноЗал обновляется сам.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap row">
+    <div>
+      <p><b>КиноЗал</b> — неофициальный клиент. Он не связан с сайтом, к которому вы его подключаете, ничего не хранит и не раздаёт: у приложения нет своих серверов. Используйте на свой страх и риск и соблюдайте законы своей страны.</p>
+      <p>Основан на открытом проекте <a href="https://github.com/SashaEee/kinopohuy-macos">КиноПохуй</a>. Лицензия <a href="https://github.com/RookMeister/kinozal-macos/blob/main/LICENSE">MIT</a>. Правообладателям — <a href="https://github.com/RookMeister/kinozal-macos/blob/main/SECURITY.md#правообладателям">контакты</a>.</p>
+    </div>
+    <div>
+      <p><a href="https://github.com/RookMeister/kinozal-macos">GitHub</a></p>
+      <p><a href="https://github.com/RookMeister/kinozal-macos/releases">Все версии</a></p>
+      <p><a href="https://github.com/RookMeister/kinozal-macos/issues/new/choose">Сообщить о проблеме</a></p>
+    </div>
+  </div>
+</footer>
+
+<div class="zoom" id="zoom"><img alt=""></div>
+
+<script>
+  // The latest version, from GitHub (the page itself never changes for a release).
+  fetch("https://api.github.com/repos/RookMeister/kinozal-macos/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(release => {
+      if (release && release.tag_name) {
+        document.getElementById("version").textContent = "Версия " + release.tag_name.replace(/^v/, "");
+      }
+    })
+    .catch(() => {});
+
+  document.getElementById("copy").addEventListener("click", event => {
+    navigator.clipboard.writeText(document.getElementById("cmd").textContent).then(() => {
+      event.target.textContent = "Скопировано";
+      setTimeout(() => { event.target.textContent = "Копировать"; }, 1600);
+    });
+  });
+
+  const zoom = document.getElementById("zoom");
+  document.querySelectorAll(".shot, figure img, .feature img").forEach(img => {
+    img.addEventListener("click", () => {
+      zoom.querySelector("img").src = img.src;
+      zoom.querySelector("img").alt = img.alt;
+      zoom.classList.add("on");
+    });
+  });
+  zoom.addEventListener("click", () => zoom.classList.remove("on"));
+  document.addEventListener("keydown", event => { if (event.key === "Escape") zoom.classList.remove("on"); });
+</script>
+</body>
+</html>
