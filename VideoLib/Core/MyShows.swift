@@ -1,6 +1,7 @@
 import Defaults
 import Foundation
 import Security
+import Synchronization
 
 // КиноЗал → MyShows: автоотметки просмотренного через Scrobble API (https://myshows.me/scrobble, нужен MyShows PRO).
 // Плеер сообщает, что идёт и докуда досмотрено; от 80% MyShows считает просмотр досмотренным. Запись ждёт
@@ -11,27 +12,28 @@ extension Defaults.Keys {
     static let myShowsScrobble = Key<Bool>("myshows_scrobble", default: true)
     /// Кнопка «Отметить просмотренным» отмечает и в MyShows.
     static let myShowsMarkButton = Key<Bool>("myshows_mark_button", default: true)
+    /// The token was moved out of the keychain (or there was none to move).
+    static let myShowsTokenMoved = Key<Bool>("myshows_token_moved", default: false)
 }
 
 // MARK: - Token
 
-/// The user's MyShows token, kept in the login keychain (never in the preferences, never shown again once saved).
+/// The user's MyShows token, in a file of the app's own (its sandbox container, readable by the user only), never
+/// in the preferences and never shown again once saved. Not in the keychain: the releases are signed ad hoc, a new
+/// signature every version, and the keychain would ask for access again after each update.
 enum MyShowsToken {
-    /// «com.kinozal.mac.myshows»; the test build («КиноЗал Тест») keeps a token of its own.
-    private static let service = "\(Bundle.main.bundleIdentifier ?? "com.kinozal.mac").myshows"
-    private static let account = "scrobble-token"
+    /// The test build («КиноЗал Тест») keeps a token of its own: its folder is named after its bundle id.
+    private static var file: URL? {
+        guard let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else { return nil }
+        let folder = support.appending(path: Bundle.main.bundleIdentifier ?? "com.kinozal.mac", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appending(path: "myshows-token", directoryHint: .notDirectory)
+    }
 
     static var value: String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        let token = String(decoding: data, as: UTF8.self)
+        moveOutOfKeychain()
+        guard let file, let data = try? Data(contentsOf: file) else { return nil }
+        let token = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return token.isEmpty ? nil : token
     }
 
@@ -39,24 +41,54 @@ enum MyShowsToken {
 
     @discardableResult
     static func save(_ token: String) -> Bool {
-        delete()
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecAttrLabel as String: "КиноЗал — токен MyShows",
-            kSecValueData as String: Data(token.utf8),
-        ]
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        guard let file else { return false }
+        do {
+            try Data(token.utf8).write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            return true
+        } catch {
+            return false
+        }
     }
 
     static func delete() {
+        guard let file else { return }
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    // MARK: Moving out of the keychain
+
+    /// Versions up to 1.0.1 kept the token in the login keychain. Moved once: the keychain may ask one last time.
+    private static let keychainService = "\(Bundle.main.bundleIdentifier ?? "com.kinozal.mac").myshows"
+    private static let keychainAccount = "scrobble-token"
+    private static let moveTried = Mutex(false)
+
+    private static func moveOutOfKeychain() {
+        guard !Defaults[.myShowsTokenMoved] else { return }
+        let first = moveTried.withLock { tried in
+            defer { tried = true }
+            return !tried
+        }
+        guard first else { return }
+        defer { Defaults[.myShowsTokenMoved] = true }
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
         ]
-        SecItemDelete(query as CFDictionary)
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return }
+        let token = String(decoding: data, as: UTF8.self)
+        guard !token.isEmpty, save(token) else { return }
+
+        SecItemDelete([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+        ] as CFDictionary)
     }
 
     /// The API takes ASCII only: a token copied with a Cyrillic letter in it is caught here, with a clear message.

@@ -60,9 +60,8 @@ if [ $TEST = 1 ]; then
   /usr/libexec/PlistBuddy -c "Set :SUFeedURL ''" -c "Set :SUEnableAutomaticChecks false" "$DEST/Contents/Info.plist"
 fi
 codesign -d --entitlements :- "$BUILT" > "$DERIVED/entitlements.plist" 2>/dev/null
-# Signed with this Mac's own development certificate when there is one: the signature then stays the same from build to
-# build, so the keychain's «Разрешать всегда» for the MyShows token holds. An ad-hoc signature is new every build and
-# the keychain asks again after each install. SIGN_IDENTITY=- forces ad-hoc.
+# Signed with this Mac's own development certificate when there is one, so the signature stays the same from build to
+# build; ad hoc otherwise. SIGN_IDENTITY=- forces ad-hoc.
 SIGN_IDENTITY=${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development/ { print $2; exit }')}
 SIGN_IDENTITY=${SIGN_IDENTITY:--}
 # --generate-entitlement-der as Xcode does: without the DER copy the sandbox ignores the entitlements (no network).

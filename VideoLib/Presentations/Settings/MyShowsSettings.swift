@@ -2,7 +2,7 @@ import AppKit
 import Defaults
 import SwiftUI
 
-/// MyShows: the scrobble token (saved to the keychain, never shown again), the two switches, and what MyShows said
+/// MyShows: the scrobble token (saved in the app's own folder, never shown again), the two switches, and what MyShows said
 /// last.
 struct MyShowsSettings: View {
     @Default(.myShowsScrobble) private var scrobble
@@ -28,7 +28,7 @@ struct MyShowsSettings: View {
         VStack(alignment: .leading, spacing: 24) {
             SettingsGroup(
                 title: "Подключение",
-                footer: "Токен выдаётся в MyShows: «Профиль › История просмотров» (нужна подписка PRO). Он хранится в связке ключей и после сохранения не показывается."
+                footer: "Токен выдаётся в MyShows: «Профиль › История просмотров» (нужна подписка PRO). Он хранится только на этом Mac, в данных приложения, и после сохранения не показывается."
             ) {
                 if hasToken {
                     SettingsRow(title: "Токен сохранён", subtitle: statusText) {
@@ -161,7 +161,7 @@ struct MyShowsSettings: View {
                     hasToken = true
                     status = .saved
                 } else {
-                    status = .failed("Не удалось сохранить токен в связку ключей")
+                    status = .failed("Не удалось сохранить токен")
                 }
             case .unauthorized:
                 status = .invalid("MyShows не принял токен: проверьте его и подписку PRO")
