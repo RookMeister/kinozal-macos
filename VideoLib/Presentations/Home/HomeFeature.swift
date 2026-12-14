@@ -118,7 +118,6 @@ struct HomeFeature {
     @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
     @Dependency(\.switchWatchedItemUseCase) private var switchWatchedItemUseCase
     @Dependency(\.removeWatchingItemUseCase) private var removeWatchingItemUseCase
-    @Dependency(\.defaultDatabase) private var database
     @Dependency(\.continuousClock) private var clock
     @Dependency(\.date.now) private var now
     @Dependency(\.uuid) private var uuid
@@ -284,12 +283,7 @@ struct HomeFeature {
                 state.watchList.removeAll { $0.id == movie.id }
                 refreshPersonalRows(&state)
 
-                guard let watchLaterId = movie.watchLaterId.id else { return .none }
-
-                // This Mac's saved places for it go too, as on «Досмотреть».
-                return .run { _ in
-                    try? await database.write { try WatchHistory.forget(watchLaterId, in: $0) }
-                }
+                return .none
 
             case let .watchedSwitched(_, .failure(error)), let .removed(_, .failure(error)):
                 state.alert = .error(error)

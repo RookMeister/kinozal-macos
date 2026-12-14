@@ -108,8 +108,6 @@ struct WatchingLaterFeature {
     @Dependency(\.removeWatchingItemUseCase) private var removeWatchingItemUseCase
     @Dependency(\.getBookmarksUseCase) private var getBookmarksUseCase
     @Dependency(\.getBookmarksByCategoryAddedUseCase) private var getBookmarksByCategoryAddedUseCase
-    @Dependency(\.removeFromBookmarksUseCase) private var removeFromBookmarksUseCase
-    @Dependency(\.defaultDatabase) private var database
     @Dependency(\.date.now) private var now
 
     var body: some ReducerOf<Self> {
@@ -236,24 +234,11 @@ struct WatchingLaterFeature {
                 return .none
 
             case let .remove(movie):
-                if movie.isFromBookmarks {
-                    guard let id = movie.watchLaterId.id else { return .none }
-                    let folders = state.planned.filter { $0.movies.contains { $0.movieId.id == id } }.map(\.folder)
-
-                    return .run { send in
-                        let result = await Result {
-                            for folder in folders {
-                                guard try await removeFromBookmarksUseCase(movies: [id], bookmarkUserCategory: folder) else { return false }
-                            }
-                            return true
-                        }
-
-                        await send(.removed(movie, result), animation: .easeInOut)
-                    }
-                }
+                let id = movie.watchLaterId.id
+                let folders = movie.isFromBookmarks ? state.planned.filter { $0.movies.contains { $0.movieId.id == id } }.map(\.folder) : []
 
                 return .run { send in
-                    let result = await Result { try await removeWatchingItemUseCase(item: movie) }
+                    let result = await Result { try await removeWatchingItemUseCase(item: movie, bookmarkFolders: folders) }
 
                     await send(.removed(movie, result), animation: .easeInOut)
                 }
@@ -276,11 +261,7 @@ struct WatchingLaterFeature {
                     classify(&state)
                 }
 
-                guard let watchLaterId = movie.watchLaterId.id else { return .none }
-
-                return .run { _ in
-                    try? await database.write { try WatchHistory.forget(watchLaterId, in: $0) }
-                }
+                return .none
 
             case let .watchedSwitched(_, .failure(error)), let .removed(_, .failure(error)):
                 state.alert = .error(error)

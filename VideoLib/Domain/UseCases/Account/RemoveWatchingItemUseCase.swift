@@ -1,12 +1,34 @@
 import Defaults
 import Dependencies
+import SQLiteData
 
+/// Takes a title off the continue list, as «Удалить сохранение» on the site does, and forgets this Mac's saved places
+/// for it. A title that's there only from «Буду смотреть» bookmark folders comes out of those folders instead.
 struct RemoveWatchingItemUseCase {
     @Dependency(\.accountRepository) private var repository
+    @Dependency(\.defaultDatabase) private var database
 
-    func callAsFunction(item: MovieWatchLater) async throws -> Bool {
-        let removed = try await repository.removeWatchingItem(item: item)
-        if removed, let id = item.watchLaterId.id { Defaults[.titleMarks][id] = nil }
+    /// bookmarkFolders: the folders a bookmarked title sits in (ignored for one from the continue list).
+    func callAsFunction(item: MovieWatchLater, bookmarkFolders: [Int] = []) async throws -> Bool {
+        let id = item.watchLaterId.id
+        let removed: Bool
+
+        if item.isFromBookmarks {
+            guard let id else { return false }
+            var all = true
+            for folder in bookmarkFolders where all {
+                all = try await repository.removeFromBookmarks(movies: [id], bookmarkUserCategory: folder)
+            }
+            removed = all
+        } else {
+            removed = try await repository.removeWatchingItem(item: item)
+            if removed, let id { Defaults[.titleMarks][id] = nil }
+        }
+
+        if removed, let id {
+            try? await database.write { try WatchHistory.forget(id, in: $0) }
+        }
+
         return removed
     }
 }
