@@ -104,9 +104,32 @@ private struct WatchingMenu: ViewModifier {
     let remove: () -> Void
 
     @Environment(\.kpNavigate) private var navigate
+    @State private var isHovered = false
 
     func body(content: Content) -> some View {
-        content.contextMenu {
+        content
+            // As on the site: a cross on the poster under the pointer takes it off the list (the menu has it too).
+            .overlay(alignment: .topLeading) {
+                if isHovered {
+                    Button(action: remove) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(.black.opacity(0.6), in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(7)
+                    .help("Убрать из списка")
+                    .accessibilityLabel(Text(verbatim: "Убрать из списка"))
+                    .transition(.opacity)
+                }
+            }
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.15)) { isHovered = hovering }
+            }
+            .contextMenu {
             if !movie.watched {
                 Button {
                     navigate(.watch(movie.simple))
