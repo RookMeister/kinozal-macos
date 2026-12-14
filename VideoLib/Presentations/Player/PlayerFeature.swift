@@ -904,10 +904,8 @@ struct PlayerFeature {
             state.endedItem = state.itemKey
 
             return .merge(report, session, .run { [engine, voiceActing = state.voiceActing, season = state.season, episode = state.episode, duration = state.knownDuration] send in
-                _ = await engine.seek(to: 0)
-
-                // Watched, saved after the jump back so nothing from before it lands later: the title's page ticks
-                // it and the player starts it over next time.
+                // The player stays at the end (Play starts it over). Watched: the title's page ticks it and the
+                // player starts it over next time.
                 await savePosition(Self.watchedMark, duration: duration, voiceActing: voiceActing, season: season, episode: episode)
 
                 if isPictureInPictureActive {

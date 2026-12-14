@@ -260,8 +260,20 @@ final class PlayerEngine {
         }
     }
 
+    /// Plays on; from the very end (the episode was watched through and the player stayed there) it starts over.
     func play(rate: Float) {
-        player?.playImmediately(atRate: rate)
+        guard let player else { return }
+
+        if let item = player.currentItem, item.duration.isNumeric, item.duration.seconds > 0,
+           player.currentTime().seconds >= item.duration.seconds - 0.5 {
+            Task {
+                _ = await player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+                player.playImmediately(atRate: rate)
+            }
+            return
+        }
+
+        player.playImmediately(atRate: rate)
     }
 
     func pause() {
