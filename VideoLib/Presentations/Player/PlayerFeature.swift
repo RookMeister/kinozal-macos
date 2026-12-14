@@ -399,7 +399,7 @@ struct PlayerFeature {
                 )
 
             case .disappeared:
-                let report = reportProgress(state, outlivesWindow: true)
+                let report = reportProgress(state, closesViewing: true, outlivesWindow: true)
                 let session = closeSession(&state, outlivesWindow: true)
 
                 resetState(&state)
@@ -890,7 +890,7 @@ struct PlayerFeature {
         case .didPlayToEnd:
             let isPictureInPictureActive = state.isPictureInPictureActive
             let advances: Bool = Defaults[.autoNextEpisode] && state.timer != -1 && state.hasNextEpisode
-            let report = reportProgress(state, position: state.duration)
+            let report = reportProgress(state, position: state.duration, closesViewing: true)
             let session = closeSession(&state, position: state.duration, completed: true)
 
             if let season = state.season, let episode = state.episode {
@@ -1106,7 +1106,7 @@ struct PlayerFeature {
     }
 
     private func switchTrack(to season: MovieSeason, _ episode: MovieEpisode, _ state: inout State) -> Effect<Action> {
-        let report = reportProgress(state)
+        let report = reportProgress(state, closesViewing: true)
         let dropVoice = cancelVoice(&state)
         let session = closeSession(&state)
 
@@ -1220,7 +1220,7 @@ struct PlayerFeature {
 
     /// Tells the site how far this episode or film got (logged in only), so its «Досмотреть», the TV and the title's
     /// page pick up here. outlivesWindow: sent from closing, it finishes even though the player is gone.
-    private func reportProgress(_ state: State, position: Double? = nil, outlivesWindow: Bool = false) -> Effect<Action> {
+    private func reportProgress(_ state: State, position: Double? = nil, closesViewing: Bool = false, outlivesWindow: Bool = false) -> Effect<Action> {
         guard state.isReady, state.duration > 0, state.duration < .greatestFiniteMagnitude else { return .none }
         // Played to its end and back at the start: the site already heard it was watched.
         guard position != nil || state.endedItem != state.itemKey else { return .none }
@@ -1244,7 +1244,7 @@ struct PlayerFeature {
         let percent = historyPosition == Self.watchedMark ? 100 : Double(position) / duration * 100
         let myShowsItem = state.myShowsItem
         let scrobble = Effect<Action>.run { _ in
-            Task.detached { await MyShowsScrobbler.shared.progress(myShowsItem, percent: percent) }
+            Task.detached { await MyShowsScrobbler.shared.progress(myShowsItem, percent: percent, final: closesViewing) }
         }
 
         let deliver: @Sendable () async -> Void = {

@@ -66,6 +66,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         Downloader.shared.terminate()
+
+        // MyShows: a viewing past 80% that the player didn't get to close is closed before the app goes (a few seconds
+        // at most, so a slow network can't hold the quit up).
+        let closed = DispatchSemaphore(value: 0)
+        Task.detached {
+            await MyShowsScrobbler.shared.closeOpenViewings()
+            closed.signal()
+        }
+        _ = closed.wait(timeout: .now() + 3)
     }
 }
 

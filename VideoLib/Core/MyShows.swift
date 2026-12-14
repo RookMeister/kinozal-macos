@@ -183,6 +183,8 @@ actor MyShowsScrobbler {
         var stopped = false
         var lastProgress: Double = -1
         var lastSentAt: Date = .distantPast
+        /// What the record is about, for closing it when the app quits mid-viewing.
+        var item: MyShowsItem?
     }
 
     private var sessions: [String: Session] = [:]
@@ -237,12 +239,20 @@ actor MyShowsScrobbler {
     }
 
     /// The player's position, every ~15 s, on pause, on closing and at the end. The first one opens the record
-    /// (`/start`), later ones move it (`/pause`, at most every 10 s and only when it moved), 80% closes it (`/stop`,
-    /// once). A failed `/stop` is tried again on the next report.
-    func progress(_ item: MyShowsItem, percent: Double) async {
+    /// (`/start`), later ones move it (`/pause`, at most every 10 s and only when it moved), past 80% too, so MyShows
+    /// sees how far it got. The record is closed (`/stop`, once) at the credits, or past 80% when the viewing ends
+    /// (`final`: the player closed, the episode ended or another one was picked). A failed `/stop` is tried again on
+    /// the next report.
+    func progress(_ item: MyShowsItem, percent: Double, final: Bool = false) async {
         guard Defaults[.myShowsScrobble], let token = MyShowsToken.value else { return }
 
         let key = item.sessionKey
+        // The last report of a viewing waits for one on the way instead of being dropped: it may be the only `/stop`.
+        if final {
+            for _ in 0 ..< 100 where busy.contains(key) {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+        }
         guard !busy.contains(key) else { return }
         busy.insert(key)
         defer { busy.remove(key) }
@@ -256,13 +266,17 @@ actor MyShowsScrobbler {
         }
 
         let now = Date()
+        session.item = item
         if !session.started {
             if await send("start", item, percent, token: token) != nil {
                 session.started = true
                 session.lastProgress = percent
                 session.lastSentAt = now
             }
-        } else if percent < Self.threshold {
+        }
+
+        let closes = percent >= 100 || (final && percent >= Self.threshold)
+        if session.started, !closes, session.lastSentAt != now {
             guard abs(percent - session.lastProgress) >= 0.1, now.timeIntervalSince(session.lastSentAt) >= Self.pauseInterval else {
                 sessions[key] = session
                 return
@@ -273,7 +287,7 @@ actor MyShowsScrobbler {
             }
         }
 
-        if session.started, percent >= Self.threshold {
+        if session.started, closes {
             if await send("stop", item, percent, token: token) != nil {
                 session.stopped = true
                 session.lastProgress = percent
@@ -282,6 +296,17 @@ actor MyShowsScrobbler {
         }
 
         sessions[key] = session
+    }
+
+    /// The app quits with a viewing past 80% still open (the player window didn't get to close it): closed now.
+    func closeOpenViewings() async {
+        guard Defaults[.myShowsScrobble], let token = MyShowsToken.value else { return }
+        for (key, session) in sessions where session.started && !session.stopped && session.lastProgress >= Self.threshold {
+            guard let item = session.item, !busy.contains(key) else { continue }
+            if await send("stop", item, session.lastProgress, token: token) != nil {
+                sessions[key]?.stopped = true
+            }
+        }
     }
 
     /// «Отметить просмотренным» without playing: opened and closed at 100%.
