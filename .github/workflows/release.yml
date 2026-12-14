@@ -1,0 +1,44 @@
+# A pushed tag vX.Y.Z builds КиноЗал X.Y.Z and publishes it as a GitHub release: the DMG, the signed Sparkle update,
+# the update feed and aria2's source. The tag comes from scripts/prepare-release.sh (see CONTRIBUTING.md).
+#
+# Needs one repository secret, SPARKLE_ED_KEY: the private update key, as `generate_keys --account kinozal -x <file>`
+# writes it (Settings → Secrets and variables → Actions). It signs every update; anyone with it can sign one.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build and publish
+        env:
+          SPARKLE_ED_KEY: ${{ secrets.SPARKLE_ED_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          xcodebuild -version
+          scripts/release.sh "${GITHUB_REF_NAME#v}" --ci
+
+      - name: Keep the build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build/release/*/build.log
+          if-no-files-found: ignore

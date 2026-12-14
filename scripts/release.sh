@@ -9,11 +9,15 @@
 #   aria2-<v>.tar.xz       aria2's source (GPL), as the license asks
 # It publishes nothing: at the end it prints the `gh release create` command to run yourself.
 #
-# Usage: scripts/release.sh VERSION [--no-updates]
+# Usage: scripts/release.sh VERSION [--no-updates] [--ci]
 #   VERSION       1.0.0, 1.1.0… (MARKETING_VERSION). The build number (CFBundleVersion, the one Sparkle compares) goes
 #                 up by one from the project's.
 #   --no-updates  No Sparkle key, zip or feed: just the DMG. Copies built this way never look for updates. Also what
 #                 a run without a key in Info.plist does (with a warning).
+#   --ci          What GitHub Actions runs on a pushed tag vVERSION (.github/workflows/release.yml): the version and
+#                 build are already in the tagged commit (scripts/prepare-release.sh put them there) and are taken as
+#                 they are; the update is signed with the key in $SPARKLE_ED_KEY (the repository's secret, as
+#                 `generate_keys -x` writes it) instead of the keychain; at the end the release is published with gh.
 #
 # Once, to turn automatic updates on (optional; until then people update by downloading the new DMG):
 #   1. Run this script once (the Sparkle tools come with the packages), then make the key:
@@ -56,7 +60,14 @@ link() { sed -nE "s/^[[:space:]]*static let $1 = URL\(string: \"([^\"]*)\"\)!.*/
 
 VERSION=${1:-}
 UPDATES=true
-[ "${2:-}" = "--no-updates" ] && UPDATES=false
+CI_MODE=false
+for arg in "${@:2}"; do
+  case "$arg" in
+    --no-updates) UPDATES=false ;;
+    --ci) CI_MODE=true ;;
+    *) die "unknown option: $arg" ;;
+  esac
+done
 [[ $VERSION =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "usage: scripts/release.sh VERSION [--no-updates]  (VERSION like 1.0.0)"
 
 OUT_ROOT=${OUT_ROOT:-build/release}
@@ -88,7 +99,11 @@ grep -Eq 'static let mirror\b.*example\.invalid' VideoLib/Core/Const.swift || di
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "not a git checkout"
 DIRTY=$(git status --porcelain -- . ":(exclude)$PBX")
 [ -z "$DIRTY" ] || die "uncommitted changes would ship without being in the tag; commit them first:"$'\n'"$DIRTY"
-git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && die "tag v$VERSION already exists"
+if $CI_MODE; then
+  [ "$(git rev-parse "refs/tags/v$VERSION^{commit}" 2>/dev/null)" = "$(git rev-parse HEAD)" ] || die "HEAD isn't the tag v$VERSION"
+else
+  git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && die "tag v$VERSION already exists"
+fi
 
 # aria2's source (GPL): the tarball scripts/aria2/build.sh built the bundled aria2c from.
 ARIA2_VERSION=$(sed -n 's/^VERSION=//p' scripts/aria2/build.sh)
@@ -105,7 +120,11 @@ echo "$ARIA2_SHA  build/aria2/$ARIA2_TARBALL" | shasum -a 256 -c - >/dev/null ||
 CUR_BUILD=$(sed -nE 's/.*CURRENT_PROJECT_VERSION = ([0-9]+);.*/\1/p' "$PBX" | sort -n | tail -1)
 CUR_VERSION=$(sed -nE 's/.*MARKETING_VERSION = ([^;]+);.*/\1/p' "$PBX" | head -1)
 # The first release keeps the project's build; every later one goes up by one.
-if git tag -l 'v*' | grep -q .; then BUILD=$((CUR_BUILD + 1)); else BUILD=$CUR_BUILD; fi
+if $CI_MODE; then
+  # Set and committed by scripts/prepare-release.sh.
+  [ "$CUR_VERSION" = "$VERSION" ] || die "the tagged project is $CUR_VERSION, not $VERSION: run scripts/prepare-release.sh"
+  BUILD=$CUR_BUILD
+elif git tag -l 'v*' | grep -q .; then BUILD=$((CUR_BUILD + 1)); else BUILD=$CUR_BUILD; fi
 echo "  version $VERSION, build $BUILD (project: $CUR_VERSION, $CUR_BUILD); updates: $UPDATES"
 
 rm -rf "$OUT"
@@ -120,13 +139,22 @@ xcodebuild -resolvePackageDependencies -project VideoLib.xcodeproj -scheme Video
 BIN="$DERIVED/SourcePackages/artifacts/sparkle/Sparkle/bin"
 if $UPDATES; then
   for tool in generate_keys generate_appcast sign_update; do [ -x "$BIN/$tool" ] || die "Sparkle's $tool isn't in $BIN"; done
-  KEYCHAIN_KEY=$("$BIN/generate_keys" --account "$KEY_ACCOUNT" -p 2>/dev/null) || die "no update key in the keychain for --account $KEY_ACCOUNT"
-  [ "$KEYCHAIN_KEY" = "$ED_KEY" ] || die "Info.plist SUPublicEDKey isn't the keychain's key for --account $KEY_ACCOUNT"
+  if $CI_MODE; then
+    [ -n "${SPARKLE_ED_KEY:-}" ] || die "SPARKLE_ED_KEY is empty: add the repository secret (see .github/workflows/release.yml)"
+    KEY_FILE=$(mktemp "${RUNNER_TEMP:-/tmp}/ed-key.XXXXXX")
+    trap 'rm -f "$KEY_FILE"' EXIT
+    printf '%s' "$SPARKLE_ED_KEY" > "$KEY_FILE"
+    SIGNING=(--ed-key-file "$KEY_FILE")
+  else
+    KEYCHAIN_KEY=$("$BIN/generate_keys" --account "$KEY_ACCOUNT" -p 2>/dev/null) || die "no update key in the keychain for --account $KEY_ACCOUNT"
+    [ "$KEYCHAIN_KEY" = "$ED_KEY" ] || die "Info.plist SUPublicEDKey isn't the keychain's key for --account $KEY_ACCOUNT"
+    SIGNING=(--account "$KEY_ACCOUNT")
+  fi
 fi
 
 # ── 1. Version ──────────────────────────────────────────────────────────────────────────────────────────────────
 step "Setting the project to $VERSION ($BUILD)"
-sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $VERSION;/; s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $BUILD;/" "$PBX"
+$CI_MODE || sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $VERSION;/; s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $BUILD;/" "$PBX"
 [ "$(grep -c "CURRENT_PROJECT_VERSION = $BUILD;" "$PBX")" = 2 ] && [ "$(grep -c "MARKETING_VERSION = $VERSION;" "$PBX")" = 2 ] \
   || die "couldn't set the version in $PBX"
 
@@ -186,10 +214,15 @@ if $UPDATES; then
   cp "$NOTES" "$OUT/updates/$PRODUCT-$VERSION.md"
   # The feed keeps the earlier items: start from the one attached to the latest release, if any.
   curl -fsL "$APPCAST_URL" -o "$OUT/updates/appcast.xml" 2>/dev/null || rm -f "$OUT/updates/appcast.xml"
-  "$BIN/generate_appcast" --account "$KEY_ACCOUNT" \
+  "$BIN/generate_appcast" "${SIGNING[@]}" \
     --download-url-prefix "$REPO_URL/releases/download/v$VERSION/" --link "$REPO_URL" \
     --embed-release-notes --maximum-deltas 0 -o "$OUT/updates/appcast.xml" "$OUT/updates" || die "generate_appcast failed"
   grep -q "<sparkle:version>$BUILD</sparkle:version>" "$OUT/updates/appcast.xml" || die "the feed has no item for build $BUILD"
+  # The signature must check out against the app's own public key, or no install would take the update.
+  SIGNATURE=$(sed -nE "/<sparkle:version>$BUILD</,/enclosure/ s/.*sparkle:edSignature=\"([^\"]+)\".*/\1/p" "$OUT/updates/appcast.xml" | head -1)
+  [ -n "$SIGNATURE" ] || die "the feed's item for build $BUILD has no signature"
+  swift scripts/verify-update.swift "$ED_KEY" "$SIGNATURE" "$OUT/updates/$ZIP_NAME" \
+    || die "the update isn't signed with the key in Info.plist (SUPublicEDKey): installs would refuse it"
   mv "$OUT/updates/$ZIP_NAME" "$OUT/updates/appcast.xml" "$OUT/"
 fi
 rm -rf "$OUT/updates"
@@ -210,6 +243,16 @@ $UPDATES && FILES+=("$ZIP_NAME" appcast.xml)
 
 step "Done: $OUT"
 printf '  %s\n' "${FILES[@]}"
+
+if $CI_MODE; then
+  step "Publishing the release v$VERSION"
+  PATHS=()
+  for f in "${FILES[@]}"; do PATHS+=("$OUT/$f"); done
+  gh release create "v$VERSION" --repo "$SLUG" --verify-tag --title "$APP_NAME $VERSION" --notes-file "$NOTES" "${PATHS[@]}" \
+    || die "gh release create failed"
+  exit 0
+fi
+
 ASSETS=""
 for f in "${FILES[@]}"; do ASSETS+=" \"$OUT/$f\""; done
 
