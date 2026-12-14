@@ -27,6 +27,9 @@ class Downloader {
     @ObservationIgnored private let process: Process
 
     var isRunning: Bool = false
+    /// Why downloads can't work on this Mac (aria2 missing or refused to start): «Загрузки» says it; the rest of the
+    /// app goes on as usual.
+    private(set) var unavailableReason: String?
 
     var downloads: [Download] = [] {
         didSet {
@@ -60,18 +63,16 @@ class Downloader {
         UNUserNotificationCenter.current().setNotificationCategories([openCategory, cancelCategory, retryCategory, needPremiumCategory])
 
         #if arch(arm64)
-            guard let aria2URL = Bundle.main.url(forResource: "aria2c-arm64", withExtension: nil) else {
-                fatalError("aria2c binary not found in bundle")
-            }
-        #elseif arch(x86_64)
-            guard let aria2URL = Bundle.main.url(forResource: "aria2c-x86_64", withExtension: nil) else {
-                fatalError("aria2c binary not found in bundle")
-            }
+            let aria2URL = Bundle.main.url(forResource: "aria2c-arm64", withExtension: nil)
         #else
-            fatalError("Failed to start aria2 process: unknown architecture")
+            let aria2URL = Bundle.main.url(forResource: "aria2c-x86_64", withExtension: nil)
         #endif
 
         process = Process()
+        guard let aria2URL else {
+            unavailableReason = "В приложении нет загрузчика. Переустановите КиноЗал из последнего релиза."
+            return
+        }
         process.executableURL = aria2URL
         process.arguments = [
             "--enable-rpc=true",
@@ -113,7 +114,8 @@ class Downloader {
                 self.isRunning = true
             }
         } catch {
-            fatalError("Failed to start aria2 process: \(error)")
+            unavailableReason = "Загрузчик не запустился: \(error.localizedDescription). Перезапустите КиноЗал; если не поможет — переустановите его."
+            return
         }
 
         pollingTask = Task { [weak self] in
@@ -585,6 +587,8 @@ class Downloader {
     }
 
     func terminate() {
+        // A process that never started can't be stopped (Foundation would raise).
+        guard process.isRunning else { return }
         process.terminate()
     }
 }

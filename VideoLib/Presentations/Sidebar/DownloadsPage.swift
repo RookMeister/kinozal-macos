@@ -39,7 +39,9 @@ struct DownloadsPage: View {
             .animation(.easeInOut, value: finished)
         }
         .overlay {
-            if downloader.downloads.isEmpty, finished.isEmpty {
+            if let reason = downloader.unavailableReason {
+                KPEmptyView(message: reason, symbol: "exclamationmark.triangle")
+            } else if downloader.downloads.isEmpty, finished.isEmpty {
                 KPEmptyView(message: "Ваши загрузки появятся здесь", symbol: "arrow.down.circle")
             }
         }

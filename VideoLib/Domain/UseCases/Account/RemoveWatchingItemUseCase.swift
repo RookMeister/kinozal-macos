@@ -14,7 +14,8 @@ struct RemoveWatchingItemUseCase {
         let removed: Bool
 
         if item.isFromBookmarks {
-            guard let id else { return false }
+            // Found in no folder: nothing to take out, and the title would only come back on the next load.
+            guard let id, !bookmarkFolders.isEmpty else { return false }
             var all = true
             for folder in bookmarkFolders where all {
                 all = try await repository.removeFromBookmarks(movies: [id], bookmarkUserCategory: folder)

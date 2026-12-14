@@ -240,7 +240,7 @@ struct VideoLibApp: App {
     init() {
 
         prepareDependencies {
-            $0.defaultDatabase = try! Self.appDatabase()
+            $0.defaultDatabase = Self.openDatabase()
         }
 
         let store = Store(initialState: AppFeature.State()) { AppFeature() }
@@ -457,16 +457,37 @@ struct VideoLibApp: App {
         }
     }
 
-    private static func appDatabase() throws -> any DatabaseWriter {
-        let configuration = Configuration()
-
+    /// This Mac's history and places. A file that won't open (damaged, or from a newer version) is put aside as
+    /// «VideoLib-broken-<date>.db» and a fresh one started: only this Mac's places and progress bars are lost, never the
+    /// app. If even that fails (no room on the disk), a temporary one keeps the app going until it quits.
+    private static func openDatabase() -> any DatabaseWriter {
         #if DEBUG
             // A file of its own: eraseDatabaseOnSchemaChange below must never touch the installed app's places (it
             // lives in the same container).
-            let path = try Const.dbPath.replacingOccurrences(of: ".db", with: "-debug.db")
+            let path = try? Const.dbPath.replacingOccurrences(of: ".db", with: "-debug.db")
         #else
-            let path = try Const.dbPath
+            let path = try? Const.dbPath
         #endif
+
+        if let path {
+            if let database = try? appDatabase(at: path) { return database }
+
+            if let file = URL(string: path), file.isFileURL {
+                let stamp = Int(Date().timeIntervalSince1970)
+                let aside = file.deletingPathExtension().path + "-broken-\(stamp)"
+                for suffix in ["", "-wal", "-shm"] {
+                    try? FileManager.default.moveItem(at: URL(filePath: file.path + suffix), to: URL(filePath: aside + ".db" + suffix))
+                }
+                if let fresh = try? appDatabase(at: path) { return fresh }
+            }
+        }
+
+        let temporary = FileManager.default.temporaryDirectory.appending(path: "KinoZal-\(UUID().uuidString).db")
+        return try! appDatabase(at: temporary.absoluteString)
+    }
+
+    private static func appDatabase(at path: String) throws -> any DatabaseWriter {
+        let configuration = Configuration()
 
         let database = try defaultDatabase(path: path, configuration: configuration)
 
