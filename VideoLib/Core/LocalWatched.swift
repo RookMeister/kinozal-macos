@@ -30,23 +30,47 @@ struct LocalWatched: Equatable, Sendable {
         return episodes[titleId] != nil || lastPlayed[titleId] != nil
     }
 
-    /// Watched here in any voice-over: a title's page and the player tick an episode whichever one it was seen in.
-    func isWatched(_ titleId: String?, _ place: EpisodePlace?) -> Bool {
+    /// THE rule for whether an episode is watched, everywhere (a title's page, the player, both «Новые серии»). A title
+    /// played here: this Mac's history alone, in `voice`. Else the site's: up to where it has you (it counts the one
+    /// you're on as watched), when that's in `voice`.
+    func isWatched(_ titleId: String?, _ place: EpisodePlace?, voice: WatchVoice = .any, site: SiteStop?) -> Bool {
         guard let titleId, let place else { return false }
-        if episodes[titleId]?.contains(where: { $0.place == place }) == true { return true }
-        return lastPlayed[titleId].map { place < $0.place } ?? false
+        if knows(titleId) { return isWatchedHere(titleId, place, voice: voice) }
+        guard let site, site.isIn(voice) else { return false }
+        return place <= site.place
     }
 
-    /// Watched here in this voice-over (its name, as «Новые серии» write it: «(Дубляж)»). Where this Mac doesn't know
-    /// the names of the voice-overs it played the title in (played before they were kept), in any.
-    func isWatched(_ titleId: String?, _ place: EpisodePlace?, voice: String, names: [String: String]) -> Bool {
-        guard let titleId, let place else { return false }
-        let marks = (episodes[titleId] ?? []).union(lastPlayed[titleId].map { [$0] } ?? [])
-        guard marks.contains(where: { names[$0.acting] != nil }) else { return isWatched(titleId, place) }
-        let voice = Self.voiceKey(voice)
-        let inVoice = { (mark: Mark) in names[mark.acting].map(Self.voiceKey) == voice }
+    /// Played to the end here, or one after it played here since, in that voice-over. Where this Mac doesn't know the
+    /// names of the voice-overs it played the title in (played before they were kept), a name matches any.
+    private func isWatchedHere(_ titleId: String, _ place: EpisodePlace, voice: WatchVoice) -> Bool {
+        let inVoice: (Mark) -> Bool
+        switch voice {
+        case .any:
+            inVoice = { _ in true }
+        case let .acting(acting):
+            inVoice = { $0.acting == acting }
+        case let .name(name):
+            let names = Defaults[.actingNames]
+            let marks = (episodes[titleId] ?? []).union(lastPlayed[titleId].map { [$0] } ?? [])
+            let key = Self.voiceKey(name)
+            inVoice = marks.contains(where: { names[$0.acting] != nil })
+                ? { names[$0.acting].map(Self.voiceKey) == key }
+                : { _ in true }
+        }
         if episodes[titleId]?.contains(where: { $0.place == place && inVoice($0) }) == true { return true }
         return lastPlayed[titleId].map { inVoice($0) && place < $0.place } ?? false
+    }
+
+    /// Marked or unmarked by hand on a title's page: the ticks follow at once (the database is written meanwhile).
+    mutating func set(_ watched: Bool, _ titleId: String, _ place: EpisodePlace, acting: String) {
+        let mark = Mark(place: place, acting: acting)
+        if watched {
+            episodes[titleId, default: []].insert(mark)
+        } else {
+            episodes[titleId]?.remove(mark)
+            if episodes[titleId]?.isEmpty == true { episodes[titleId] = nil }
+            if lastPlayed[titleId]?.place == place { lastPlayed[titleId] = nil }
+        }
     }
 
     /// «(Дубляж)», «Дубляж » → «дубляж».
@@ -77,5 +101,57 @@ struct LocalWatched: Equatable, Sendable {
             watched.lastPlayed[row.id] = Mark(place: place, acting: row.acting)
         }
         return watched
+    }
+}
+
+/// Which voice-over a question about an episode is about.
+enum WatchVoice: Equatable, Sendable {
+    /// Any: a title's page and the player tick an episode whichever one it was seen in.
+    case any
+    /// By its number on the site.
+    case acting(String)
+    /// By its name, as «Новые серии» write it: «(Дубляж)».
+    case name(String)
+}
+
+/// Where the site has you in a series, for the ticks of a title never played here. Only for one in your list there: for
+/// any other the site's page picks an episode anyway (often the last), which isn't where you stopped.
+struct SiteStop: Equatable, Sendable {
+    let place: EpisodePlace
+    /// Its voice-over, by number (a title's page) or by name (the site's list); nil when not known.
+    var acting: String?
+    var voice: String?
+
+    /// The episode a title's page has picked, when the title is in your list on the site.
+    init?(_ series: Series?, titleId: String?) {
+        guard Defaults[.isLoggedIn], let series, let titleId, Defaults[.titleMarks][titleId] != nil,
+              let place = EpisodePlace(season: series.season, episode: series.episode)
+        else { return nil }
+        self.init(place: place, acting: series.acting)
+    }
+
+    init(place: EpisodePlace, acting: String? = nil, voice: String? = nil) {
+        self.place = place
+        self.acting = acting
+        self.voice = voice
+    }
+
+    /// Where the site's list has you in each series (not marked watched there), by number: «2 сезон 11 серия (Дубляж)».
+    static func all(in list: [MovieWatchLater]) -> [String: SiteStop] {
+        var stops: [String: SiteStop] = [:]
+        for movie in list where !movie.watched {
+            guard let id = movie.watchLaterId.id, let place = movie.place else { continue }
+            let voice = movie.watchingInfo.firstMatch(of: #/\(([^)]+)\)/#).map { String($0.1) }
+            stops[id] = SiteStop(place: place, voice: voice)
+        }
+        return stops
+    }
+
+    func isIn(_ asked: WatchVoice) -> Bool {
+        switch asked {
+        case .any: true
+        case let .acting(number): acting.map { $0 == number } ?? true
+        case let .name(name): voice.map { LocalWatched.voiceKey($0) == LocalWatched.voiceKey(name) } ?? true
+        }
     }
 }

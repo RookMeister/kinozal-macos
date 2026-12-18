@@ -17,22 +17,15 @@ struct SeriesUpdatesFeature {
         var onlyMine = Defaults[.seriesUpdatesOnlyMine]
         /// The series in «Досмотреть» (by their number on the site), for «Мои».
         var watchingIds: Set<String> = []
-        /// Where the site's continue list has you in each series (by number), and in which voice-over: the ticks of
-        /// series never played here.
-        var sitePlaces: [String: SitePlace] = [:]
-        /// Watched on this Mac (see `LocalWatched`): for a series played here, it alone ticks a release.
+        /// Where the site's list has you in each series (see `SiteStop`): the ticks of series never played here.
+        var sitePlaces: [String: SiteStop] = [:]
+        /// Watched on this Mac (see `LocalWatched`).
         var watchedHere = LocalWatched()
 
-        /// Ticked and dimmed: this very release (the episode in this voice-over) is watched. By this Mac for a series
-        /// played here, else by the site's list: up to where it has you (it counts the one you're on as watched).
+        /// Ticked and dimmed: this very release (the episode in this voice-over) is watched, by the one rule.
         func isWatched(_ item: SeriesUpdateItem) -> Bool {
-            guard let id = item.seriesId.id, let place = item.place else { return false }
-            if watchedHere.knows(id) {
-                return watchedHere.isWatched(id, place, voice: item.chosenVoiceActing, names: Defaults[.actingNames])
-            }
-            guard let site = sitePlaces[id] else { return false }
-            if let voice = site.voice, LocalWatched.voiceKey(voice) != LocalWatched.voiceKey(item.chosenVoiceActing) { return false }
-            return place <= site.place
+            let id = item.seriesId.id
+            return watchedHere.isWatched(id, item.place, voice: .name(item.chosenVoiceActing), site: id.flatMap { sitePlaces[$0] })
         }
 
         func isMine(_ item: SeriesUpdateItem) -> Bool {
@@ -114,21 +107,5 @@ struct SeriesUpdatesFeature {
             await send(.seriesUpdatesLoaded(result), animation: .easeInOut)
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
-    }
-}
-
-/// Where the site's list has you in a series: «2 сезон 11 серия (Дубляж)».
-struct SitePlace: Equatable, Sendable {
-    let place: EpisodePlace
-    let voice: String?
-
-    static func all(in list: [MovieWatchLater]) -> [String: SitePlace] {
-        var places: [String: SitePlace] = [:]
-        for movie in list where !movie.watched {
-            guard let id = movie.watchLaterId.id, let place = movie.place else { continue }
-            let voice = movie.watchingInfo.firstMatch(of: #/\(([^)]+)\)/#).map { String($0.1) }
-            places[id] = SitePlace(place: place, voice: voice)
-        }
-        return places
     }
 }

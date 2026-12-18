@@ -111,9 +111,8 @@ struct PlayerFeature {
             synopsis = Self.synopsis(details.description)
             facts = Self.facts(details, isFilm: data.selectedEpisode == nil)
             schedule = EpisodeSchedule(details.schedule)
-            // Where you stopped by the site only for a title in your list there: for one you never watched its page
-            // picks an episode anyway, which would tick all before it.
-            siteSeries = Defaults[.isLoggedIn] && details.movieId.id.map { Defaults[.titleMarks][$0] != nil } == true ? details.series : nil
+            // Where the site has you, when the title is in your list there (see `SiteStop`).
+            siteSeries = SiteStop(details.series, titleId: details.movieId.id) != nil ? details.series : nil
             myShowsTitle = MyShowsItem(details: details, season: nil, episode: nil, acting: nil)
             startsOver = data.startOver
             voiceActing = data.selectedActing
@@ -165,31 +164,17 @@ struct PlayerFeature {
             return isSeries ? "Серия закончилась" : "Фильм закончился"
         }
 
-        /// Ticked in «Серии» («season-episode»): those played to the end now, and what this Mac knows of the series
-        /// (played to the end before, in any voice-over, and those before the episode last played here); for a series
-        /// never played here, the episodes up to where the site says you are (in this voice-over).
+        /// Ticked in «Серии» («season-episode»): played to the end now, and by the one rule (`LocalWatched.isWatched`)
+        /// — in any voice-over for what this Mac played, in this one for where the site has you.
         var watchedEpisodes: Set<String> {
+            let site = siteSeries.flatMap { $0.acting == voiceActing.translatorId ? SiteStop($0, titleId: movieId) : nil }
             var watched = finishedEpisodes
-            if watchedHere.knows(voiceActing.voiceId) {
-                for season in seasons ?? [] {
-                    for episode in season.episodes
-                        where watchedHere.isWatched(voiceActing.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId))
-                    {
-                        watched.insert(Self.episodeKey(season, episode))
-                    }
+            for season in seasons ?? [] {
+                for episode in season.episodes
+                    where watchedHere.isWatched(voiceActing.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId), site: site)
+                {
+                    watched.insert(Self.episodeKey(season, episode))
                 }
-                return watched
-            }
-            guard let siteSeries, siteSeries.acting == voiceActing.translatorId, let seasons,
-                  let stopSeason = seasons.firstIndex(where: { $0.seasonId == siteSeries.season })
-            else { return watched }
-            for season in seasons[..<stopSeason] {
-                for episode in season.episodes { watched.insert(Self.episodeKey(season, episode)) }
-            }
-            let season = seasons[stopSeason]
-            if let stop = season.episodes.firstIndex(where: { $0.episodeId == siteSeries.episode }) {
-                // The site counts the episode you're on as watched once you open it.
-                for episode in season.episodes[...stop] { watched.insert(Self.episodeKey(season, episode)) }
             }
             return watched
         }

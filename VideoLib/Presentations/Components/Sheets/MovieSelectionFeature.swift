@@ -122,13 +122,8 @@ struct MovieSelectionFeature {
             if let latestPosition, latestPosition != selectPosition, let stop = Stop(latestPosition) { return stop }
             // The episode the site's page has picked is where you stopped only for a title in your list there: for one
             // you never watched it picks one anyway (often the last), and everything before it would be ticked.
-            if Defaults[.isLoggedIn] { return isInSiteList ? details?.series.map(Stop.init) : nil }
+            if Defaults[.isLoggedIn] { return SiteStop(details?.series, titleId: details?.movieId.id) != nil ? details?.series.map(Stop.init) : nil }
             return selectPosition.flatMap(Stop.init)
-        }
-
-        /// The title is in the site's list of what you watch or have watched (see `TitleMark`).
-        private var isInSiteList: Bool {
-            details?.movieId.id.map { Defaults[.titleMarks][$0] != nil } ?? false
         }
 
         /// Where a series opens: the stop, or the site's own pick when there's none (without an account it marks
@@ -137,27 +132,12 @@ struct MovieSelectionFeature {
             stop ?? details?.series.map(Stop.init)
         }
 
-        /// Ticked and dimmed. A series played here: what this Mac watched (`LocalWatched`). Else every episode before
-        /// where the site has you in this voice-over (all of the earlier seasons too) and that one.
+        /// Ticked and dimmed: by the one rule (`LocalWatched.isWatched`), in any voice-over for what this Mac played, in
+        /// the chosen one for where the site has you; or played to its end here just now.
         func isWatched(_ season: MovieSeason, _ episode: MovieEpisode) -> Bool {
-            // Played here: this Mac alone decides; the site's place only for a series never played here.
-            if watchedHere.knows(selectedActing?.voiceId) {
-                return watchedHere.isWatched(selectedActing?.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId))
-                    || positions[Self.positionKey(season, episode)].map(isFinished) == true
-            }
-            if let position = positions[Self.positionKey(season, episode)], isFinished(position) { return true }
-            guard let stop, stop.acting == selectedActing?.translatorId, let seasons,
-                  let stopSeason = seasons.firstIndex(where: { $0.seasonId == stop.season }),
-                  let index = seasons.firstIndex(where: { $0.seasonId == season.seasonId })
-            else { return false }
-            if index != stopSeason { return index < stopSeason }
-            if episode.episodeId == stop.episode, let watchedPlace, EpisodePlace(season: season.seasonId, episode: episode.episodeId) == watchedPlace { return true }
-            guard let stopEpisode = season.episodes.firstIndex(where: { $0.episodeId == stop.episode }),
-                  let episodeIndex = season.episodes.firstIndex(where: { $0.episodeId == episode.episodeId })
-            else { return false }
-            // The site counts the episode you're on as watched once you open it: so does a series never played here.
-            let isSitePlace = isInSiteList && details?.series.map(Stop.init) == stop
-            return episodeIndex < stopEpisode || (isSitePlace && episodeIndex == stopEpisode)
+            if positions[Self.positionKey(season, episode)].map(isFinished) == true { return true }
+            let site = SiteStop(details?.series, titleId: details?.movieId.id).flatMap { $0.acting == selectedActing?.translatorId ? $0 : nil }
+            return watchedHere.isWatched(selectedActing?.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId), site: site)
         }
 
         /// КиноЗал: the banner's watched button — the title's tick on the site where it has one, else this Mac's mark
@@ -515,6 +495,9 @@ struct MovieSelectionFeature {
         let myShowsItem = watched ? state.details.map { MyShowsItem(details: $0, season: season, episode: episode, acting: acting) } : nil
 
         state.positions[key] = watched ? PlayerFeature.watchedMark : nil
+        if let season, let episode, let place = EpisodePlace(season: season.seasonId, episode: episode.episodeId) {
+            state.watchedHere.set(watched, acting.voiceId, place, acting: acting.translatorId)
+        }
         if !watched, let season, let episode, EpisodePlace(season: season.seasonId, episode: episode.episodeId) == state.finishedPlace { state.finishedPlace = nil }
         if isFilm, state.siteWatched != nil { state.siteWatched = watched }
 

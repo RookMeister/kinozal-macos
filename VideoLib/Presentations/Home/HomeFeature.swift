@@ -35,6 +35,8 @@ struct HomeFeature {
 
         /// This Mac's history: a season's last episode left partway is still to be continued.
         var history = KPWatchHistory()
+        /// What this Mac watched (see `LocalWatched`): a release already watched isn't new.
+        var watchedHere = LocalWatched()
 
         /// The whole continue list, watched ones too (new episodes are matched against it).
         fileprivate var watchList: [MovieWatchLater] = []
@@ -81,6 +83,7 @@ struct HomeFeature {
         /// A season's schedule was read: a series may turn out to be watched to its end.
         case seasonChecked
         case historyChanged(KPWatchHistory)
+        case watchedHereLoaded(LocalWatched)
         case updatesLoaded(Result<[SeriesUpdateGroup], any Error>)
         case switchWatched(MovieWatchLater)
         case watchedSwitched(MovieWatchLater, Result<Bool, any Error>)
@@ -121,6 +124,7 @@ struct HomeFeature {
     @Dependency(\.continuousClock) private var clock
     @Dependency(\.date.now) private var now
     @Dependency(\.uuid) private var uuid
+    @Dependency(\.defaultDatabase) private var database
 
     var body: some ReducerOf<Self> {
         BindingReducer()
@@ -233,6 +237,16 @@ struct HomeFeature {
                 state.history = history
                 refreshPersonalRows(&state)
 
+                return .run { send in
+                    let watched = (try? await database.read { db in try LocalWatched.read(db) }) ?? LocalWatched()
+                    await send(.watchedHereLoaded(watched))
+                }
+
+            case let .watchedHereLoaded(watched):
+                guard watched != state.watchedHere else { return .none }
+                state.watchedHere = watched
+                refreshPersonalRows(&state)
+
                 return .none
 
             case .seasonChecked:
@@ -317,7 +331,7 @@ struct HomeFeature {
 
     /// «Продолжить просмотр» and the new episodes from the continue list and the feed as they are now.
     private func refreshPersonalRows(_ state: inout State) {
-        state.newEpisodes = Self.newEpisodes(groups: state.updateGroups ?? [], watchList: state.watchList)
+        state.newEpisodes = Self.newEpisodes(groups: state.updateGroups ?? [], watchList: state.watchList, watchedHere: state.watchedHere)
         // «Продолжить просмотр»: what's being watched now (or has a new episode out), as on «Смотрю» (watched in the last two months, or no date to go by).
         let now = self.now
         let seasons = Defaults[.seasonsAiring]
@@ -349,10 +363,11 @@ struct HomeFeature {
         .cancellable(id: CancelID.updates, cancelInFlight: true)
     }
 
-    /// The TV's pick: the newest release per series, for series in the continue list (not watched, past where you
-    /// are) or ones the account follows; twenty at most.
-    static func newEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater]) -> [NewEpisode] {
+    /// The TV's pick: the newest release per series, for series in the continue list or ones the account follows, not
+    /// watched yet (the one rule, `LocalWatched.isWatched`, in any voice-over); twenty at most.
+    static func newEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater], watchedHere: LocalWatched = .init()) -> [NewEpisode] {
         let places = MovieWatchLater.places(in: watchList)
+        let stops = SiteStop.all(in: watchList)
         var covers: [String: String] = [:]
         for movie in watchList {
             guard let id = movie.watchLaterId.id else { continue }
@@ -364,11 +379,9 @@ struct HomeFeature {
         for group in groups {
             for item in group.releasedEpisodes {
                 guard picks.count < 20, let id = item.seriesId.id, !seen.contains(id) else { continue }
-                let place = places[id]
-                guard place != nil || item.tracked else { continue }
+                guard places[id] != nil || item.tracked else { continue }
 
-                // Already watched past it.
-                if let place, let released = item.place, released <= place { continue }
+                if watchedHere.isWatched(id, item.place, site: stops[id]) { continue }
 
                 seen.insert(id)
                 picks.append(NewEpisode(

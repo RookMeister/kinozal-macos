@@ -63,6 +63,9 @@ struct FranchiseSection: View {
     @Environment(\.kpWatchHistory) private var history
     @Environment(\.kpMetrics) private var metrics
     @State private var isExpanded = false
+    /// The widest mark among the rows shown («Не просмотрено», «Просмотрено 27 сентября»): the marks' column is that
+    /// wide in every row, so it lines up and leaves no gap before the arrows.
+    @State private var statusWidth: CGFloat = 0
 
     /// Parts before «Показать все».
     private static let shortCount = 6
@@ -83,7 +86,9 @@ struct FranchiseSection: View {
             VStack(spacing: 4) {
                 ForEach(parts.prefix(isExpanded ? parts.count : Self.shortCount)) { part in
                     let id = part.current ? currentId : part.franchiseId?.id
-                    FranchiseRow(part: part, status: WatchedStatus(mark: id.flatMap { marks[$0] }, history: history[id]))
+                    FranchiseRow(part: part, status: WatchedStatus(mark: id.flatMap { marks[$0] }, history: history[id]), statusWidth: statusWidth) { width in
+                        if width > statusWidth { statusWidth = width }
+                    }
                 }
             }
         }
@@ -98,6 +103,9 @@ struct FranchiseSection: View {
 private struct FranchiseRow: View {
     let part: MovieFranchisePart
     let status: WatchedStatus
+    /// The marks' column, as wide as the widest of them (see `FranchiseSection.statusWidth`).
+    let statusWidth: CGFloat
+    let reportStatusWidth: (CGFloat) -> Void
     @State private var hover = false
 
     var body: some View {
@@ -123,17 +131,19 @@ private struct FranchiseRow: View {
                 .font(KP.font(14, part.current ? .bold : .medium))
                 .foregroundStyle(part.current || hover ? KP.fg : KP.fg80)
                 .lineLimit(1)
-            Spacer()
+            Spacer(minLength: 12)
+            // Columns of fixed width, held to the right: the years, ratings and marks line up from row to row, whether
+            // or not a part has a rating (an empty column keeps its width).
             Text(verbatim: part.year)
-                .font(KP.font(13, .medium))
+                .font(KP.font(13, .medium).monospacedDigit())
                 .foregroundStyle(KP.fg38)
-            // Columns: the rows line up whether or not a part has a rating or opens.
-            Group {
+                .frame(width: 40, alignment: .trailing)
+            ZStack {
                 if let rating = part.rating {
                     KPBadge(text: KP.ratingText(rating), color: KP.ratingColor(rating))
                 }
             }
-            .frame(width: 36)
+            .frame(width: 40)
             HStack(spacing: 7) {
                 Image(systemName: status.watched ? "eye" : "eye.slash").frame(width: 20)
                 Text(verbatim: status.watched ? WatchedStatus.text(status.date) : "Не просмотрено")
@@ -141,7 +151,9 @@ private struct FranchiseRow: View {
             }
             .font(KP.font(13, .medium))
             .foregroundStyle(status.watched ? KP.fg : KP.fg55)
-            .frame(width: 222, alignment: .leading)
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { reportStatusWidth($0) }
+            .frame(width: statusWidth > 0 ? statusWidth : nil, alignment: .leading)
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(KP.fg38)

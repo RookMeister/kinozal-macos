@@ -18,6 +18,8 @@ struct WatchingLaterFeature {
         var overrides = Defaults[.watchingOverrides]
         /// This Mac's history, for how far a film got and when it last played.
         var history = KPWatchHistory()
+        /// What this Mac watched (see `LocalWatched`): an episode out that was watched here isn't new.
+        var watchedHere = LocalWatched()
         /// The site's «Новые серии»: series with an episode out past where you are go back to «Смотрю» even after a
         /// long pause.
         var updateGroups: [SeriesUpdateGroup] = []
@@ -87,6 +89,7 @@ struct WatchingLaterFeature {
         /// «Перенести в…»: by hand into a list; nil: sorted on its own again.
         case moveTo(MovieWatchLater, WatchingSegment?)
         case historyChanged(KPWatchHistory)
+        case watchedHereLoaded(LocalWatched)
         case switchWatched(MovieWatchLater)
         case watchedSwitched(MovieWatchLater, Result<Bool, any Error>)
         case remove(MovieWatchLater)
@@ -109,6 +112,7 @@ struct WatchingLaterFeature {
     @Dependency(\.getBookmarksUseCase) private var getBookmarksUseCase
     @Dependency(\.getBookmarksByCategoryAddedUseCase) private var getBookmarksByCategoryAddedUseCase
     @Dependency(\.date.now) private var now
+    @Dependency(\.defaultDatabase) private var database
 
     var body: some ReducerOf<Self> {
         Reduce { state, action in
@@ -210,6 +214,16 @@ struct WatchingLaterFeature {
                 state.history = history
                 classify(&state)
 
+                return .run { send in
+                    let watched = (try? await database.read { db in try LocalWatched.read(db) }) ?? LocalWatched()
+                    await send(.watchedHereLoaded(watched))
+                }
+
+            case let .watchedHereLoaded(watched):
+                guard watched != state.watchedHere else { return .none }
+                state.watchedHere = watched
+                classify(&state)
+
                 return .none
 
             case let .switchWatched(movie):
@@ -290,7 +304,7 @@ struct WatchingLaterFeature {
     private func classify(_ state: inout State) {
         let now = self.now
         let movies = state.movies.data ?? []
-        let withNewEpisodes = Self.seriesWithNewEpisodes(groups: state.updateGroups, watchList: movies)
+        let withNewEpisodes = Self.seriesWithNewEpisodes(groups: state.updateGroups, watchList: movies, watchedHere: state.watchedHere)
         let seasons = Defaults[.seasonsAiring]
         var segments: [String: WatchingSegment] = [:]
         for movie in movies {
@@ -388,11 +402,14 @@ struct WatchingLaterFeature {
         .cancellable(id: CancelID.load, cancelInFlight: true)
     }
 
-    /// The series in the list with an episode out past where the site says you are. Matched by the series' number.
-    static func seriesWithNewEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater]) -> Set<String> {
-        let places = MovieWatchLater.places(in: watchList)
+    /// The series in the list (not marked watched on the site) with an episode out not watched yet, by the one rule
+    /// (`LocalWatched.isWatched`, any voice-over). Matched by the series' number.
+    static func seriesWithNewEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater], watchedHere: LocalWatched = .init()) -> Set<String> {
+        let stops = SiteStop.all(in: watchList)
         return Set(groups.flatMap(\.releasedEpisodes).compactMap { item in
-            guard let id = item.seriesId.id, let place = places[id], let released = item.place, released > place else { return nil }
+            guard let id = item.seriesId.id, stops[id] != nil, item.place != nil,
+                  !watchedHere.isWatched(id, item.place, site: stops[id])
+            else { return nil }
             return id
         })
     }
