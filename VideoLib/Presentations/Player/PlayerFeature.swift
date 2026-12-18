@@ -73,6 +73,8 @@ struct PlayerFeature {
         var isNextDismissed = false
         /// Episodes played to the end in this window («season-episode»), ticked in «Серии» besides the site's.
         var finishedEpisodes: Set<String> = []
+        /// Watched on this Mac before, in any voice-over (see `LocalWatched`).
+        var watchedHere = LocalWatched()
 
         var videoGravity = Defaults[.videoGravity]
         var ambientLight = Defaults[.ambientLight]
@@ -104,11 +106,14 @@ struct PlayerFeature {
             favs = details.favs
             movieId = details.movieId.id ?? data.selectedActing.voiceId
             actings = details.voiceActing ?? []
+            LocalWatched.rememberNames(actings + [data.selectedActing])
             popularity = details.voiceActingRating ?? []
             synopsis = Self.synopsis(details.description)
             facts = Self.facts(details, isFilm: data.selectedEpisode == nil)
             schedule = EpisodeSchedule(details.schedule)
-            siteSeries = Defaults[.isLoggedIn] ? details.series : nil
+            // Where you stopped by the site only for a title in your list there: for one you never watched its page
+            // picks an episode anyway, which would tick all before it.
+            siteSeries = Defaults[.isLoggedIn] && details.movieId.id.map { Defaults[.titleMarks][$0] != nil } == true ? details.series : nil
             myShowsTitle = MyShowsItem(details: details, season: nil, episode: nil, acting: nil)
             startsOver = data.startOver
             voiceActing = data.selectedActing
@@ -160,10 +165,21 @@ struct PlayerFeature {
             return isSeries ? "Серия закончилась" : "Фильм закончился"
         }
 
-        /// Ticked in «Серии» («season-episode»): the episodes before where the site says you stopped (in this
-        /// voice-over), and those played to the end here.
+        /// Ticked in «Серии» («season-episode»): those played to the end now, and what this Mac knows of the series
+        /// (played to the end before, in any voice-over, and those before the episode last played here); for a series
+        /// never played here, the episodes up to where the site says you are (in this voice-over).
         var watchedEpisodes: Set<String> {
             var watched = finishedEpisodes
+            if watchedHere.knows(voiceActing.voiceId) {
+                for season in seasons ?? [] {
+                    for episode in season.episodes
+                        where watchedHere.isWatched(voiceActing.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId))
+                    {
+                        watched.insert(Self.episodeKey(season, episode))
+                    }
+                }
+                return watched
+            }
             guard let siteSeries, siteSeries.acting == voiceActing.translatorId, let seasons,
                   let stopSeason = seasons.firstIndex(where: { $0.seasonId == siteSeries.season })
             else { return watched }
@@ -172,7 +188,8 @@ struct PlayerFeature {
             }
             let season = seasons[stopSeason]
             if let stop = season.episodes.firstIndex(where: { $0.episodeId == siteSeries.episode }) {
-                for episode in season.episodes[..<stop] { watched.insert(Self.episodeKey(season, episode)) }
+                // The site counts the episode you're on as watched once you open it.
+                for episode in season.episodes[...stop] { watched.insert(Self.episodeKey(season, episode)) }
             }
             return watched
         }
@@ -277,6 +294,7 @@ struct PlayerFeature {
         case task
         case disappeared
         case selectPositionLoaded(subtitles: String?)
+        case watchedHereLoaded(LocalWatched)
         case engine(PlayerEvent)
         case thumbnailsLoaded(WebVTT)
         case subtitleOptionsLoaded([SubtitleOption])
@@ -387,6 +405,13 @@ struct PlayerFeature {
                         }
 
                         await send(.selectPositionLoaded(subtitles: position?.subtitles))
+                    },
+                    .run { [voiceId = state.voiceActing.voiceId] send in
+                        let watched = (try? await database.read { db in
+                            try LocalWatched.read(db, titleIds: [voiceId])
+                        }) ?? LocalWatched()
+
+                        await send(.watchedHereLoaded(watched))
                     }
                 )
 
@@ -408,6 +433,11 @@ struct PlayerFeature {
                     .cancel(id: CancelID.resume),
                     perform { $0.reset() }
                 )
+
+            case let .watchedHereLoaded(watched):
+                state.watchedHere = watched
+
+                return .none
 
             case let .selectPositionLoaded(subtitles):
                 state.subtitles = subtitles
@@ -547,6 +577,7 @@ struct PlayerFeature {
 
             case let .qualitySelected(quality):
                 state.quality = quality
+                Defaults[.titleQualities][state.movieId] = quality
 
                 let seek = state.currentTime
                 let isPlaying = state.isPlaying

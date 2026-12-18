@@ -86,8 +86,9 @@ struct FranchiseSection: View {
                     FranchiseRow(part: part, status: WatchedStatus(mark: id.flatMap { marks[$0] }, history: history[id]))
                 }
             }
-            .frame(maxWidth: 900, alignment: .leading)
         }
+        // The title and «Показать все» as wide as the rows, as «Выход серий» has them.
+        .frame(maxWidth: 900, alignment: .leading)
         .padding(.horizontal, KP.gutter)
     }
 }

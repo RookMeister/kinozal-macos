@@ -320,6 +320,7 @@ enum Aria2Method: String, Encodable {
     case addUri = "aria2.addUri"
     case remove = "aria2.remove"
     case pause = "aria2.pause"
+    case forcePause = "aria2.forcePause"
     case pauseAll = "aria2.pauseAll"
     case unpause = "aria2.unpause"
     case unpauseAll = "aria2.unpauseAll"

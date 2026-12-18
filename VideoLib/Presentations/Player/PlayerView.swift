@@ -20,6 +20,8 @@ struct PlayerView: View {
 
     /// Where the pointer was last seen: under the pause screen a twitch of under 3 pt doesn't wake the player.
     @State private var lastHover: CGPoint?
+    /// The main window was put away when the player opened: it comes back when the player closes.
+    @State private var hidMainWindow = false
     /// A menu opened while this window was in front (its end is then passed on too).
     @State private var isTrackingMenu = false
 
@@ -96,23 +98,28 @@ struct PlayerView: View {
                 window.toggleFullScreen(nil)
             }
 
+            // A main window in full screen has a Space of its own and is in nobody's way: hidden, it would leave that
+            // Space black.
             if store.hideMainWindow,
-               let window = Windows.videolib.window
+               let window = Windows.videolib.window,
+               !window.styleMask.contains(.fullScreen)
             {
                 let animation = window.animationBehavior
                 window.animationBehavior = .none
                 window.orderOut(nil)
                 window.animationBehavior = animation
+                hidMainWindow = true
             }
         }
         .onDisappear {
             store.send(.disappeared)
 
-            guard store.hideMainWindow,
+            guard hidMainWindow,
                   let window = Windows.videolib.window
             else {
                 return
             }
+            hidMainWindow = false
 
             let animation = window.animationBehavior
             window.animationBehavior = .none

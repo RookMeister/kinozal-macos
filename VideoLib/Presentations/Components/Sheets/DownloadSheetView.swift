@@ -95,13 +95,16 @@ struct DownloadSheetView: View {
         }
     }
 
-    /// Each starts a download and closes the window: how it goes is in «Загрузки».
+    /// «Скачать» starts the episode and keeps the window open, so several episodes can be queued one after another (it
+    /// greys out for one already downloading); the others start their download and close it. How it goes is in
+    /// «Загрузки».
     private var actions: some View {
         VStack(alignment: .center, spacing: 10) {
             Button {
                 if let details, let selectedActing, let selectedQuality {
                     downloader.download(.init(details: details, acting: selectedActing, season: selectedSeason, episode: selectedEpisode, quality: selectedQuality, subtitles: selectedSubtitles))
-                    dismiss()
+                    // A film has nothing more to pick: the window goes.
+                    if details.series == nil { dismiss() }
                 }
             } label: {
                 Text("key.download")

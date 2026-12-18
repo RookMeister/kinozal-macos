@@ -9,7 +9,10 @@ class Const {
     /// resolves, is the default and nothing is sent anywhere.
     static let mirror = URL(string: "https://example.invalid/")!
 
-    static let rpc = URL(string: "http://127.0.0.1:6810/")!
+    /// The downloader's port: «КиноЗал Тест» has its own, so both run at once (on one port the second app's downloader
+    /// can't start, and its download buttons are gone).
+    static let rpcPort = Bundle.main.bundleIdentifier?.hasSuffix(".test") == true ? 6811 : 6810
+    static let rpc = URL(string: "http://127.0.0.1:\(rpcPort)/")!
 
     /// The local aria2 RPC secret: new on every launch, so no other app on this Mac can drive the downloader.
     static let token = UUID().uuidString

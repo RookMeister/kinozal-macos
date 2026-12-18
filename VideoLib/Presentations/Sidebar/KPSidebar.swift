@@ -46,6 +46,8 @@ struct KPSidebar: View {
     @Default(.sidebarLibraryExpanded) private var isLibraryExpanded
     @Environment(Downloader.self) private var downloader
     @Dependency(\.getProfileUseCase) private var getProfileUseCase
+    /// The sidebar has the keyboard (a click on a section gives it): ↑ and ↓ go to the section above or below.
+    @FocusState private var hasKeyboard: Bool
 
     /// What's chosen: the open section, and in «Досмотреть» its list.
     private var selection: Binding<SidebarItem?> {
@@ -76,12 +78,13 @@ struct KPSidebar: View {
     }
 
     var body: some View {
-        List(selection: selection) {
+        // No selection of the list's own: the split view rebuilds the page column whenever it changes, which would
+        // close a page as it opens. The rows mark the open section themselves (row(_:count:)).
+        List {
             Section {
                 // The logo and name, as in the first versions' top bar: not a place to go.
                 KPLogo(height: 22, mark: Image(.kinoZalMark))
                     .padding(.bottom, 8)
-                    .selectionDisabled()
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 row(.tab(.search))
@@ -113,6 +116,11 @@ struct KPSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .focusable()
+        .focused($hasKeyboard)
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) { step(-1) }
+        .onKeyPress(.downArrow) { step(1) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             account
         }
@@ -135,23 +143,71 @@ struct KPSidebar: View {
         }
     }
 
-    private func row(_ item: SidebarItem, count: Int? = nil) -> some View {
-        Label {
-            HStack {
-                Text(verbatim: item.title)
-                Spacer(minLength: 4)
-                if let count, count > 0 {
-                    Text(verbatim: "\(count)")
-                        .font(.callout.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-        } icon: {
-            Image(systemName: item.symbol)
-                // The masks are wider than the other symbols.
-                .imageScale(item == .tab(.catalog(.shows)) ? .small : .medium)
+    /// The sections in their order, as shown: none of a folded group.
+    private var shownItems: [SidebarItem] {
+        var items: [SidebarItem] = [.tab(.search), .tab(.home)]
+        if isLoggedIn { items.append(.tab(.newEpisodes)) }
+        items.append(.tab(.upcoming))
+        if isCatalogExpanded {
+            items += CatalogSection.allCases.map { .tab(.catalog($0)) } + [.tab(.collections)]
         }
-        .tag(item)
+        if isLoggedIn, isLibraryExpanded {
+            items += WatchingSegment.allCases.map(SidebarItem.list) + [.tab(.bookmarks)]
+        }
+        items.append(.tab(.downloads))
+        return items
+    }
+
+    /// The section `offset` rows away from the open one, opened; nothing past the ends.
+    private func step(_ offset: Int) -> KeyPress.Result {
+        let items = shownItems
+        guard let current = selection.wrappedValue, let index = items.firstIndex(of: current) else {
+            if let first = items.first { selection.wrappedValue = first }
+            return .handled
+        }
+        let next = index + offset
+        guard items.indices.contains(next) else { return .handled }
+        selection.wrappedValue = items[next]
+        return .handled
+    }
+
+    /// A section. Marked while it's what's on screen: not under a page opened over it (a title, a person, a list), and
+    /// a click there goes back to its start.
+    private func row(_ item: SidebarItem, count: Int? = nil) -> some View {
+        let isMarked = store.path.isEmpty && selection.wrappedValue == item
+        return Button {
+            selection.wrappedValue = item
+            hasKeyboard = true
+        } label: {
+            Label {
+                HStack {
+                    Text(verbatim: item.title)
+                        .foregroundStyle(isMarked ? Color.white : Color.primary)
+                    Spacer(minLength: 4)
+                    if let count, count > 0 {
+                        Text(verbatim: "\(count)")
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(isMarked ? AnyShapeStyle(Color.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+                    }
+                }
+            } icon: {
+                Image(systemName: item.symbol)
+                    // The masks are wider than the other symbols.
+                    .imageScale(item == .tab(.catalog(.shows)) ? .small : .medium)
+                    .foregroundStyle(isMarked ? Color.white : Color.accentColor)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isMarked ? Color.accentColor : .clear)
+            )
+            .contentShape(Rectangle())
+            // The mark reaches past the row's own margins, as the system's does: the text stays where it was.
+            .padding(.horizontal, -8)
+        }
+        .buttonStyle(.plain)
     }
 
     /// The account at the bottom, as in Apple's apps: who's signed in and the premium left; a click opens the profile.

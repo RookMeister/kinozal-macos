@@ -29,4 +29,7 @@ extension Defaults.Keys {
     static let autoNextEpisode = Key<Bool>("auto_next_episode", default: true)
     /// A title's page plays its trailer in the banner, without sound, as Apple TV does.
     static let bannerTrailers = Key<Bool>("banner_trailers", default: true)
+    /// The quality last picked for each title (its id → «1080p»), in the watch and download sheets or in the player:
+    /// it comes back for that title, before the default quality.
+    static let titleQualities = Key<[String: String]>("title_qualities", default: [:])
 }

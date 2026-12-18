@@ -56,7 +56,7 @@ struct NewEpisodesView: View {
                 } else {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                            DaySection(group: group, isExpanded: store.onlyMine || index < 2)
+                            DaySection(group: group, isExpanded: store.onlyMine || index < 2, isWatched: store.state.isWatched)
                         }
                     }
                     // Another filter, other days open.
@@ -74,6 +74,7 @@ struct NewEpisodesView: View {
 private struct DaySection: View {
     let group: SeriesUpdateGroup
     @State var isExpanded: Bool
+    let isWatched: (SeriesUpdateItem) -> Bool
 
     private var items: [SeriesUpdateItem] {
         group.releasedEpisodes.filter(\.tracked) + group.releasedEpisodes.filter { !$0.tracked }
@@ -104,7 +105,7 @@ private struct DaySection: View {
             if isExpanded {
                 VStack(spacing: 2) {
                     ForEach(items) { item in
-                        UpdateRow(item: item)
+                        UpdateRow(item: item, isWatched: isWatched(item))
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -115,14 +116,23 @@ private struct DaySection: View {
 
 private struct UpdateRow: View {
     let item: SeriesUpdateItem
+    /// Watched already (this Mac's history, or the site's for a series never played here): a tick, and the row dims.
+    let isWatched: Bool
     @State private var hover = false
 
     var body: some View {
         KPRouteLink(route: .details(MovieSimple(movieId: item.seriesId, name: item.seriesName))) {
             HStack(alignment: .center, spacing: 12) {
-                Circle()
-                    .fill(item.tracked ? KP.sun : .clear)
-                    .frame(width: 7, height: 7)
+                if isWatched {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(KP.fg55)
+                        .frame(width: 7, height: 7)
+                } else {
+                    Circle()
+                        .fill(item.tracked ? KP.sun : .clear)
+                        .frame(width: 7, height: 7)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: item.seriesName)
                         .font(KP.font(14.5, item.tracked ? .bold : .medium))
@@ -157,6 +167,7 @@ private struct UpdateRow: View {
                     .foregroundStyle(KP.fg38)
                     .opacity(hover ? 1 : 0)
             }
+            .opacity(isWatched && !hover ? 0.55 : 1)
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(hover ? KP.surfaceHigh : KP.surface.opacity(0.6)))

@@ -167,35 +167,21 @@ struct MovieSelectionFields: View {
 
                                 Spacer()
 
-                                Menu {
+                                Picker("key.season", selection: Binding(
+                                    get: { selectedSeason },
+                                    set: { season in withAnimation(.easeInOut) { selectedSeason = season } }
+                                )) {
+                                    if selectedSeason == nil {
+                                        Text("key.season.select").tag(MovieSeason?.none)
+                                    }
                                     ForEach(seasons ?? []) { season in
-                                        Choice(isSelected: season == selectedSeason) {
-                                            withAnimation(.easeInOut) {
-                                                selectedSeason = season
-                                            }
-                                        } label: {
-                                            Text(season.name.contains(/^\d/) ? String(localized: "key.season-\(season.name)") : season.name)
-                                        }
+                                        Text(Self.seasonName(season)).tag(Optional(season))
                                     }
-                                } label: {
-                                    let name = if let selectedSeason {
-                                        if selectedSeason.name.isEmpty {
-                                            String(localized: "key.season-\(1)")
-                                        } else if selectedSeason.name.contains(/^\d/) {
-                                            String(localized: "key.season-\(selectedSeason.name)")
-                                        } else {
-                                            selectedSeason.name
-                                        }
-                                    } else {
-                                        String(localized: "key.season.select")
-                                    }
-
-                                    Label(name, systemImage: "chevron.up.chevron.down")
                                 }
-                                .menuStyle(.button)
-                                .menuIndicator(.hidden)
-                                .buttonStyle(.plain)
-                                .labelStyle(CustomLabelStyle(iconVisible: (seasons?.count ?? 0) > 1))
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                                .buttonStyle(.borderless)
+                                .fixedSize()
                                 .disabled(seasons?.isEmpty != false)
                             }
                             .padding(.vertical, 10)
@@ -212,35 +198,22 @@ struct MovieSelectionFields: View {
 
                                 Spacer()
 
-                                Menu {
+                                // A pop-up, not a menu: it opens on the chosen episode (a season may have hundreds).
+                                Picker("key.episode", selection: Binding(
+                                    get: { selectedEpisode },
+                                    set: { episode in withAnimation(.easeInOut) { selectedEpisode = episode } }
+                                )) {
+                                    if selectedEpisode == nil {
+                                        Text("key.episode.select").tag(MovieEpisode?.none)
+                                    }
                                     ForEach(selectedSeason?.episodes ?? []) { episode in
-                                        Choice(isSelected: episode == selectedEpisode) {
-                                            withAnimation(.easeInOut) {
-                                                selectedEpisode = episode
-                                            }
-                                        } label: {
-                                            Text(episode.name.contains(/^\d/) ? String(localized: "key.episode-\(episode.name)") : episode.name)
-                                        }
+                                        Text(Self.episodeName(episode)).tag(Optional(episode))
                                     }
-                                } label: {
-                                    let name = if let selectedEpisode {
-                                        if selectedEpisode.name.isEmpty {
-                                            String(localized: "key.episode-\(1)")
-                                        } else if selectedEpisode.name.contains(/^\d/) {
-                                            String(localized: "key.episode-\(selectedEpisode.name)")
-                                        } else {
-                                            selectedEpisode.name
-                                        }
-                                    } else {
-                                        String(localized: "key.episode.select")
-                                    }
-
-                                    Label(name, systemImage: "chevron.up.chevron.down")
                                 }
-                                .menuStyle(.button)
-                                .menuIndicator(.hidden)
-                                .buttonStyle(.plain)
-                                .labelStyle(CustomLabelStyle(iconVisible: (selectedSeason?.episodes.count ?? 0) > 1))
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                                .buttonStyle(.borderless)
+                                .fixedSize()
                                 .disabled(selectedSeason?.episodes.isEmpty != false)
                             }
                             .padding(.vertical, 10)
@@ -443,6 +416,18 @@ struct MovieSelectionFields: View {
         } else {
             ProgressView()
         }
+    }
+
+    /// «Сезон 2», or the site's own name for it.
+    private static func seasonName(_ season: MovieSeason) -> String {
+        if season.name.isEmpty { return String(localized: "key.season-\(1)") }
+        return season.name.contains(/^\d/) ? String(localized: "key.season-\(season.name)") : season.name
+    }
+
+    /// «Серия 816», or the site's own name for it.
+    private static func episodeName(_ episode: MovieEpisode) -> String {
+        if episode.name.isEmpty { return String(localized: "key.episode-\(1)") }
+        return episode.name.contains(/^\d/) ? String(localized: "key.episode-\(episode.name)") : episode.name
     }
 
     /// A line of a menu, ticked when it's the chosen one.

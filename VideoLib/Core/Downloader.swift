@@ -76,7 +76,7 @@ class Downloader {
         process.executableURL = aria2URL
         process.arguments = [
             "--enable-rpc=true",
-            "--rpc-listen-port=6810",
+            "--rpc-listen-port=\(Const.rpcPort)",
             "--rpc-secret=\(Const.token)",
             "--min-split-size=1M",
             "--max-connection-per-server=16",
@@ -528,11 +528,13 @@ class Downloader {
         }
     }
 
+    /// At once: aria2's own pause waits for the connections to wind down, which with a slow video server takes up to
+    /// its timeouts, and meanwhile the download goes on showing as active.
     func pause(_ gid: String) {
         Task {
             guard let response: Aria2Response<String> = try? await callUseCase(
                 data: Aria2Request(
-                    method: .pause,
+                    method: .forcePause,
                     params: GidParams(
                         token: Const.token,
                         gid: gid
