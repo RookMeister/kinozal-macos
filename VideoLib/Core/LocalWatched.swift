@@ -16,8 +16,12 @@ struct LocalWatched: Equatable, Sendable {
         let place: EpisodePlace
         /// The voice-over's number on the site.
         let acting: String
+        /// Its name instead, for what the site's list says was watched elsewhere.
+        var voice = ""
     }
 
+    /// Films watched, by title number.
+    var films: Set<String> = []
     /// By title number: its episodes played to the end here.
     var episodes: [String: Set<Mark>] = [:]
     /// By title number: the episode a series was last played at here (those before it, in its voice-over, count as
@@ -43,18 +47,20 @@ struct LocalWatched: Equatable, Sendable {
     /// Played to the end here, or one after it played here since, in that voice-over. Where this Mac doesn't know the
     /// names of the voice-overs it played the title in (played before they were kept), a name matches any.
     private func isWatchedHere(_ titleId: String, _ place: EpisodePlace, voice: WatchVoice) -> Bool {
+        let names = Defaults[.actingNames]
+        let nameKey: (Mark) -> String? = { $0.acting.isEmpty ? Self.voiceKey($0.voice) : names[$0.acting].map(Self.voiceKey) }
         let inVoice: (Mark) -> Bool
         switch voice {
         case .any:
             inVoice = { _ in true }
         case let .acting(acting):
-            inVoice = { $0.acting == acting }
+            let key = names[acting].map(Self.voiceKey)
+            inVoice = { $0.acting == acting || ($0.acting.isEmpty && nameKey($0) == key) }
         case let .name(name):
-            let names = Defaults[.actingNames]
             let marks = (episodes[titleId] ?? []).union(lastPlayed[titleId].map { [$0] } ?? [])
             let key = Self.voiceKey(name)
-            inVoice = marks.contains(where: { names[$0.acting] != nil })
-                ? { names[$0.acting].map(Self.voiceKey) == key }
+            inVoice = marks.contains(where: { nameKey($0) != nil })
+                ? { nameKey($0) == key }
                 : { _ in true }
         }
         if episodes[titleId]?.contains(where: { $0.place == place && inVoice($0) }) == true { return true }
@@ -67,7 +73,7 @@ struct LocalWatched: Equatable, Sendable {
         if watched {
             episodes[titleId, default: []].insert(mark)
         } else {
-            episodes[titleId]?.remove(mark)
+            episodes[titleId] = episodes[titleId]?.filter { $0.place != place || ($0.acting != acting && !$0.acting.isEmpty) }
             if episodes[titleId]?.isEmpty == true { episodes[titleId] = nil }
             if lastPlayed[titleId]?.place == place { lastPlayed[titleId] = nil }
         }
@@ -99,6 +105,25 @@ struct LocalWatched: Equatable, Sendable {
         for row in try WatchHistory.fetchAll(db) {
             guard titleIds?.contains(row.id) ?? true, let place = EpisodePlace(season: row.season, episode: row.episode) else { continue }
             watched.lastPlayed[row.id] = Mark(place: place, acting: row.acting)
+        }
+
+        // The journal: everything watched here to its end, kept through a second viewing left partway and a title taken
+        // off the lists.
+        let viewings = try Viewing.where { !$0.isDeleted }.fetchAll(db).filter { titleIds?.contains($0.titleId) ?? true }
+        watched.films = Set(viewings.filter { !$0.isSeries && $0.finished }.map(\.titleId))
+        for (id, all) in Dictionary(grouping: viewings.filter(\.isSeries), by: \.titleId) {
+            func mark(_ viewing: Viewing) -> Mark? {
+                EpisodePlace(season: viewing.season, episode: viewing.episode).map { Mark(place: $0, acting: viewing.acting, voice: viewing.voice) }
+            }
+            let (own, site) = (all.filter { $0.source != .site }, all.filter { $0.source == .site })
+            for mark in own.filter(\.finished).compactMap(mark) { watched.episodes[id, default: []].insert(mark) }
+            let last = own.max { $0.endedAt < $1.endedAt }
+            if watched.lastPlayed[id] == nil { watched.lastPlayed[id] = last.flatMap(mark) }
+
+            // Watched elsewhere since: that counts too. A title never played here is left to the site's own marks.
+            guard watched.knows(id) else { continue }
+            for mark in site.compactMap(mark) { watched.episodes[id, default: []].insert(mark) }
+            if let last, let newer = site.max(by: { $0.endedAt < $1.endedAt }), newer.endedAt > last.endedAt { watched.lastPlayed[id] = mark(newer) }
         }
         return watched
     }

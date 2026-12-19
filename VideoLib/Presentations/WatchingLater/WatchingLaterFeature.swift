@@ -77,6 +77,8 @@ struct WatchingLaterFeature {
         case onAppear
         case reload
         case moviesLoaded(Result<[MovieWatchLater], any Error>)
+        /// The library as this Mac has it now, without asking the site (see `WatchLibrary`).
+        case libraryChanged([MovieWatchLater])
         case updatesLoaded([SeriesUpdateGroup])
         /// A title's page was read for its schedule (the title's number on the site).
         case seasonChecked(String, SeasonAiring)
@@ -146,6 +148,11 @@ struct WatchingLaterFeature {
             case let .seasonChecked(id, airing):
                 Defaults[.seasonsAiring][id] = airing
                 classify(&state)
+
+                return .none
+
+            case let .libraryChanged(list):
+                show(MovieWatchLater.keepingIds(list, from: state.movies.data ?? []), &state)
 
                 return .none
 

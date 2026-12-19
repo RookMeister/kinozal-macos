@@ -1,12 +1,13 @@
 import Dependencies
 
+/// «Отметить как просмотренное» on a card, or the mark taken back: in the journal for a film, and the title's tick.
 struct SwitchWatchedItemUseCase {
-    @Dependency(\.accountRepository) private var repository
-
     func callAsFunction(item: MovieWatchLater) async throws -> Bool {
-        let switched = try await repository.switchWatchedItem(item: item)
-        if switched { TitleMark.set(item.watchLaterId.id, ticked: !item.watched) }
-        return switched
+        guard let id = item.watchLaterId.id else { return false }
+        let watched = !item.watched
+        if !item.isSeries { await ViewingLog.markFilm(item, id: id, watched: watched) }
+        _ = await SiteWatchedQueue.shared.run { await WatchLibrary.tick(id, watched) }
+        return true
     }
 }
 

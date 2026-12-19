@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "ask": [
+      "Bash(git commit*)",
+      "Bash(git * commit *)",
+      "Bash(git tag *)",
+      "Bash(*prepare-release.sh*)",
+      "Edit(/scripts/check.sh)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/settings.json)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/on-stop.sh\"",
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  }
+}

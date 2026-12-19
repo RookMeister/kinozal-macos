@@ -112,6 +112,7 @@ struct KPSidebar: View {
             }
 
             Section("На этом Mac") {
+                row(.tab(.history))
                 row(.tab(.downloads), count: downloader.hasDownloads ? downloader.downloadCount : nil)
             }
         }
@@ -154,7 +155,7 @@ struct KPSidebar: View {
         if isLoggedIn, isLibraryExpanded {
             items += WatchingSegment.allCases.map(SidebarItem.list) + [.tab(.bookmarks)]
         }
-        items.append(.tab(.downloads))
+        items += [.tab(.history), .tab(.downloads)]
         return items
     }
 

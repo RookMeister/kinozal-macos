@@ -22,8 +22,12 @@ struct RemoveWatchingItemUseCase {
             }
             removed = all
         } else {
-            removed = try await repository.removeWatchingItem(item: item)
-            if removed, let id { Defaults[.titleMarks][id] = nil }
+            // One the site's list doesn't have comes off here alone.
+            removed = item.dataId == WatchLibrary.onlyHere ? true : try await repository.removeWatchingItem(item: item)
+            if removed, let id {
+                WatchLibrary.remove(id)
+                Defaults[.titleMarks][id] = nil
+            }
         }
 
         if removed, let id {

@@ -54,6 +54,8 @@ struct AppFeature {
         case upcoming(UpcomingFeature.Action)
         case seriesUpdates(SeriesUpdatesFeature.Action)
         case appLaunched
+        /// The journal of viewings changed (or was first read): the library follows.
+        case journalChanged
         /// The site's address was saved (the first one, or a new one).
         case siteAddressChanged
         case routeReceived(AppRoute)
@@ -69,6 +71,8 @@ struct AppFeature {
 
         enum Alert: Equatable {}
     }
+
+    private enum CancelID { case journal }
 
     @Dependency(\.appRouter) private var appRouter
     @Dependency(\.getVersionUseCase) private var getVersionUseCase
@@ -138,7 +142,7 @@ struct AppFeature {
                 return .none
 
             // Planned afresh at launch even when nothing is coming: what the last launch planned may be out of date.
-            case let .watchingLater(.moviesLoaded(.success(movies))):
+            case let .watchingLater(.moviesLoaded(.success(movies))), let .watchingLater(.libraryChanged(movies)):
                 state.seriesUpdates.watchingIds = Set(movies.compactMap(\.watchLaterId.id))
                 state.seriesUpdates.sitePlaces = SiteStop.all(in: movies)
 
@@ -212,6 +216,16 @@ struct AppFeature {
                     }
                 )
 
+            case .journalChanged:
+                return .run { send in
+                    let list = await WatchLibrary.current()
+                    // Before the site has ever answered there's nothing to show for it yet.
+                    guard Defaults[.isLoggedIn], !list.isEmpty else { return }
+                    await send(.watchingLater(.libraryChanged(list)), animation: .easeInOut)
+                    await send(.home(.libraryChanged(list)), animation: .easeInOut)
+                }
+                .cancellable(id: CancelID.journal, cancelInFlight: true)
+
             case .siteAddressChanged:
                 // Home asks the new address afresh (with none it showed «Укажите адрес сайта»), and the site's app
                 // version for the headers is read from it.
@@ -282,6 +296,8 @@ struct AppFeature {
                 state.seriesUpdates = SeriesUpdatesFeature.State()
                 Defaults[.seenReleases] = nil
                 Defaults[.titleMarks] = [:]
+                Defaults[.siteList] = []
+                Defaults[.waitingTicks] = [:]
                 SiteList.forget()
 
                 // Signed in or out: Home's banner, rows and «Продолжить просмотр» are different now (the site may

@@ -1,6 +1,6 @@
 import Foundation
 
-struct MovieWatchLater: Identifiable, Hashable {
+struct MovieWatchLater: Identifiable, Hashable, Codable {
     let watchLaterId: String
     let name: String
     let cover: String

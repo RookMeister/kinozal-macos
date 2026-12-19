@@ -51,13 +51,13 @@ struct DownloadsPage: View {
     private var history: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                KPSectionTitle(title: "История", count: finished.count)
+                KPSectionTitle(title: "Загружено", count: finished.count)
                 Spacer()
                 Button("Очистить") { finished = [] }
                     .buttonStyle(.plain)
                     .font(KP.font(13, .semibold))
                     .foregroundStyle(KP.fg55)
-                    .help("Убрать всё из истории. Файлы останутся на диске")
+                    .help("Убрать всё из списка. Файлы останутся на диске")
             }
 
             LazyVStack(spacing: 8) {
@@ -117,7 +117,7 @@ private struct FinishedDownloadRow: View {
                     .help("Показать в Finder")
             }
             Button(action: remove) { Image(systemName: "xmark") }
-                .help(isOnDisk ? "Убрать из истории. Файл останется на диске" : "Убрать из истории")
+                .help(isOnDisk ? "Убрать из списка. Файл останется на диске" : "Убрать из списка")
         }
         .buttonStyle(KPIconButtonStyle(diameter: 30))
         .padding(10)

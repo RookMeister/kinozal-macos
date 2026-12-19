@@ -49,6 +49,8 @@ struct MovieSelectionFeature {
         /// whenever a stream starts): when they differ, something was played here meanwhile.
         fileprivate var selectPosition: SelectPosition?
         fileprivate var latestPosition: SelectPosition?
+        /// What this Mac last played of it, when the library goes by that (not by a later viewing elsewhere).
+        fileprivate var ownStop: Stop?
         /// The title's page, already in: the selection starts from it instead of fetching the same page again.
         fileprivate var preloaded: MovieDetailed?
 
@@ -120,6 +122,7 @@ struct MovieSelectionFeature {
         /// knows the other devices too); else this Mac's last choice.
         var stop: Stop? {
             if let latestPosition, latestPosition != selectPosition, let stop = Stop(latestPosition) { return stop }
+            if let ownStop { return ownStop }
             // The episode the site's page has picked is where you stopped only for a title in your list there: for one
             // you never watched it picks one anyway (often the last), and everything before it would be ticked.
             if Defaults[.isLoggedIn] { return SiteStop(details?.series, titleId: details?.movieId.id) != nil ? details?.series.map(Stop.init) : nil }
@@ -147,7 +150,8 @@ struct MovieSelectionFeature {
             if details?.series != nil, watchedHere.knows(selectedActing?.voiceId), let season = selectedSeason, let episode = selectedEpisode {
                 return isWatched(season, episode)
             }
-            if details?.series == nil, let position = positions[Self.positionKey(nil, nil)] { return isFinished(position) }
+            if details?.series == nil, let id = selectedActing?.voiceId, watchedHere.films.contains(id) { return true }
+            if details?.series == nil, siteWatched != true, let position = positions[Self.positionKey(nil, nil)] { return isFinished(position) }
             if let siteWatched { return siteWatched || (details?.series != nil && watchedPlace != nil) }
             if let season = selectedSeason, let episode = selectedEpisode { return isWatched(season, episode) }
             guard details?.series == nil, let position = positions[Self.positionKey(nil, nil)] else { return false }
@@ -171,6 +175,12 @@ struct MovieSelectionFeature {
         let season: String
         let episode: String
 
+        init(acting: String, season: String, episode: String) {
+            self.acting = acting
+            self.season = season
+            self.episode = episode
+        }
+
         init(_ series: Series) {
             acting = series.acting
             season = series.season
@@ -188,7 +198,7 @@ struct MovieSelectionFeature {
     enum Action: BindableAction {
         case binding(BindingAction<State>)
         case onAppear
-        case detailsLoaded(Result<(MovieDetailed, SelectPosition?), any Error>)
+        case detailsLoaded(Result<(MovieDetailed, SelectPosition?, Stop?), any Error>)
         case seasonsLoaded(Result<[MovieSeason], any Error>)
         case videoLoaded(Result<MovieVideo, any Error>)
         case positionsLoaded(SavedPlaces)
@@ -262,12 +272,22 @@ struct MovieSelectionFeature {
                             nil
                         }
 
-                        return (details, selectPosition)
+                        let last: WatchHistory? = if let movieId = details.movieId.id {
+                            try? await database.read { db in try WatchHistory.where { $0.id.eq(movieId) }.fetchOne(db) }
+                        } else {
+                            nil
+                        }
+                        let ownStop = last.flatMap { last -> Stop? in
+                            guard let place = EpisodePlace(season: last.season, episode: last.episode), Defaults[.titleMarks][last.id]?.place ?? place == place else { return nil }
+                            return Stop(acting: last.acting, season: last.season, episode: last.episode)
+                        }
+
+                        return (details, selectPosition, ownStop)
                     }
 
                     await send(.detailsLoaded(result), animation: .easeInOut)
 
-                    if case let .success((details, _)) = result, let titleId = details.movieId.id {
+                    if case let .success((details, _, _)) = result, let titleId = details.movieId.id {
                         await send(.siteWatchedLoaded(await Self.readSiteWatched(titleId)))
                     }
                 }
@@ -305,10 +325,11 @@ struct MovieSelectionFeature {
                 if watched != nil { state.finishedPlace = state.id.id.flatMap { Defaults[.titleMarks][$0]?.finishedPlace } }
                 return .none
 
-            case let .detailsLoaded(.success((details, selectPosition))):
+            case let .detailsLoaded(.success((details, selectPosition, ownStop))):
                 state.details = details
                 state.preloaded = nil
                 state.selectPosition = selectPosition
+                state.ownStop = ownStop
                 LocalWatched.rememberNames(details.voiceActing ?? [])
 
                 guard let acting = details.voiceActing else { return .none }
@@ -319,6 +340,8 @@ struct MovieSelectionFeature {
                                           let position = selectPosition,
                                           let first = available.first(where: { $0.translatorId == position.acting })
                 {
+                    first
+                } else if let ownStop, let first = available.first(where: { $0.translatorId == ownStop.acting }) {
                     first
                 } else if let series = details.series,
                           let first = available.first(where: { $0.translatorId == series.acting })
@@ -492,6 +515,7 @@ struct MovieSelectionFeature {
         let id = PlayerPosition.ID(id: acting.voiceId, acting: acting.translatorId, season: season?.seasonId, episode: episode?.episodeId)
         // The player's real length where it saved one, else the site's; a guess when neither is known.
         let duration = state.durations[key] ?? state.nominalDuration ?? 45 * 60
+        let viewed = state.details.map { ViewingLog.Item(path: $0.movieId, name: $0.nameRussian, poster: $0.poster, acting: acting, season: season, episode: episode) }
         let unmarkedKey = state.details.map { MyShowsItem(details: $0, season: season, episode: episode, acting: acting).sessionKey }
         let myShowsItem = watched ? state.details.map { MyShowsItem(details: $0, season: season, episode: episode, acting: acting) } : nil
 
@@ -506,6 +530,7 @@ struct MovieSelectionFeature {
             if let myShowsItem {
                 Task.detached { await MyShowsScrobbler.shared.markWatched(myShowsItem) }
             }
+            if let viewed { await ViewingLog.mark(viewed, watched: watched, duration: duration) }
             if !watched {
                 // Watched offline and not sent yet: it isn't watched any more.
                 if let unmarkedKey { await MyShowsScrobbler.shared.forget(sessionKey: unmarkedKey) }

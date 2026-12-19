@@ -141,6 +141,38 @@ expect(long.folders[0].count, 255, "path: a long title is shortened")
 expect(long.folders[0].hasSuffix("... [Дубляж]"), true, "path: its voice-over stays")
 expect(DownloadPath.former(title: "А", acting: "Б", season: "Сезон 1", episode: "Серия 1", quality: "720p").folders[0], "А [720p] [Б]", "path: the former folder")
 
+// The journal of viewings: when a report from the player is a new viewing.
+func seen(_ position: Double, _ finished: Bool, hoursAgo: Double, site: Bool = false) -> ViewingRule.Last {
+    .init(endedAt: today.addingTimeInterval(-hoursAgo * 3600), position: position, finished: finished, isFromSite: site)
+}
+func viewingStep(_ last: ViewingRule.Last?, _ position: Double, _ finished: Bool = false) -> ViewingRule.Step {
+    ViewingRule.step(last: last, position: position, duration: 1400, finished: finished, now: today)
+}
+expect(viewingStep(nil, 15), .ignore, "viewing: only a look")
+expect(viewingStep(nil, 40), .start, "viewing: the first")
+expect(viewingStep(seen(600, false, hoursAgo: 48), 620), .resume, "viewing: left partway, goes on")
+expect(viewingStep(seen(600, false, hoursAgo: 1), 600), .ignore, "viewing: closed after a pause, ended when paused")
+expect(viewingStep(seen(1390, false, hoursAgo: 0), 1390, true), .resume, "viewing: reached its end")
+expect(viewingStep(seen(1320, true, hoursAgo: 0.01), 1390, true), .ignore, "viewing: the credits still running")
+expect(viewingStep(seen(1400, true, hoursAgo: 0.1), 45), .start, "viewing: again from the start")
+expect(viewingStep(seen(1400, true, hoursAgo: 0.1), 900), .ignore, "viewing: a look back at a scene")
+expect(viewingStep(seen(1400, true, hoursAgo: 30), 900), .start, "viewing: days later from the middle")
+expect(viewingStep(seen(0, true, hoursAgo: 0, site: true), 45), .replace, "viewing: the site's line of today")
+expect(viewingStep(seen(0, true, hoursAgo: 72, site: true), 45), .start, "viewing: the site's line of another day stays")
+
+// The library: this Mac's journal first, the site's card for the rest.
+expect(LibraryRule.usesOwn(today, site: day(-1), samePlace: false), true, "library: played here last")
+expect(LibraryRule.usesOwn(today, site: today, samePlace: false), true, "library: the same day, this Mac decides")
+expect(LibraryRule.usesOwn(day(-3), site: day(-1), samePlace: false), false, "library: watched further elsewhere since")
+expect(LibraryRule.usesOwn(day(-3), site: day(-1), samePlace: true), true, "library: the site heard of it later")
+let (at20, at21, at19) = (EpisodePlace(season: 2, episode: 20), EpisodePlace(season: 2, episode: 21), EpisodePlace(season: 2, episode: 19))
+expect(LibraryRule.left("смотреть ещё 69 серий во 2 сезоне", site: at20, own: at21), "смотреть ещё 68 серий во 2 сезоне", "library: one fewer left")
+expect(LibraryRule.left("смотреть ещё 1 серию", site: at20, own: at21), nil, "library: the last one watched here")
+expect(LibraryRule.left(nil, site: at20, own: at19), "смотреть ещё 1 серию", "library: the site is a step ahead")
+expect(LibraryRule.left(nil, site: at20, own: at20), nil, "library: the same place")
+expect(LibraryRule.left(nil, site: at20, own: EpisodePlace(season: 1, episode: 3)), LibraryRule.more, "library: another season")
+expect(LibraryRule.left("смотреть следующий 3 сезон", site: at20, own: at21), "смотреть следующий 3 сезон", "library: the next season stays")
+
 // Subtitles beside a film.
 let vtt = SubtitleCues("WEBVTT\r\n\r\n00:01.000 --> 00:03.500 line:90%\r\n<i>Привет</i>\r\nмир\r\n\r\n01:00:00.000 --> 01:00:02.000\r\nПока")
 expect(vtt.text(at: 0.5), nil, "subtitles: before the first")

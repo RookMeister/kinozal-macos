@@ -1,8 +1,8 @@
 import Defaults
 import Foundation
 
-/// КиноЗал: the site's «Просмотрен» tick for a title. Requests go one after another and run to the end: a quick second
-/// press waits for the first, and leaving the page doesn't cut one off half-way (as an effect of the page it would be).
+/// КиноЗал: a title's «Просмотрен» tick. Changes go one after another and run to the end: a quick second press waits
+/// for the first, and leaving the page doesn't cut one off half-way (as an effect of the page it would be).
 actor SiteWatchedQueue {
     static let shared = SiteWatchedQueue()
 
@@ -18,16 +18,21 @@ actor SiteWatchedQueue {
         return task
     }
 
-    /// Sets the title's tick in the site's list (`to`: nil only reads it) and returns it as the site then has it; nil
-    /// when signed out, the title isn't in the list or the site couldn't be reached.
+    /// Sets the title's tick (`to`: nil only reads it) and returns it as the library has it; nil when signed out, or
+    /// only reading and the title isn't in the library.
     static func tick(titleId: String, to watched: Bool?) async -> Bool? {
         guard Defaults[.isLoggedIn] else { return nil }
-        // Only reading, and the list has just come: no need to ask for all of it again.
-        if watched == nil, SiteList.isFresh { return Defaults[.titleMarks][titleId]?.ticked }
-        let list = GetWatchingLaterMoviesUseCase()
-        guard let line = try? await list().first(where: { $0.watchLaterId.id == titleId }) else { return nil }
-        guard let watched, line.watched != watched else { return line.watched }
-        guard (try? await SwitchWatchedItemUseCase()(item: line)) == true else { return line.watched }
-        return (try? await list().first(where: { $0.watchLaterId.id == titleId }))?.watched
+        if let watched {
+            await WatchLibrary.tick(titleId, watched)
+            return watched
+        }
+        // The list has just come: no need to ask for all of it again.
+        if !SiteList.isFresh { _ = try? await GetWatchingLaterMoviesUseCase()() }
+        return Defaults[.titleMarks][titleId]?.ticked
+    }
+
+    /// The ticks set with no connection.
+    func flush() async {
+        await run { await WatchLibrary.sendTicks() }.value
     }
 }

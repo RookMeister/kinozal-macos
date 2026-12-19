@@ -1,7 +1,7 @@
 import Defaults
 import Foundation
 
-/// КиноЗал: what the site's list says of a title, kept between launches: its page and the franchise rows say at once
+/// КиноЗал: what the library says of a title, kept between launches: its page and the franchise rows say at once
 /// whether it's watched and when, instead of after asking the site.
 struct TitleMark: Codable, Hashable, Sendable, Defaults.Serializable {
     /// The site's «Просмотрен» tick.
@@ -57,16 +57,9 @@ extension TitleMark {
             episode: place?.episode
         )
     }
-
-    static func set(_ id: String?, ticked: Bool) {
-        guard let id, var mark = Defaults[.titleMarks][id] else { return }
-        mark.ticked = ticked
-        mark.finished = ticked
-        Defaults[.titleMarks][id] = mark
-    }
 }
 
-/// Whether a title is watched and on which day: by the site's list, else by what this Mac played to its end.
+/// Whether a title is watched and on which day: by the library, else by what this Mac played to its end.
 struct WatchedStatus: Hashable, Sendable {
     var watched: Bool
     var date: Date?

@@ -39,5 +39,7 @@ final class Connectivity: Sendable {
         async let site: Void = SiteMarks.shared.flush()
         async let myShows: Void = MyShowsScrobbler.shared.flush()
         _ = await (site, myShows)
+        // After the places: the site ticks only what it has heard of.
+        await SiteWatchedQueue.shared.flush()
     }
 }

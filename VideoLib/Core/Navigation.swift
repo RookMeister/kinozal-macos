@@ -9,6 +9,8 @@ enum Tabs: Hashable, Identifiable {
     case watchingLater
     case bookmarks
     case downloads
+    /// Every viewing this Mac knows of (see `Viewing`).
+    case history
     case profile
     case upcoming
     case newEpisodes
@@ -23,6 +25,7 @@ enum Tabs: Hashable, Identifiable {
         case .watchingLater: "Досмотреть"
         case .bookmarks: "Закладки"
         case .downloads: "Загрузки"
+        case .history: "История"
         case .profile: "Профиль"
         case .upcoming: "Скоро выйдет"
         case .newEpisodes: "Новые серии"
@@ -45,6 +48,8 @@ enum Tabs: Hashable, Identifiable {
             "bookmark"
         case .downloads:
             "arrow.down.circle"
+        case .history:
+            "clock"
         case .profile:
             "person.crop.circle"
         case .upcoming:
@@ -58,7 +63,7 @@ enum Tabs: Hashable, Identifiable {
     /// releases kept on this Mac).
     var needsSite: Bool {
         switch self {
-        case .downloads, .upcoming:
+        case .downloads, .history, .upcoming:
             false
         default:
             true

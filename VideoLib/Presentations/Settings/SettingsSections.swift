@@ -260,6 +260,8 @@ struct DataSettings: View {
     @FetchOne(PlayerPosition.count(), animation: .easeInOut) private var playerPositionsCount: Int = 0
     @FetchOne(SelectPosition.count(), animation: .easeInOut) private var selectPositionsCount: Int = 0
 
+    @FetchOne(Viewing.where { !$0.isDeleted }.count(), animation: .easeInOut) private var viewingsCount: Int = 0
+
     @State private var diskCacheSize: UInt?
     @State private var confirmClearPositions = false
     @State private var confirmClearSelections = false
@@ -306,16 +308,18 @@ struct DataSettings: View {
         }
 
         SettingsGroup(title: "Просмотр") {
-            SettingsRow(title: "Места просмотра и история", subtitle: playerPositionsCount == 0 ? "Пока пусто" : "Сохранено мест: \(playerPositionsCount). По ним работают «Продолжить просмотр» и полоски прогресса") {
+            SettingsRow(title: "Места просмотра и история", subtitle: playerPositionsCount + viewingsCount == 0 ? "Пока пусто" : "Сохранено мест: \(playerPositionsCount). По ним работают «Продолжить просмотр», полоски прогресса и «История»") {
                 Button {
                     confirmClearPositions = true
                 } label: {
                     Text(verbatim: "Очистить")
                 }
                 .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                .disabled(playerPositionsCount == 0)
-                .opacity(playerPositionsCount == 0 ? 0.45 : 1)
+                .disabled(playerPositionsCount + viewingsCount == 0)
+                .opacity(playerPositionsCount + viewingsCount == 0 ? 0.45 : 1)
             }
+
+            HistoryCopySettings(count: viewingsCount)
 
             if !isLoggedIn {
                 SettingsRow(title: "Выбранные озвучки и серии", subtitle: selectPositionsCount == 0 ? "Пока пусто" : "Запомнено для тайтлов: \(selectPositionsCount). Без входа это хранится только здесь") {
@@ -336,13 +340,14 @@ struct DataSettings: View {
                     try? await database.write { db in
                         try PlayerPosition.delete().execute(db)
                         try WatchHistory.delete().execute(db)
+                        try ViewingLog.clear(db)
                     }
                 }
             } label: {
                 Text(verbatim: "Очистить")
             }
         } message: {
-            Text(verbatim: "Пропадут «Продолжить просмотр» и полоски прогресса. Отменить это нельзя.")
+            Text(verbatim: "Пропадут «Продолжить просмотр», полоски прогресса и все записи «Истории». Отменить это нельзя.")
         }
         .confirmationDialog(Text(verbatim: "Забыть выбранные озвучки и серии?"), isPresented: $confirmClearSelections) {
             Button(role: .destructive) {

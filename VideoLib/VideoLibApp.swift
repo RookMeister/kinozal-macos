@@ -535,6 +535,29 @@ struct VideoLibApp: App {
             }
         }
 
+        // The journal of viewings («История»).
+        migrator.registerMigration("v3") { db in
+            try db.create(table: "viewings", options: [.ifNotExists, .strict]) { t in
+                t.column("id", .text).notNull().primaryKey()
+                t.column("titleId", .text).notNull()
+                t.column("path", .text).notNull()
+                t.column("name", .text).notNull()
+                t.column("poster", .text).notNull()
+                t.column("acting", .text).notNull()
+                t.column("voice", .text).notNull()
+                t.column("season", .text).notNull()
+                t.column("episode", .text).notNull()
+                t.column("startedAt", .real)
+                t.column("endedAt", .real).notNull()
+                t.column("position", .real).notNull()
+                t.column("duration", .real).notNull()
+                t.column("finished", .integer).notNull()
+                t.column("source", .text).notNull()
+                t.column("isDeleted", .integer).notNull()
+            }
+            try db.create(index: "viewings_item", on: "viewings", columns: ["titleId", "season", "episode"], ifNotExists: true)
+        }
+
         try migrator.migrate(database)
 
         return database

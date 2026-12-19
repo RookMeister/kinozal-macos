@@ -77,10 +77,13 @@ extension PlayerFeature {
             Task.detached { await MyShowsScrobbler.shared.progress(myShowsItem, percent: percent, final: closesViewing) }
         }
 
+        let viewed = ViewingLog.Item(path: state.myShowsTitle.siteId, name: state.name, poster: state.poster, acting: voiceActing, season: season, episode: episode)
         let deliver: @Sendable () async -> Void = {
+            let filmEnded = await ViewingLog.record(viewed, position: Double(position), duration: duration, finished: historyPosition == Self.watchedMark)
             await Self.saveHistory(historyPosition, duration: duration, voiceActing: voiceActing, season: season, episode: episode)
 
             await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode, position: position, total: total))
+            if filmEnded { _ = await SiteWatchedQueue.shared.run { await WatchLibrary.tick(viewed.titleId, true) } }
         }
 
         if outlivesWindow {

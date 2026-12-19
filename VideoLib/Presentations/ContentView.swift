@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var scrollState = KPScrollState()
     @State private var hoverCard = KPHoverCard()
     @FetchAll(WatchHistory.all) private var watchHistory: [WatchHistory]
+    @FetchAll(Viewing.all) private var viewings: [Viewing]
 
     @Default(.isLoggedIn) private var isLoggedIn
     @Default(.mirror) private var mirror
@@ -60,6 +61,9 @@ struct ContentView: View {
         // Here rather than on the library's page: the sidebar's counts need it from the start.
         .onChange(of: history, initial: true) {
             store.send(.watchingLater(.historyChanged(history)))
+        }
+        .onChange(of: viewings, initial: true) {
+            store.send(.journalChanged)
         }
     }
 
@@ -245,6 +249,8 @@ struct ContentView: View {
             BookmarksView(store: store.scope(state: \.bookmarks, action: \.bookmarks))
         case .downloads:
             DownloadsPage()
+        case .history:
+            HistoryPage()
         case .profile:
             ProfileView(store: store)
         case .upcoming:

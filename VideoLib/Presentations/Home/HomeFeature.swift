@@ -80,6 +80,8 @@ struct HomeFeature {
         case heroHeld(Bool)
         case heroVisible(Bool)
         case continueLoaded(Result<[MovieWatchLater], any Error>)
+        /// The library as this Mac has it now, without asking the site (see `WatchLibrary`).
+        case libraryChanged([MovieWatchLater])
         /// A season's schedule was read: a series may turn out to be watched to its end.
         case seasonChecked
         case historyChanged(KPWatchHistory)
@@ -224,6 +226,13 @@ struct HomeFeature {
 
                 return heroTimer() // a fresh 10 s for the one just picked
 
+            case let .libraryChanged(movies):
+                state.continueReady = true
+                state.watchList = MovieWatchLater.keepingIds(movies, from: state.watchList)
+                refreshPersonalRows(&state)
+
+                return .none
+
             case let .continueLoaded(.success(movies)):
                 state.continueReady = true
                 state.listFreshness.renew(now: now)
@@ -279,7 +288,7 @@ struct HomeFeature {
             case let .watchedSwitched(movie, .success(switched)):
                 guard switched, let index = state.watchList.firstIndex(where: { $0.id == movie.id }) else { return .none }
 
-                state.watchList[index].watched.toggle()
+                state.watchList[index].watched = !movie.watched
                 refreshPersonalRows(&state)
 
                 return .none
