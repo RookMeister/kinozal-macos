@@ -40,9 +40,8 @@ extension PlayerFeature {
 
             return .merge(
                 .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] _ in
-                    if Defaults[.isLoggedIn] {
-                        _ = try? await saveWatchingStateUseCase(voiceActing: voiceActing, season: season, episode: episode)
-                    }
+                    // Not waited for: with no connection it would hold up what follows.
+                    Task { await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode)) }
 
                     try? await database.write { db in
                         try SelectPosition
@@ -57,7 +56,12 @@ extension PlayerFeature {
                             .execute(db)
                     }
                 },
-                .run { [engine, subtitles = state.subtitles] send in
+                .run { [engine, subtitles = state.subtitles, file = state.offline?.file(state.season, state.episode)?.url] send in
+                    if let file {
+                        await send(.subtitleFilesFound(SubtitleFile.beside(file)), animation: .easeInOut(duration: 0.15))
+                        return
+                    }
+
                     let options = await engine.subtitleOptions(selecting: subtitles)
 
                     await send(.subtitleOptionsLoaded(options), animation: .easeInOut(duration: 0.15))

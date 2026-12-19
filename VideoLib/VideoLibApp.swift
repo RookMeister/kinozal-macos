@@ -30,6 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         NSWindow.allowsAutomaticWindowTabbing = false
         KeyboardFocusOnTab.install()
+        Connectivity.shared.start()
         Defaults[.appTheme].apply()
 
         #if DEBUG

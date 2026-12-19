@@ -11,6 +11,9 @@ struct FinishedDownload: Codable, Hashable, Identifiable, Defaults.Serializable 
     /// Bytes.
     let size: Int64
     let date: Date
+    /// Whose file it is, for the app's own player: the title, voice-over and episode. nil for one downloaded before
+    /// this was kept, until it's worked out (see `DownloadIdentity`).
+    var data: DownloadData?
 
     var id: URL { fileURL }
 
@@ -25,6 +28,7 @@ struct FinishedDownload: Codable, Hashable, Identifiable, Defaults.Serializable 
         fileURL = download.fileURL
         self.size = size
         self.date = date
+        self.data = data.forPlayback
     }
 
     var isOnDisk: Bool { FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) }

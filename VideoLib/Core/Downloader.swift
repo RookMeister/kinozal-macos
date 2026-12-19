@@ -352,21 +352,19 @@ class Downloader {
                 String(localized: "key.episode-\(episode.name.contains(/^\d/) ? episode.name : episode.episodeId)")
             )
 
-            let (movieFolder, seasonFolder, movieFile) = (
-                name.count > 255 - actingName.count - qualityName.count ? "\(name.prefix(255 - actingName.count - qualityName.count - 4))... \(qualityName)\(actingName)" : "\(name)\(qualityName)\(actingName)",
-                seasonName.count > 255 ? "\(seasonName.prefix(255 - 3))..." : "\(seasonName)",
-                episodeName.count > 255 - 4 ? "\(episodeName.prefix(255 - 8))... .mp4" : "\(episodeName).mp4"
-            )
-
-            guard let movieDestination = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
-                .appending(path: Self.folderName, directoryHint: .isDirectory)
-                .appending(path: movieFolder.replacingOccurrences(of: ":", with: ".").replacingOccurrences(of: "/", with: ":"), directoryHint: .isDirectory)
-                .appending(path: seasonFolder.replacingOccurrences(of: ":", with: ".").replacingOccurrences(of: "/", with: ":"), directoryHint: .isDirectory)
-            else {
+            guard let root = Self.folderURL else {
                 notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)"), "retry", ["data": retryData])
 
                 return
             }
+
+            var path = DownloadPath(title: name, acting: data.acting.name, season: seasonName, episode: episodeName, quality: data.quality)
+            // Begun under the former layout (aria2 keeps its «.aria2» beside an unfinished file): it goes on there.
+            let former = DownloadPath.former(title: name, acting: data.acting.name, season: seasonName, episode: episodeName, quality: data.quality)
+            if FileManager.default.fileExists(atPath: former.directory(in: root).appending(path: former.file + ".aria2").path(percentEncoded: false)) {
+                path = former
+            }
+            let (movieDestination, movieFile) = (path.directory(in: root), path.file)
 
             remember(data)
 
@@ -390,7 +388,7 @@ class Downloader {
             remember(data)
 
             Task {
-                let started = await start(data, retryData: retryData, season: nil, episode: nil, destination: movieDestination, file: file, paused: resuming?.isPaused == true)
+                let started = await start(data, retryData: retryData, season: nil, episode: nil, destination: movieDestination, file: file.replacingOccurrences(of: ":", with: ".").replacingOccurrences(of: "/", with: ":"), paused: resuming?.isPaused == true)
                 if !started, resuming == nil { forget(data) }
             }
         }
@@ -419,8 +417,6 @@ class Downloader {
 
         guard let movieUrls = movie.getClosestTo(quality: data.quality) else { return false }
 
-        let out = file.replacingOccurrences(of: ":", with: ".").replacingOccurrences(of: "/", with: ":")
-
         if let subtitles = data.subtitles,
            let sub = movie.subtitles.first(where: { $0.name == subtitles.name }),
            let subtitlesUrl = URL(string: sub.link)
@@ -434,7 +430,7 @@ class Downloader {
                             uris: [subtitlesUrl.absoluteString],
                             options: [
                                 "dir": destination.path(percentEncoded: false),
-                                "out": out.replacingOccurrences(of: ".mp4", with: " [\(sub.name)].\(subtitlesUrl.pathExtension)"),
+                                "out": file.replacingOccurrences(of: ".mp4", with: " [\(sub.name)].\(subtitlesUrl.pathExtension)"),
                             ]
                         )
                     )
@@ -450,7 +446,7 @@ class Downloader {
                     uris: movieUrls.map(\.absoluteString),
                     options: [
                         "dir": destination.path(percentEncoded: false),
-                        "out": out,
+                        "out": file,
                         "pause": paused ? "true" : "false",
                     ]
                 )
@@ -464,7 +460,7 @@ class Downloader {
                 .init(
                     gid: gid,
                     data: data,
-                    fileURL: destination.appending(path: out, directoryHint: .notDirectory)
+                    fileURL: destination.appending(path: file, directoryHint: .notDirectory)
                 )
             )
 

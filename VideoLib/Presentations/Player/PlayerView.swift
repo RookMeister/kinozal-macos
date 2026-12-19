@@ -54,6 +54,9 @@ struct PlayerView: View {
                                         store.send(.videoTapped)
                                     })
                     )
+                    .overlay(alignment: .bottom) {
+                        PlayerSubtitlesView()
+                    }
                     .overlay {
                         PlayerPauseScreenView()
                     }

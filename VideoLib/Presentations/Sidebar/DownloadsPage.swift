@@ -77,6 +77,10 @@ private struct FinishedDownloadRow: View {
     let item: FinishedDownload
     let remove: () -> Void
 
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+    @State private var isOpening = false
+
     var body: some View {
         let isOnDisk = item.isOnDisk
         HStack(spacing: 14) {
@@ -105,8 +109,10 @@ private struct FinishedDownloadRow: View {
             .buttonStyle(.plain)
 
             if isOnDisk {
-                Button { NSWorkspace.shared.open(item.fileURL) } label: { Image(systemName: "play.fill") }
-                    .help("Открыть файл")
+                Button(action: play) { Image(systemName: "play.fill") }
+                    .help("Смотреть")
+                    .accessibilityLabel(Text(verbatim: "Смотреть"))
+                    .disabled(isOpening)
                 Button { NSWorkspace.shared.activateFileViewerSelecting([item.fileURL]) } label: { Image(systemName: "folder") }
                     .help("Показать в Finder")
             }
@@ -116,6 +122,23 @@ private struct FinishedDownloadRow: View {
         .buttonStyle(KPIconButtonStyle(diameter: 30))
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(KP.surface))
+    }
+
+    /// In the app's own player, so it's kept where it was left and marked as watched. A file it can't tell whose it is
+    /// opens in the system's.
+    private func play() {
+        isOpening = true
+        Task {
+            defer { isOpening = false }
+            var item = item
+            if item.data == nil { item.data = await DownloadIdentity.find(item) }
+            guard let data = item.playerData(among: Defaults[.finishedDownloads]) else {
+                NSWorkspace.shared.open(item.fileURL)
+                return
+            }
+            dismissWindow(id: Windows.player.id)
+            openWindow(id: Windows.player.id, value: data)
+        }
     }
 
     /// «12 декабря, 15:40 · 2,1 ГБ».

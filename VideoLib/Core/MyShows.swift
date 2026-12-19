@@ -100,7 +100,7 @@ enum MyShowsToken {
 // MARK: - What is being watched
 
 /// A film or an episode, as MyShows' scrobble body describes it.
-struct MyShowsItem: Sendable, Hashable {
+struct MyShowsItem: Sendable, Hashable, Codable {
     /// The title on the site (path), to tell sessions apart.
     let siteId: String
     let title: String
@@ -180,6 +180,13 @@ struct MyShowsItem: Sendable, Hashable {
     }
 }
 
+/// Something watched (80% and over) that MyShows hasn't heard of yet: kept on disk until it has.
+struct MyShowsMark: Codable, Equatable, Sendable, Defaults.Serializable {
+    let item: MyShowsItem
+    var percent: Double
+    let date: Date
+}
+
 // MARK: - Client
 
 /// What MyShows said last, for Settings: «Отмечено: … (точное совпадение)».
@@ -189,6 +196,8 @@ struct MyShowsEvent: Sendable, Equatable {
         case scrobbled(match: String)
         case started(match: String)
         case failed(String)
+        /// No answer: it goes once there's one.
+        case waiting
     }
 
     let label: String
@@ -217,7 +226,19 @@ actor MyShowsScrobbler {
         var lastSentAt: Date = .distantPast
         /// What the record is about, for closing it when the app quits mid-viewing.
         var item: MyShowsItem?
+        /// When the player last reported, and whether that was its last word.
+        var reportedAt: Date = .distantPast
+        var ended = false
     }
+
+    private enum Answer {
+        case taken
+        case refused
+        /// No connection, a 5xx or a token to renew: worth trying again later.
+        case unanswered
+    }
+
+    private var isFlushing = false
 
     private var sessions: [String: Session] = [:]
     /// Sessions with a request on the way: a report arriving meanwhile is skipped (the actor lets calls interleave at
@@ -299,11 +320,20 @@ actor MyShowsScrobbler {
 
         let now = Date()
         session.item = item
+        session.reportedAt = now
+        session.ended = final
+        // Watched, but MyShows didn't answer: kept until it does.
+        var unanswered = false
+        defer { if unanswered, percent >= Self.threshold { wait(item, percent) } }
+
         if !session.started {
-            if await send("start", item, percent, token: token) != nil {
+            switch await send("start", item, percent, token: token, waits: percent >= Self.threshold) {
+            case .taken:
                 session.started = true
                 session.lastProgress = percent
                 session.lastSentAt = now
+            case .unanswered: unanswered = true
+            case .refused: break
             }
         }
 
@@ -313,17 +343,21 @@ actor MyShowsScrobbler {
                 sessions[key] = session
                 return
             }
-            if await send("pause", item, percent, token: token) != nil {
+            if await send("pause", item, percent, token: token) == .taken {
                 session.lastProgress = percent
                 session.lastSentAt = now
             }
         }
 
         if session.started, closes {
-            if await send("stop", item, percent, token: token) != nil {
+            switch await send("stop", item, percent, token: token, waits: true) {
+            case .taken:
                 session.stopped = true
                 session.lastProgress = percent
                 session.lastSentAt = now
+                forget(item)
+            case .unanswered: unanswered = true
+            case .refused: forget(item)
             }
         }
 
@@ -335,8 +369,11 @@ actor MyShowsScrobbler {
         guard Defaults[.myShowsScrobble], let token = MyShowsToken.value else { return }
         for (key, session) in sessions where session.started && !session.stopped && session.lastProgress >= Self.threshold {
             guard let item = session.item, !busy.contains(key) else { continue }
-            if await send("stop", item, session.lastProgress, token: token) != nil {
+            // Kept first: the app may be gone before the answer.
+            wait(item, session.lastProgress)
+            if await send("stop", item, session.lastProgress, token: token, waits: true) != .unanswered {
                 sessions[key]?.stopped = true
+                forget(item)
             }
         }
     }
@@ -344,25 +381,82 @@ actor MyShowsScrobbler {
     /// «Отметить просмотренным» without playing: opened and closed at 100%.
     func markWatched(_ item: MyShowsItem) async {
         guard Defaults[.myShowsMarkButton], let token = MyShowsToken.value else { return }
-        guard await send("start", item, 100, token: token, quiet: true) != nil else { return }
-        if await send("stop", item, 100, token: token) != nil {
-            var session = Session()
+        wait(item, 100)
+        if await deliver(item, 100, token: token) != .unanswered { forget(item) }
+    }
+
+    /// Opened and closed at once, with nothing played.
+    private func deliver(_ item: MyShowsItem, _ percent: Double, token: String) async -> Answer {
+        let key = item.sessionKey
+        guard !busy.contains(key) else { return .unanswered }
+        busy.insert(key)
+        defer { busy.remove(key) }
+
+        var session = sessions[key] ?? Session()
+        if !session.started || session.stopped {
+            let answer = await send("start", item, percent, token: token, quiet: true, waits: true)
+            guard answer == .taken else { return answer }
+            session = Session()
+            session.item = item
             session.started = true
+            sessions[key] = session
+        }
+        let answer = await send("stop", item, percent, token: token, waits: true)
+        if answer == .taken {
             session.stopped = true
-            session.lastProgress = 100
+            session.lastProgress = percent
             session.lastSentAt = Date()
-            sessions[item.sessionKey] = session
+            sessions[key] = session
+        }
+        return answer
+    }
+
+    // MARK: Waiting for a connection
+
+    private func wait(_ item: MyShowsItem, _ percent: Double) {
+        var waiting = Defaults[.waitingMyShowsMarks]
+        if let index = waiting.firstIndex(where: { $0.item.sessionKey == item.sessionKey }) {
+            waiting[index].percent = max(waiting[index].percent, percent)
+        } else {
+            waiting.append(MyShowsMark(item: item, percent: percent, date: .now))
+        }
+        Defaults[.waitingMyShowsMarks] = waiting
+    }
+
+    private func forget(_ item: MyShowsItem) {
+        forget(sessionKey: item.sessionKey)
+    }
+
+    /// Unmarked by hand too: it must not be sent later.
+    func forget(sessionKey: String) {
+        Defaults[.waitingMyShowsMarks].removeAll { $0.item.sessionKey == sessionKey }
+    }
+
+    /// Sends what was watched with no connection, in order. One still playing is left to the player's own reports.
+    func flush() async {
+        guard !isFlushing, !Connectivity.shared.isOffline, let token = MyShowsToken.value else { return }
+        isFlushing = true
+        defer { isFlushing = false }
+
+        for mark in Defaults[.waitingMyShowsMarks] {
+            let key = mark.item.sessionKey
+            if let session = sessions[key], !session.stopped, !session.ended, session.reportedAt.timeIntervalSinceNow > -60 { continue }
+            guard Defaults[.waitingMyShowsMarks].contains(where: { $0.item.sessionKey == key }) else { continue }
+            if mark.date.timeIntervalSinceNow > -SiteMarks.lifetime {
+                guard await deliver(mark.item, mark.percent, token: token) != .unanswered else { return }
+            }
+            forget(mark.item)
         }
     }
 
     /// One request, with up to three tries on a network error or a 5xx (1 s, then 2 s apart); a 4xx isn't retried.
-    /// Returns MyShows' `match` (or "" when absent), nil on failure.
-    private func send(_ action: String, _ item: MyShowsItem, _ percent: Double, token: String, quiet: Bool = false) async -> String? {
+    /// `waits`: unanswered, it's kept for later, and Settings say so rather than show an error.
+    private func send(_ action: String, _ item: MyShowsItem, _ percent: Double, token: String, quiet: Bool = false, waits: Bool = false) async -> Answer {
         var request = URLRequest(url: Self.base.appending(path: action))
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        guard let body = try? JSONSerialization.data(withJSONObject: item.body(progress: percent)) else { return nil }
+        guard let body = try? JSONSerialization.data(withJSONObject: item.body(progress: percent)) else { return .refused }
         request.httpBody = body
 
         var lastError = "Нет ответа от MyShows"
@@ -381,14 +475,14 @@ actor MyShowsScrobbler {
                     } else if action == "start", !quiet {
                         publish(MyShowsEvent(label: item.label, outcome: .started(match: match), date: Date()))
                     }
-                    return match
+                    return .taken
                 case 401:
                     publish(MyShowsEvent(label: item.label, outcome: .failed("Токен MyShows не принят — обновите его в настройках"), date: Date()))
-                    return nil
+                    return .unanswered
                 case 400 ..< 500:
                     let message = json?["error"] as? String ?? "ошибка \(code)"
                     publish(MyShowsEvent(label: item.label, outcome: .failed("MyShows: \(message)"), date: Date()))
-                    return nil
+                    return code == 429 ? .unanswered : .refused
                 default:
                     lastError = "MyShows ответил \(code)"
                 }
@@ -396,8 +490,8 @@ actor MyShowsScrobbler {
                 lastError = error.localizedDescription
             }
         }
-        publish(MyShowsEvent(label: item.label, outcome: .failed(lastError), date: Date()))
-        return nil
+        publish(MyShowsEvent(label: item.label, outcome: waits ? .waiting : .failed(lastError), date: Date()))
+        return .unanswered
     }
 }
 

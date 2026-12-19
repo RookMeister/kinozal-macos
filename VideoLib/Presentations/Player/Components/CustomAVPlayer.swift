@@ -5,20 +5,36 @@ import Dependencies
 import Foundation
 
 class CustomAVPlayer: AVPlayer {
-    private let loader: PlaylistResourceLoader
+    /// nil for a downloaded file, which plays as it is.
+    private let loader: PlaylistResourceLoader?
 
     init?(urls: [URL], subtitles: [MovieSubtitles]) {
+        if let file = urls.first, file.isFileURL {
+            loader = nil
+
+            super.init()
+
+            play(AVURLAsset(url: file))
+
+            return
+        }
+
         guard let customURL = urls.first?.replaceURLScheme(with: PlaylistResourceLoader.mainScheme) else {
             return nil
         }
 
-        loader = PlaylistResourceLoader(urls: urls, subtitles: subtitles)
+        let loader = PlaylistResourceLoader(urls: urls, subtitles: subtitles)
+        self.loader = loader
 
         super.init()
 
         let asset = AVURLAsset(url: customURL)
         asset.resourceLoader.setDelegate(loader, queue: loader.queue)
 
+        play(asset)
+    }
+
+    private func play(_ asset: AVURLAsset) {
         let playerItem = AVPlayerItem(asset: asset)
         playerItem.allowedAudioSpatializationFormats = Defaults[.spatialAudio].format
 

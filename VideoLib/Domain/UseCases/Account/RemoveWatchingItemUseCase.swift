@@ -27,6 +27,7 @@ struct RemoveWatchingItemUseCase {
         }
 
         if removed, let id {
+            await SiteMarks.shared.forget(titleId: id)
             try? await database.write { try WatchHistory.forget(id, in: $0) }
         }
 

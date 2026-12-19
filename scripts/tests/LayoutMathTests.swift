@@ -121,5 +121,33 @@ let signIn = "<form id=\"loginForm\" action=\"/ajax/login/\"><input name=\"login
 expect(SitePage.isTheSite(html: signIn), true, "the site's sign-in page, shown until one signs in")
 expect(SitePage.isTheSite(html: "<form action=\"/login\"><input name=\"login_name\"></form>"), false, "someone else's sign-in form")
 
+// A finished download's line, read back.
+let line = DownloadLine("2 сезон, 5 серия · Дубляж · 1080p Ultra")
+expect(line?.season, "2", "download: season")
+expect(line?.episode, "5", "download: episode")
+expect(line?.acting, "Дубляж", "download: voice-over")
+expect(line?.quality, "1080p Ultra", "download: quality")
+expect(DownloadLine("Дубляж · 720p")?.season, nil, "download: a film")
+expect(DownloadLine("720p")?.acting, "", "download: a film with one unnamed voice-over")
+expect(DownloadLine("1 сезон, Спецвыпуск · Дубляж · 720p"), nil, "download: an unnumbered episode isn't guessed")
+
+// Where an episode is saved: the quality in the file's name, not on the folder.
+let path = DownloadPath(title: "Ван-Пис / Большой куш", acting: "Animedia", season: "Сезон 19", episode: "Серия 816", quality: "1080p")
+expect(path.folders, ["Ван-Пис : Большой куш [Animedia]", "Сезон 19"], "path: folders")
+expect(path.file, "Серия 816 [1080p].mp4", "path: file")
+expect(DownloadPath(title: "А", acting: "", season: "Сезон 1", episode: "Серия 1", quality: "").file, "Серия 1.mp4", "path: no quality")
+let long = DownloadPath(title: String(repeating: "я", count: 300), acting: "Дубляж", season: "Сезон 1", episode: "Серия 1", quality: "720p")
+expect(long.folders[0].count, 255, "path: a long title is shortened")
+expect(long.folders[0].hasSuffix("... [Дубляж]"), true, "path: its voice-over stays")
+expect(DownloadPath.former(title: "А", acting: "Б", season: "Сезон 1", episode: "Серия 1", quality: "720p").folders[0], "А [720p] [Б]", "path: the former folder")
+
+// Subtitles beside a film.
+let vtt = SubtitleCues("WEBVTT\r\n\r\n00:01.000 --> 00:03.500 line:90%\r\n<i>Привет</i>\r\nмир\r\n\r\n01:00:00.000 --> 01:00:02.000\r\nПока")
+expect(vtt.text(at: 0.5), nil, "subtitles: before the first")
+expect(vtt.text(at: 2), "Привет\nмир", "subtitles: two lines, tags off")
+expect(vtt.text(at: 3.5), nil, "subtitles: over")
+expect(vtt.text(at: 3601), "Пока", "subtitles: with hours")
+expect(SubtitleCues("1\n00:00:01,000 --> 00:00:02,000\nРаз\n\n2\n00:00:01,500 --> 00:00:03,000\nДва").text(at: 1.7), "Раз\nДва", "subtitles: srt, two at once")
+
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)

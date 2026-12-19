@@ -10,9 +10,11 @@ struct PlayerData: Identifiable, Codable, Hashable {
     let movie: MovieVideo
     /// «С начала»: plays from 0 instead of where this episode or film was left.
     let startOver: Bool
+    /// Downloaded files instead of the site's streams (see `OfflineTitle`).
+    let offline: OfflineTitle?
     let id: UUID
 
-    init(details: MovieDetailed, selectedActing: MovieVoiceActing, seasons: [MovieSeason]?, selectedSeason: MovieSeason?, selectedEpisode: MovieEpisode?, selectedQuality: String, movie: MovieVideo, startOver: Bool = false, id: UUID = .init()) {
+    init(details: MovieDetailed, selectedActing: MovieVoiceActing, seasons: [MovieSeason]?, selectedSeason: MovieSeason?, selectedEpisode: MovieEpisode?, selectedQuality: String, movie: MovieVideo, startOver: Bool = false, offline: OfflineTitle? = nil, id: UUID = .init()) {
         self.details = details
         self.selectedActing = selectedActing
         self.seasons = seasons
@@ -21,11 +23,12 @@ struct PlayerData: Identifiable, Codable, Hashable {
         self.selectedQuality = selectedQuality
         self.movie = movie
         self.startOver = startOver
+        self.offline = offline
         self.id = id
     }
 
     private enum CodingKeys: String, CodingKey {
-        case details, selectedActing, seasons, selectedSeason, selectedEpisode, selectedQuality, movie, startOver, id
+        case details, selectedActing, seasons, selectedSeason, selectedEpisode, selectedQuality, movie, startOver, offline, id
     }
 
     /// A player window restored from before `startOver` existed still opens (it resumes, as it did then).
@@ -39,6 +42,7 @@ struct PlayerData: Identifiable, Codable, Hashable {
         selectedQuality = try container.decode(String.self, forKey: .selectedQuality)
         movie = try container.decode(MovieVideo.self, forKey: .movie)
         startOver = try container.decodeIfPresent(Bool.self, forKey: .startOver) ?? false
+        offline = try container.decodeIfPresent(OfflineTitle.self, forKey: .offline)
         id = try container.decode(UUID.self, forKey: .id)
     }
 }

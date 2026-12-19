@@ -329,7 +329,7 @@ struct PlayerOverlayView: View {
                 .pickerStyle(.menu)
             }
 
-            if !store.movie.getAvailableQualities().isEmpty {
+            if store.offline == nil, !store.movie.getAvailableQualities().isEmpty {
                 Picker("Качество", systemImage: "4k.tv", selection: Binding {
                     store.quality
                 } set: {

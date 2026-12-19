@@ -35,6 +35,11 @@ struct PlayerFeature {
         var episode: MovieEpisode?
         var movie: MovieVideo
         var quality: String
+        /// Plays downloaded files (see `OfflineTitle`): only between them, in the voice-over they're in.
+        let offline: OfflineTitle?
+        /// The subtitles beside the file, and the ones on (the player draws them itself).
+        var subtitleFiles: [SubtitleFile] = []
+        var subtitleCues: SubtitleCues?
 
         var isReady = false
         var currentTime = 0.0
@@ -121,6 +126,7 @@ struct PlayerFeature {
             episode = data.selectedEpisode
             movie = data.movie
             quality = data.selectedQuality
+            offline = data.offline
 
             times = data.seasons != nil && data.selectedSeason != nil && data.selectedEpisode != nil ? [900, 1800, 2700, 3600, -1] : [900, 1800, 2700, 3600]
         }
@@ -200,12 +206,21 @@ struct PlayerFeature {
             guard let seasons, let season, let episode else { return nil }
 
             if let next = season.episodes.element(after: episode) {
-                return (season, next)
+                return follows(season, next) ? (season, next) : nil
             } else if let nextSeason = seasons.element(after: season), let next = nextSeason.episodes.first {
-                return (nextSeason, next)
+                return follows(nextSeason, next) ? (nextSeason, next) : nil
             }
 
             return nil
+        }
+
+        /// Downloaded files may skip an episode: 7 isn't next after 5 (it can still be picked in «Серии»).
+        private func follows(_ nextSeason: MovieSeason, _ next: MovieEpisode) -> Bool {
+            guard offline != nil, let season, let episode else { return true }
+            guard let from = EpisodePlace(season: season.seasonId, episode: episode.episodeId),
+                  let to = EpisodePlace(season: nextSeason.seasonId, episode: next.episodeId)
+            else { return false }
+            return from.season == to.season ? to.episode == from.episode + 1 : to.season == from.season + 1 && to.episode == 1
         }
 
         var hasPreviousEpisode: Bool {
@@ -283,6 +298,9 @@ struct PlayerFeature {
         case engine(PlayerEvent)
         case thumbnailsLoaded(WebVTT)
         case subtitleOptionsLoaded([SubtitleOption])
+        /// The subtitles found beside a downloaded file, then the chosen ones read.
+        case subtitleFilesFound([SubtitleFile])
+        case subtitleCuesLoaded(SubtitleCues?)
         case playbackPositionLoaded(Double?)
         /// The stream's length never came (a few seconds after the saved position): it resumes without it.
         case durationWaitExpired
@@ -366,7 +384,6 @@ struct PlayerFeature {
     let engine: PlayerEngine
 
     @Dependency(\.appRouter) var appRouter
-    @Dependency(\.saveWatchingStateUseCase) var saveWatchingStateUseCase
     @Dependency(\.getMovieThumbnailsUseCase) var getMovieThumbnailsUseCase
     @Dependency(\.getMovieVideoUseCase) var getMovieVideoUseCase
     @Dependency(\.getSeriesSeasonsUseCase) var getSeriesSeasonsUseCase
@@ -439,6 +456,17 @@ struct PlayerFeature {
 
             case let .subtitleOptionsLoaded(options):
                 state.subtitlesOptions = options
+
+                return .none
+
+            case let .subtitleFilesFound(files):
+                state.subtitleFiles = files
+                state.subtitlesOptions = files.map { SubtitleOption(tag: $0.name, displayName: $0.name) }
+
+                return readSubtitles(state)
+
+            case let .subtitleCuesLoaded(cues):
+                state.subtitleCues = cues
 
                 return .none
 
@@ -575,8 +603,12 @@ struct PlayerFeature {
             case let .subtitlesSelected(language):
                 state.subtitles = language
 
-                return .merge(noteActivity(&state), perform { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] engine in
-                    guard await engine.selectSubtitles(language) else { return }
+                let isOffline = state.offline != nil
+
+                return .merge(noteActivity(&state), isOffline ? readSubtitles(state) : .none, perform { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] engine in
+                    if !isOffline {
+                        guard await engine.selectSubtitles(language) else { return }
+                    }
 
                     try? await database.write { db in
                         try SelectPosition

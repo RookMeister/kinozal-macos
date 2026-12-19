@@ -80,9 +80,7 @@ extension PlayerFeature {
         let deliver: @Sendable () async -> Void = {
             await Self.saveHistory(historyPosition, duration: duration, voiceActing: voiceActing, season: season, episode: episode)
 
-            guard Defaults[.isLoggedIn] else { return }
-
-            _ = try? await saveWatchingStateUseCase(voiceActing: voiceActing, season: season, episode: episode, position: position, total: total)
+            await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode, position: position, total: total))
         }
 
         if outlivesWindow {

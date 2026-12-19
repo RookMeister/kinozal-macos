@@ -258,7 +258,7 @@ struct AppFeature {
                 }
 
             case .loggedOut(.success(true)):
-                return .none
+                return .run { _ in await SiteMarks.shared.forgetAll() }
 
             case .loggedOut(.success(false)):
                 state.alert = .error()

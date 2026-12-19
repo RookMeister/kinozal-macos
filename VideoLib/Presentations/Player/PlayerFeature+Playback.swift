@@ -7,7 +7,7 @@ import SwiftUI
 // Starting, resuming and switching what plays: episodes, voice-overs, jumps.
 extension PlayerFeature {
     func setup(_ state: inout State, seek: Double?, isPlaying: Bool) -> Effect<Action> {
-        guard let urls = state.movie.getClosestTo(quality: state.quality)?.compactMap(\.hls), !urls.isEmpty else { return .none }
+        guard let urls = state.movie.getClosestTo(quality: state.quality)?.compactMap({ $0.isFileURL ? $0 : $0.hls }), !urls.isEmpty else { return .none }
 
         state.pendingSeek = seek
         state.playsAfterSetup = isPlaying
@@ -110,6 +110,17 @@ extension PlayerFeature {
 
         resetState(&state)
 
+        if let offline = state.offline {
+            let result: Result<MovieVideo, any Error> = offline.file(season, episode).map { .success($0.movie) } ?? .failure(CocoaError(.fileNoSuchFile))
+            if let quality = offline.file(season, episode)?.quality { state.quality = quality }
+
+            return .merge(report, dropVoice, .run { [engine] send in
+                await engine.reset()
+                await send(.trackLoaded(season, episode, result))
+            }
+            .cancellable(id: CancelID.track, cancelInFlight: true))
+        }
+
         return .merge(report, dropVoice, .run { [engine, voiceActing = state.voiceActing, favs = state.favs] send in
             await engine.reset()
 
@@ -118,6 +129,15 @@ extension PlayerFeature {
             await send(.trackLoaded(season, episode, result))
         }
         .cancellable(id: CancelID.track, cancelInFlight: true))
+    }
+
+    /// The chosen subtitles of a downloaded file, read for the player to draw (none chosen: none).
+    func readSubtitles(_ state: State) -> Effect<Action> {
+        .run { [url = state.subtitleFiles.first { $0.name == state.subtitles }?.url] send in
+            let cues = url.flatMap { try? Data(contentsOf: $0) }.map { SubtitleCues(String(decoding: $0, as: UTF8.self)) }
+
+            await send(.subtitleCuesLoaded(cues))
+        }
     }
 
     /// The other voice-over's stream for what's on. For a series, its seasons first: if it lacks this episode, it
@@ -179,6 +199,8 @@ extension PlayerFeature {
         state.error = nil
         state.nextTimer = nil
         state.subtitlesOptions = []
+        state.subtitleFiles = []
+        state.subtitleCues = nil
         state.isLoading = true
         state.thumbnails = nil
         state.duration = .greatestFiniteMagnitude

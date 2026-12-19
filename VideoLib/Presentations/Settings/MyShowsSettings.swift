@@ -193,6 +193,7 @@ struct MyShowsSettings: View {
         case let .scrobbled(match): "Отмечено просмотренным\(matchNote(match))"
         case let .started(match): "Смотрите сейчас\(matchNote(match))"
         case let .failed(message): message
+        case .waiting: "Отметится, когда MyShows станет доступен"
         }
     }
 
@@ -211,6 +212,7 @@ struct MyShowsSettings: View {
         case .scrobbled: "checkmark.circle.fill"
         case .started: "play.circle"
         case .failed: "exclamationmark.triangle.fill"
+        case .waiting: "clock"
         }
     }
 
@@ -219,6 +221,7 @@ struct MyShowsSettings: View {
         case let .scrobbled(match): match == "none" || match == "ambiguous" ? .warning : .good
         case let .started(match): match == "none" ? .warning : .quiet
         case .failed: .bad
+        case .waiting: .quiet
         }
     }
 }

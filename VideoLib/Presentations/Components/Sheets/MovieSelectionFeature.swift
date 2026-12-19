@@ -492,6 +492,7 @@ struct MovieSelectionFeature {
         let id = PlayerPosition.ID(id: acting.voiceId, acting: acting.translatorId, season: season?.seasonId, episode: episode?.episodeId)
         // The player's real length where it saved one, else the site's; a guess when neither is known.
         let duration = state.durations[key] ?? state.nominalDuration ?? 45 * 60
+        let unmarkedKey = state.details.map { MyShowsItem(details: $0, season: season, episode: episode, acting: acting).sessionKey }
         let myShowsItem = watched ? state.details.map { MyShowsItem(details: $0, season: season, episode: episode, acting: acting) } : nil
 
         state.positions[key] = watched ? PlayerFeature.watchedMark : nil
@@ -504,6 +505,11 @@ struct MovieSelectionFeature {
         return .run { send in
             if let myShowsItem {
                 Task.detached { await MyShowsScrobbler.shared.markWatched(myShowsItem) }
+            }
+            if !watched {
+                // Watched offline and not sent yet: it isn't watched any more.
+                if let unmarkedKey { await MyShowsScrobbler.shared.forget(sessionKey: unmarkedKey) }
+                await SiteMarks.shared.forget(titleId: id.id, season: id.season, episode: id.episode)
             }
 
             try? await database.write { db in
@@ -536,7 +542,7 @@ struct MovieSelectionFeature {
             let site = await SiteWatchedQueue.shared.run { () async -> Bool? in
                 guard Defaults[.isLoggedIn] else { return nil }
                 if watched {
-                    _ = try? await SaveWatchingStateUseCase()(voiceActing: acting, season: season, episode: episode, position: total, total: total)
+                    await SiteMarks.shared.report(SiteMark(acting: acting, season: season, episode: episode, position: total, total: total))
                 }
                 guard let filmId else { return nil }
                 return await SiteWatchedQueue.tick(titleId: filmId, to: watched)
