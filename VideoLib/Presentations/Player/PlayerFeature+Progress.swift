@@ -80,6 +80,8 @@ extension PlayerFeature {
         let viewed = ViewingLog.Item(path: state.myShowsTitle.siteId, name: state.name, poster: state.poster, acting: voiceActing, season: season, episode: episode)
         let deliver: @Sendable () async -> Void = {
             let filmEnded = await ViewingLog.record(viewed, position: Double(position), duration: duration, finished: historyPosition == Self.watchedMark)
+            // On disk before anything is sent: the site may not answer before the app quits.
+            if filmEnded { WatchLibrary.keepTick(viewed.titleId, true) }
             await Self.saveHistory(historyPosition, duration: duration, voiceActing: voiceActing, season: season, episode: episode)
 
             await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode, position: position, total: total))

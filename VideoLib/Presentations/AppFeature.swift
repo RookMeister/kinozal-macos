@@ -296,8 +296,7 @@ struct AppFeature {
                 state.seriesUpdates = SeriesUpdatesFeature.State()
                 Defaults[.seenReleases] = nil
                 Defaults[.titleMarks] = [:]
-                Defaults[.siteList] = []
-                Defaults[.waitingTicks] = [:]
+                WatchLibrary.forgetSite()
                 SiteList.forget()
 
                 // Signed in or out: Home's banner, rows and «Продолжить просмотр» are different now (the site may

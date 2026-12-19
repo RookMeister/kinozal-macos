@@ -160,12 +160,14 @@ expect(viewingStep(seen(1400, true, hoursAgo: 30), 900), .start, "viewing: days 
 expect(viewingStep(seen(0, true, hoursAgo: 0, site: true), 45), .replace, "viewing: the site's line of today")
 expect(viewingStep(seen(0, true, hoursAgo: 72, site: true), 45), .start, "viewing: the site's line of another day stays")
 
-// The library: this Mac's journal first, the site's card for the rest.
-expect(LibraryRule.usesOwn(today, site: day(-1), samePlace: false), true, "library: played here last")
-expect(LibraryRule.usesOwn(today, site: today, samePlace: false), true, "library: the same day, this Mac decides")
-expect(LibraryRule.usesOwn(day(-3), site: day(-1), samePlace: false), false, "library: watched further elsewhere since")
-expect(LibraryRule.usesOwn(day(-3), site: day(-1), samePlace: true), true, "library: the site heard of it later")
+// The library: a mark that waited doesn't take the site back.
 let (at20, at21, at19) = (EpisodePlace(season: 2, episode: 20), EpisodePlace(season: 2, episode: 21), EpisodePlace(season: 2, episode: 19))
+expect(LibraryRule.isOutdated(day(-1), place: at21, site: today, sitePlace: at20), true, "library: the site is a day later")
+expect(LibraryRule.isOutdated(today, place: at20, site: today, sitePlace: at21), true, "library: the same day, the site is further")
+expect(LibraryRule.isOutdated(today, place: at21, site: today, sitePlace: at20), false, "library: the same day, this Mac is further")
+expect(LibraryRule.isOutdated(today, place: at20, site: day(-1), sitePlace: at21), false, "library: watched here after the site")
+expect(LibraryRule.isOutdated(today, place: nil, site: today, sitePlace: nil), false, "library: a film the same day")
+expect(LibraryRule.isOutdated(today, place: at20, site: nil, sitePlace: nil), false, "library: the site doesn't say")
 expect(LibraryRule.left("смотреть ещё 69 серий во 2 сезоне", site: at20, own: at21), "смотреть ещё 68 серий во 2 сезоне", "library: one fewer left")
 expect(LibraryRule.left("смотреть ещё 1 серию", site: at20, own: at21), nil, "library: the last one watched here")
 expect(LibraryRule.left(nil, site: at20, own: at19), "смотреть ещё 1 серию", "library: the site is a step ahead")

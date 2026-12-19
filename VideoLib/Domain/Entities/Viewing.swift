@@ -53,13 +53,12 @@ extension Viewing {
     }
 
     var end: Date { Date(timeIntervalSince1970: endedAt) }
-    var start: Date? { startedAt.map { Date(timeIntervalSince1970: $0) } }
     var movie: MovieSimple { MovieSimple(movieId: path, name: name, poster: poster) }
 
     /// «2 сезон, 5 серия · Дубляж».
     var detail: String {
         func numbered(_ name: String, _ word: String) -> String { name.first?.isNumber == true ? "\(name) \(word)" : name }
         let place = isSeries ? "\(numbered(season, "сезон")), \(numbered(episode, "серия"))" : nil
-        return [place, voice.trimmingCharacters(in: CharacterSet(charactersIn: "() "))].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return [place, voice.withoutBrackets].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

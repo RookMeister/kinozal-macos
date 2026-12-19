@@ -150,7 +150,7 @@ struct MovieSelectionFeature {
             if details?.series != nil, watchedHere.knows(selectedActing?.voiceId), let season = selectedSeason, let episode = selectedEpisode {
                 return isWatched(season, episode)
             }
-            if details?.series == nil, let id = selectedActing?.voiceId, watchedHere.films.contains(id) { return true }
+            if details?.series == nil, siteWatched == nil, let id = selectedActing?.voiceId, watchedHere.films.contains(id) { return true }
             if details?.series == nil, siteWatched != true, let position = positions[Self.positionKey(nil, nil)] { return isFinished(position) }
             if let siteWatched { return siteWatched || (details?.series != nil && watchedPlace != nil) }
             if let season = selectedSeason, let episode = selectedEpisode { return isWatched(season, episode) }
@@ -205,7 +205,6 @@ struct MovieSelectionFeature {
         /// The window is in front again (the player was closed, say): where things were left, read again.
         case refreshPositions
         case positionsRefreshed(SavedPlaces, SelectPosition?)
-        case rememberSelection
         /// КиноЗал: marks an episode (nil, nil: the film) watched without playing it, or takes the mark back — on this
         /// Mac and on the site.
         case setWatched(Bool, MovieSeason?, MovieEpisode?)
@@ -229,7 +228,6 @@ struct MovieSelectionFeature {
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.getMovieVideoUseCase) private var getMovieVideoUseCase
     @Dependency(\.getSeriesSeasonsUseCase) private var getSeriesSeasonsUseCase
-    @Dependency(\.saveWatchingStateUseCase) private var saveWatchingStateUseCase
     @Dependency(\.defaultDatabase) private var database
     @Dependency(\.appRouter) private var appRouter
     @Dependency(\.dismiss) private var dismiss
@@ -473,32 +471,9 @@ struct MovieSelectionFeature {
 
             case let .setWatched(watched, season, episode):
                 return setWatched(watched, season, episode, state: &state)
-
-            case .rememberSelection:
-                guard let selectedActing = state.selectedActing else { return .none }
-
-                return .run { [selectedSeason = state.selectedSeason, selectedEpisode = state.selectedEpisode] _ in
-                    if Defaults[.isLoggedIn] {
-                        _ = try? await saveWatchingStateUseCase(voiceActing: selectedActing, season: selectedSeason, episode: selectedEpisode)
-                    }
-
-                    try? await database.write { db in
-                        try SelectPosition
-                            .upsert {
-                                SelectPosition.Draft(
-                                    id: selectedActing.voiceId,
-                                    acting: selectedActing.translatorId,
-                                    season: selectedSeason?.seasonId,
-                                    episode: selectedEpisode?.episodeId
-                                )
-                            }
-                            .execute(db)
-                    }
-                }
             }
         }
     }
-
 
     /// The title's tick as the site has it now (in turn with any being set).
     private static func readSiteWatched(_ titleId: String) async -> Bool? {

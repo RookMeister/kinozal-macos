@@ -55,7 +55,8 @@ enum ViewingLog {
             case .start: viewing = new(item, at: now, source: .player)
             case .resume, .replace: viewing = last ?? new(item, at: now, source: .player)
             }
-            if step != .resume { viewing.startedAt = started }
+            // Gone on with another day: from when it was this time.
+            if step != .resume || now.timeIntervalSince(viewing.end) > 6 * 3600 { viewing.startedAt = started }
             viewing.path = item.path
             viewing.name = item.name
             viewing.poster = item.poster
@@ -77,17 +78,16 @@ enum ViewingLog {
     static func mark(_ item: Item, watched: Bool, duration: Double, now: Date = .now) async {
         try? await database.write { db in
             if watched {
-                var viewing = try last(item.titleId, item.season, item.episode, db) ?? new(item, at: now, source: .manual)
-                guard !viewing.finished else { return }
-                viewing.endedAt = now.timeIntervalSince1970
+                guard try last(item.titleId, item.season, item.episode, db)?.finished != true else { return }
+                // A line of its own: the mark taken off, what was really played is as it was.
+                var viewing = new(item, at: now, source: .manual)
                 viewing.position = duration
                 viewing.duration = duration
                 viewing.finished = true
-                viewing.source = .manual
                 try save(viewing, db)
             } else {
                 for var viewing in try rows(item.titleId, item.season, item.episode, db) where viewing.finished {
-                    if viewing.source == .player { viewing.finished = false } else { viewing.isDeleted = true }
+                    if viewing.source == .player || viewing.source == .mac { viewing.finished = false } else { viewing.isDeleted = true }
                     try save(viewing, db)
                 }
             }
@@ -98,12 +98,12 @@ enum ViewingLog {
     static func markFilm(_ movie: MovieWatchLater, id: String, watched: Bool) async {
         let acting = MovieVoiceActing(name: "", voiceId: id, translatorId: "", isCamrip: "0", isAds: "0", isDirector: "0", isPremium: false, isSelected: true, url: nil)
         await mark(Item(path: movie.watchLaterId, name: movie.name, poster: movie.cover, acting: acting, season: nil, episode: nil), watched: watched, duration: 0)
-        guard !watched else { return }
-        // Where it was left says «played to its end» too.
-        try? await database.write { db in
-            try PlayerPosition.where { $0.id.id.eq(id) && $0.id.season.eq("") && $0.id.episode.eq("") }.delete().execute(db)
-            try WatchHistory.where { $0.id.eq(id) && $0.season.eq("") && $0.episode.eq("") }.delete().execute(db)
-        }
+        if !watched { await forgetPlaces(id) }
+    }
+
+    /// Where a film no longer watched was left: that says «played to its end» too.
+    static func forgetPlaces(_ id: String) async {
+        try? await database.write { db in try WatchHistory.forget(id, in: db) }
     }
 
     /// From the site's list: what this Mac played before there was a journal (its history has no names, the list does),
@@ -113,7 +113,11 @@ enum ViewingLog {
         let names = Defaults[.actingNames]
         try? await database.write { db in
             var known: Set<[String]> = []
-            for viewing in try Viewing.fetchAll(db) { known.insert([viewing.titleId, viewing.season, viewing.episode]) }
+            var lastHere: [String: Date] = [:]
+            for viewing in try Viewing.fetchAll(db) {
+                known.insert([viewing.titleId, viewing.season, viewing.episode])
+                if viewing.source != .site, !viewing.isDeleted { lastHere[viewing.titleId] = max(viewing.end, lastHere[viewing.titleId] ?? .distantPast) }
+            }
             let played = Dictionary(try WatchHistory.fetchAll(db).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
             for movie in list where !movie.isFromBookmarks {
@@ -134,10 +138,11 @@ enum ViewingLog {
                 guard place != nil || (movie.watched && !movie.isSeries), let day = movie.day(now: now), cleared.map({ day > $0 }) ?? true else { continue }
                 let (season, episode) = (place.map { "\($0.season)" } ?? "", place.map { "\($0.episode)" } ?? "")
                 guard known.insert([titleId, season, episode]).inserted else { continue }
-                let voice = movie.watchingInfo.firstMatch(of: #/\(([^)]+)\)/#).map { String($0.1) } ?? ""
+                // Watched elsewhere later the same day: after what was watched here.
+                let after = lastHere[titleId].flatMap { $0 > day && Calendar.current.isDate($0, inSameDayAs: day) && !WatchLibrary.isAhead(titleId) ? $0 : nil }
                 try save(Viewing(
                     id: UUID().uuidString, titleId: titleId, path: movie.watchLaterId, name: movie.name, poster: movie.cover,
-                    acting: "", voice: voice, season: season, episode: episode, startedAt: nil, endedAt: day.timeIntervalSince1970,
+                    acting: "", voice: movie.voice ?? "", season: season, episode: episode, startedAt: nil, endedAt: after.map { $0.timeIntervalSince1970 + 1 } ?? day.timeIntervalSince1970,
                     position: 0, duration: 0, finished: true, source: .site, isDeleted: false
                 ), db)
             }

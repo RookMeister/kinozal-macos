@@ -113,7 +113,7 @@ extension HomeFeature.NewEpisode {
 
     /// «5 сезон, 8 серия».
     static func place(of item: SeriesUpdateItem) -> String {
-        [item.season.trimmingCharacters(in: CharacterSet(charactersIn: "() ")), item.releasedEpisode.trimmingCharacters(in: .whitespacesAndNewlines)]
+        [item.season.withoutBrackets, item.releasedEpisode.trimmingCharacters(in: .whitespacesAndNewlines)]
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

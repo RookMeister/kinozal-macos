@@ -1,16 +1,17 @@
 import Defaults
 import Dependencies
+import Foundation
 
 /// The library (see `WatchLibrary`), with what the site has now.
 struct GetWatchingLaterMoviesUseCase {
     @Dependency(\.accountRepository) private var repository
 
     func callAsFunction() async throws -> [MovieWatchLater] {
+        let asked = Date.now
         do {
             let movies = try await repository.getWatchingLaterMovies()
             guard Defaults[.isLoggedIn] else { return movies }
-            await WatchLibrary.siteCame(movies)
-            SiteList.came()
+            if await WatchLibrary.siteCame(movies, asked: asked) { SiteList.came() }
         } catch {
             // Out of reach: what this Mac knows.
             let known = await WatchLibrary.current()

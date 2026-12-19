@@ -81,7 +81,7 @@ struct LocalWatched: Equatable, Sendable {
 
     /// «(Дубляж)», «Дубляж » → «дубляж».
     static func voiceKey(_ name: String) -> String {
-        name.trimmingCharacters(in: CharacterSet(charactersIn: "() ")).lowercased()
+        name.withoutBrackets.lowercased()
     }
 
     /// A title's voice-overs, by number: kept for «Новые серии».
@@ -166,8 +166,7 @@ struct SiteStop: Equatable, Sendable {
         var stops: [String: SiteStop] = [:]
         for movie in list where !movie.watched {
             guard let id = movie.watchLaterId.id, let place = movie.place else { continue }
-            let voice = movie.watchingInfo.firstMatch(of: #/\(([^)]+)\)/#).map { String($0.1) }
-            stops[id] = SiteStop(place: place, voice: voice)
+            stops[id] = SiteStop(place: place, voice: movie.voice)
         }
         return stops
     }

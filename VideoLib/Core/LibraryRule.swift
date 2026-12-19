@@ -3,11 +3,14 @@ import Foundation
 /// How the journal and the site's card of a title make one line of the library. Free of the rest of the app, so
 /// `scripts/tests` can check it.
 enum LibraryRule {
-    /// Whether this Mac's own last viewing says where you are, rather than the site's card: always, unless the site has
-    /// you on something else on a later day (watched on the TV since).
-    static func usesOwn(_ own: Date, site: Date?, samePlace: Bool, calendar: Calendar = .current) -> Bool {
-        guard let site, !samePlace else { return true }
-        return calendar.startOfDay(for: site) <= calendar.startOfDay(for: own)
+    /// A mark that waited for a connection, when the site has moved on since: sent now, it would take the site back.
+    /// The site gives only the day, so within one the further episode stands.
+    static func isOutdated(_ date: Date, place: EpisodePlace?, site: Date?, sitePlace: EpisodePlace?, calendar: Calendar = .current) -> Bool {
+        guard let site else { return false }
+        let (marked, known) = (calendar.startOfDay(for: date), calendar.startOfDay(for: site))
+        guard marked == known else { return marked < known }
+        guard let place, let sitePlace else { return false }
+        return place < sitePlace
     }
 
     /// There is more to watch, how much isn't known.

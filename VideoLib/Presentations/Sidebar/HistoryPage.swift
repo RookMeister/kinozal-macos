@@ -128,17 +128,13 @@ private struct ViewingRow: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(KP.surface))
     }
 
-    /// «13:36–14:00 · досмотрено», «14:20 · отмечено вручную», «остановились на 12:34 из 23:39».
+    /// «14:00 · досмотрено», «14:20 · отмечено вручную», «остановились на 12:34 из 23:39».
     private var facts: String {
         let how = viewing.finished ? "досмотрено" : viewing.duration > 0 ? "остановились на \(clock(viewing.position)) из \(clock(viewing.duration))" : "не досмотрено"
         switch viewing.source {
         case .site: return "С сайта, время неизвестно"
         case .manual: return "\(time(viewing.end)) · отмечено вручную"
-        case .mac: return "\(time(viewing.end)) · \(how)"
-        case .player:
-            guard let start = viewing.start else { return "\(time(viewing.end)) · \(how)" }
-            let sameDay = Calendar.current.isDate(start, inSameDayAs: viewing.end)
-            return "\(sameDay ? "" : "\(ReleaseDay.past(start, now: .now)), ")\(time(start))–\(time(viewing.end)) · \(how)"
+        case .mac, .player: return "\(time(viewing.end)) · \(how)"
         }
     }
 

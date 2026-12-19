@@ -1,5 +1,6 @@
 import Alamofire
 import Defaults
+import Dependencies
 import Foundation
 
 /// How far an episode or film got, on its way to the site.
@@ -40,6 +41,11 @@ actor SiteMarks {
 
     /// Not sent for this long: no longer news.
     static let lifetime: TimeInterval = 60 * 60 * 24 * 60
+
+    /// Older than this, it waited: the site may have moved on.
+    private static let live: TimeInterval = 120
+
+    @Dependency(\.accountRepository) private var repository
 
     private var running: Task<Void, Never>?
     private var again = false
@@ -96,13 +102,29 @@ actor SiteMarks {
 
         // A title whose mark the site couldn't take now: its later ones wait too, or the older would come out on top.
         var held: Set<String> = []
+        // The site's list, asked for once and only for marks that had to wait.
+        var siteList: [MovieWatchLater]?
         for mark in Defaults[.waitingSiteMarks] where !held.contains(mark.acting.voiceId) {
             // Replaced by a newer one or forgotten meanwhile.
             guard Defaults[.waitingSiteMarks].contains(mark) else { continue }
 
+            if mark.date.timeIntervalSinceNow < -Self.live {
+                if siteList == nil { siteList = try? await repository.getWatchingLaterMovies() }
+                guard let siteList else { held.insert(mark.acting.voiceId); continue }
+                // Watched further elsewhere meanwhile: the site stays where it is.
+                if let card = siteList.first(where: { $0.watchLaterId.id == mark.acting.voiceId }),
+                   LibraryRule.isOutdated(mark.date, place: EpisodePlace(season: mark.season?.seasonId ?? "", episode: mark.episode?.episodeId ?? ""), site: card.day(now: .now), sitePlace: card.place)
+                {
+                    Defaults[.waitingSiteMarks].removeAll { $0 == mark }
+                    SiteList.forget()
+                    continue
+                }
+            }
+
             if mark.date.timeIntervalSinceNow > -Self.lifetime {
                 do {
                     _ = try await SaveWatchingStateUseCase()(voiceActing: mark.acting, season: mark.season, episode: mark.episode, position: mark.position, total: mark.total)
+                    Defaults[.sentMarks][mark.acting.voiceId] = Date.now.timeIntervalSince1970
                 } catch {
                     switch Self.verdict(error) {
                     case .unreachable: return

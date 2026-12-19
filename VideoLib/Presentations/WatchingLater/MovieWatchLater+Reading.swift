@@ -45,6 +45,9 @@ extension MovieWatchLater {
     /// Where you are, from «1 сезон 7 серия (Дубляж)»; nil for a film.
     var place: EpisodePlace? { EpisodePlace(watchingInfo) }
 
+    /// Its voice-over, from the same line.
+    var voice: String? { watchingInfo.firstMatch(of: #/\(([^)]+)\)/#).map { String($0.1) } }
+
     /// «смотреть ещё 12 серий в 2 сезоне» → «Ещё 12 серий»; «смотреть следующий 4 сезон», «доступен 2 сезон от …» →
     /// «След. 4 сезон».
     var episodesLeft: String? {

@@ -8,31 +8,64 @@ extension Defaults.Keys {
     static let siteList = Key<[MovieWatchLater]>("site_list", default: [])
     /// «Просмотрен» set or taken back here, by the title's number, until the site has it too.
     static let waitingTicks = Key<[String: Bool]>("waiting_ticks", default: [:])
+    /// How many times the site's list came without a title waiting for its tick.
+    static let tickTries = Key<[String: Int]>("tick_tries", default: [:])
+    /// When the site took a title's last place (since 1970), until its list is asked for again: the one kept is older.
+    static let sentMarks = Key<[String: Double]>("sent_marks", default: [:])
+    /// When the kept list was asked for (since 1970).
+    static let siteListAt = Key<Double>("site_list_at", default: 0)
+    /// Films whose «Просмотрен» was taken back on the site, and when: what was played here before doesn't count.
+    static let untickedFilms = Key<[String: Double]>("unticked_films", default: [:])
     /// Taken off the lists, and when (since 1970): back once it's watched again. The journal keeps its viewings.
     static let removedTitles = Key<[String: Double]>("removed_titles", default: [:])
 }
 
 extension MovieWatchLater: Defaults.Serializable {}
 
-/// The library: what this Mac's journal of viewings says, the site's list filling in the rest (titles never played
-/// here, how many episodes are left, years). The two are kept the same: what's watched here goes to the site, what's
-/// watched, ticked or taken off there comes here. Everything that shows the lists takes them from here.
+/// The library. The site decides where you are in a title, whether it's watched and whether it's on the lists; until it
+/// has heard what was watched here, this Mac does. The journal of viewings adds what the site doesn't keep: the time.
+/// Everything that shows the lists takes them from here.
 enum WatchLibrary {
     /// A title the journal has and the site's list doesn't.
     static let onlyHere = "journal"
+    private static let mostTries = 3
 
-    /// The site's list has just come: kept, and the journal takes from it what it lacks.
-    static func siteCame(_ list: [MovieWatchLater], now: Date = .now) async {
+    /// This Mac knows better than the kept list: a place of the title is on its way to the site, or got there since.
+    static func isAhead(_ id: String) -> Bool {
+        Defaults[.sentMarks][id] != nil || Defaults[.waitingSiteMarks].contains { $0.acting.voiceId == id }
+    }
+
+    /// The site's list has just come (`asked`: when it was asked for): kept, and the journal takes from it what it
+    /// lacks. false: a newer one is here already.
+    @discardableResult
+    static func siteCame(_ list: [MovieWatchLater], asked: Date, now: Date = .now) async -> Bool {
+        // One from the future: the clock was set back since.
+        let last = Defaults[.siteListAt]
+        guard asked.timeIntervalSince1970 >= last || last > now.timeIntervalSince1970 else { return false }
+        Defaults[.siteListAt] = asked.timeIntervalSince1970
+        Defaults[.sentMarks] = Defaults[.sentMarks].filter { $0.value > asked.timeIntervalSince1970 }
+
         let ids = Set(list.compactMap(\.watchLaterId.id))
-        // Taken off there (on the TV, say): off here. Many at once is rather a page that didn't come whole.
-        let gone = Defaults[.siteList].compactMap(\.watchLaterId.id).filter { !ids.contains($0) }
-        if !list.isEmpty, gone.count <= 5 {
-            for id in gone { remove(id, now: now) }
+        let before = Defaults[.siteList]
+        // Taken off there (on the TV, say): off here. The journal keeps it, and back in the list it's back here.
+        for id in before.compactMap(\.watchLaterId.id) where !ids.contains(id) && !isAhead(id) { remove(id, now: now) }
+        Defaults[.removedTitles] = Defaults[.removedTitles].filter { !ids.contains($0.key) }
+
+        // «Просмотрен» taken back there.
+        let ticked = Set(before.filter(\.watched).compactMap(\.watchLaterId.id))
+        for movie in list where !movie.isSeries {
+            guard let id = movie.watchLaterId.id else { continue }
+            if movie.watched {
+                if Defaults[.untickedFilms][id] != nil { Defaults[.untickedFilms][id] = nil }
+            } else if ticked.contains(id), Defaults[.waitingTicks][id] == nil, !isAhead(id) {
+                Defaults[.untickedFilms][id] = asked.timeIntervalSince1970
+                await ViewingLog.forgetPlaces(id)
+            }
         }
-        for id in Defaults[.removedTitles].keys where ids.contains(id) { Defaults[.removedTitles][id] = nil }
 
         Defaults[.siteList] = list.map { $0.with(date: $0.day(now: now).map(text) ?? $0.date) }
         await ViewingLog.adopt(list, now: now)
+        return true
     }
 
     /// The lists as they are now, without asking the site. Remembered for the pages (see `TitleMark`).
@@ -40,14 +73,21 @@ enum WatchLibrary {
         @Dependency(\.defaultDatabase) var database
         let viewings = (try? await database.read { db in try Viewing.where { !$0.isDeleted }.fetchAll(db) }) ?? []
         let list = merged(
-            site: Defaults[.siteList], viewings: viewings, ticks: Defaults[.waitingTicks], removed: Defaults[.removedTitles], now: now
+            site: Defaults[.siteList], viewings: viewings, ticks: Defaults[.waitingTicks], removed: Defaults[.removedTitles],
+            unticked: Defaults[.untickedFilms], isAhead: isAhead, now: now
         )
         TitleMark.save(list, now: now)
         return list
     }
 
-    static func merged(site: [MovieWatchLater], viewings: [Viewing], ticks: [String: Bool], removed: [String: Double], now: Date) -> [MovieWatchLater] {
+    private static func merged(
+        site: [MovieWatchLater], viewings: [Viewing], ticks: [String: Bool], removed: [String: Double],
+        unticked: [String: Double], isAhead: (String) -> Bool, now: Date
+    ) -> [MovieWatchLater] {
         let own = Dictionary(grouping: viewings.filter { $0.source != .site }, by: \.titleId)
+        func line(_ card: MovieWatchLater?, _ id: String) -> (movie: MovieWatchLater, at: Double) {
+            self.line(card, own: own[id] ?? [], tick: ticks[id], unticked: unticked[id] ?? 0, isAhead: isAhead(id), now: now)
+        }
         var lines: [(movie: MovieWatchLater, at: Double)] = []
         var seen: Set<String> = []
 
@@ -57,11 +97,9 @@ enum WatchLibrary {
                 continue
             }
             seen.insert(id)
-            lines.append(line(card, id: id, own: own[id] ?? [], tick: ticks[id], now: now))
+            lines.append(line(card, id))
         }
-        for (id, viewings) in own where !seen.contains(id) {
-            lines.append(line(nil, id: id, own: viewings, tick: ticks[id], now: now))
-        }
+        for id in own.keys where !seen.contains(id) { lines.append(line(nil, id)) }
 
         // As the site has it: by the last day watched, the ticked ones after the rest.
         return lines.enumerated()
@@ -77,7 +115,7 @@ enum WatchLibrary {
     }
 
     /// One of them must be there: the site's card or own viewings.
-    private static func line(_ card: MovieWatchLater?, id: String, own: [Viewing], tick: Bool?, now: Date) -> (movie: MovieWatchLater, at: Double) {
+    private static func line(_ card: MovieWatchLater?, own: [Viewing], tick: Bool?, unticked: Double, isAhead: Bool, now: Date) -> (movie: MovieWatchLater, at: Double) {
         let siteDay = card?.day(now: now)
         guard let last = own.max(by: { $0.endedAt < $1.endedAt }) else {
             var card = card!
@@ -85,17 +123,18 @@ enum WatchLibrary {
             return (card.with(date: shown(siteDay, now: now) ?? card.date), siteDay?.timeIntervalSince1970 ?? 0)
         }
 
-        // A film played to its end here is watched, whatever the site says.
-        let finishedFilm = own.filter { !$0.isSeries && $0.finished }.max { $0.endedAt < $1.endedAt }
+        // A film played to its end here is watched, unless its tick was taken back on the site since.
+        let finishedFilm = own.filter { !$0.isSeries && $0.finished && $0.endedAt > unticked }.max { $0.endedAt < $1.endedAt }
         let place = last.isSeries ? EpisodePlace(season: last.season, episode: last.episode) : nil
-        let usesOwn = LibraryRule.usesOwn(last.end, site: siteDay, samePlace: card.map { $0.place == place } ?? true)
-        let at = !usesOwn ? siteDay! : last.isSeries ? last.end : (finishedFilm ?? last).end
+        // At the same place the journal only knows the time better.
+        let usesOwn = isAhead || card.map { $0.place == place } ?? true
+        let at = !usesOwn ? siteDay ?? last.end : last.isSeries ? last.end : (finishedFilm ?? last).end
         let watched = tick ?? (card?.watched == true || finishedFilm != nil)
 
         var info = card?.watchingInfo ?? last.voice
         var left = card?.buttonText
         if usesOwn, let place, card?.place != place {
-            let voice = last.voice.trimmingCharacters(in: CharacterSet(charactersIn: "() "))
+            let voice = last.voice.withoutBrackets
             info = "\(place.season) сезон \(place.episode) серия" + (voice.isEmpty ? "" : " (\(voice))")
             left = card == nil ? LibraryRule.more : LibraryRule.left(left, site: card?.place, own: place)
         }
@@ -108,6 +147,11 @@ enum WatchLibrary {
 
     // MARK: Changes
 
+    /// Signed in or out: nothing of the last account's list is left.
+    static func forgetSite() {
+        Defaults.reset(.siteList, .siteListAt, .waitingTicks, .tickTries, .sentMarks, .untickedFilms)
+    }
+
     /// Off the lists.
     static func remove(_ id: String, now: Date = .now) {
         Defaults[.siteList].removeAll { $0.watchLaterId.id == id }
@@ -115,9 +159,15 @@ enum WatchLibrary {
         Defaults[.removedTitles][id] = now.timeIntervalSince1970
     }
 
+    /// «Просмотрен» kept on disk until the site has it.
+    static func keepTick(_ id: String, _ watched: Bool) {
+        Defaults[.waitingTicks][id] = watched
+        Defaults[.tickTries][id] = nil
+    }
+
     /// «Просмотрен» on a title: here at once, then on the site, now or when it can be reached.
     static func tick(_ id: String, _ watched: Bool) async {
-        Defaults[.waitingTicks][id] = watched
+        keepTick(id, watched)
         _ = await current()
         await sendTicks()
     }
@@ -128,14 +178,22 @@ enum WatchLibrary {
         @Dependency(\.accountRepository) var repository
         guard let list = try? await repository.getWatchingLaterMovies() else { return }
         for (id, watched) in Defaults[.waitingTicks] {
-            // Not in its list yet (its place is still on the way there): later.
-            guard let line = list.first(where: { $0.watchLaterId.id == id }) else { continue }
+            guard let line = list.first(where: { $0.watchLaterId.id == id }) else {
+                // Not in its list yet: later. Its place got there and it still isn't: the site won't have it.
+                if !Defaults[.waitingSiteMarks].contains(where: { $0.acting.voiceId == id }) {
+                    let tries = Defaults[.tickTries][id, default: 0] + 1
+                    Defaults[.tickTries][id] = tries < mostTries ? tries : nil
+                    if tries >= mostTries { Defaults[.waitingTicks][id] = nil }
+                }
+                continue
+            }
             if line.watched != watched {
                 guard (try? await repository.switchWatchedItem(item: line)) == true else { continue }
             }
-            if Defaults[.siteList].contains(where: { $0.watchLaterId.id == id }) {
-                if let index = Defaults[.siteList].firstIndex(where: { $0.watchLaterId.id == id }) { Defaults[.siteList][index].watched = watched }
-            }
+            if let index = Defaults[.siteList].firstIndex(where: { $0.watchLaterId.id == id }) { Defaults[.siteList][index].watched = watched }
+            // A list asked for before this has the old tick.
+            Defaults[.siteListAt] = Date.now.timeIntervalSince1970
+            Defaults[.tickTries][id] = nil
             // Pressed again meanwhile: that one goes next.
             if Defaults[.waitingTicks][id] == watched { Defaults[.waitingTicks][id] = nil }
         }

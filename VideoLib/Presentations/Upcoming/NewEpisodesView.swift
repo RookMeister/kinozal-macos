@@ -138,7 +138,7 @@ private struct UpdateRow: View {
                         .font(KP.font(14.5, item.tracked ? .bold : .medium))
                         .foregroundStyle(item.tracked ? KP.fg : KP.fg80)
                         .lineLimit(1)
-                    Text(verbatim: item.season.trimmingCharacters(in: CharacterSet(charactersIn: "() ")))
+                    Text(verbatim: item.season.withoutBrackets)
                         .font(KP.font(12.5))
                         .foregroundStyle(KP.fg38)
                         .lineLimit(1)
@@ -150,7 +150,7 @@ private struct UpdateRow: View {
                         .foregroundStyle(KP.fg70)
                         .multilineTextAlignment(.trailing)
                     if !item.chosenVoiceActing.isEmpty {
-                        Text(verbatim: item.chosenVoiceActing.trimmingCharacters(in: CharacterSet(charactersIn: "() ")))
+                        Text(verbatim: item.chosenVoiceActing.withoutBrackets)
                             .font(KP.font(11.5, .semibold))
                             .foregroundStyle(item.isChosenVoiceActingPremium ? KP.fg : KP.fg55)
                             .padding(.horizontal, item.isChosenVoiceActingPremium ? 7 : 0)
