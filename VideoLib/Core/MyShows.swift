@@ -1,7 +1,5 @@
 import Defaults
 import Foundation
-import Security
-import Synchronization
 
 // КиноЗал → MyShows: автоотметки просмотренного через Scrobble API (https://myshows.me/scrobble, нужен MyShows PRO).
 // Плеер сообщает, что идёт и докуда досмотрено; от 80% MyShows считает просмотр досмотренным. Запись ждёт
@@ -12,8 +10,6 @@ extension Defaults.Keys {
     static let myShowsScrobble = Key<Bool>("myshows_scrobble", default: true)
     /// Кнопка «Отметить просмотренным» отмечает и в MyShows.
     static let myShowsMarkButton = Key<Bool>("myshows_mark_button", default: true)
-    /// The token was moved out of the keychain (or there was none to move).
-    static let myShowsTokenMoved = Key<Bool>("myshows_token_moved", default: false)
 }
 
 // MARK: - Token
@@ -31,7 +27,6 @@ enum MyShowsToken {
     }
 
     static var value: String? {
-        moveOutOfKeychain()
         guard let file, let data = try? Data(contentsOf: file) else { return nil }
         let token = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return token.isEmpty ? nil : token
@@ -54,41 +49,6 @@ enum MyShowsToken {
     static func delete() {
         guard let file else { return }
         try? FileManager.default.removeItem(at: file)
-    }
-
-    // MARK: Moving out of the keychain
-
-    /// Versions up to 1.0.1 kept the token in the login keychain. Moved once: the keychain may ask one last time.
-    private static let keychainService = "\(Bundle.main.bundleIdentifier ?? "com.kinozal.mac").myshows"
-    private static let keychainAccount = "scrobble-token"
-    private static let moveTried = Mutex(false)
-
-    private static func moveOutOfKeychain() {
-        guard !Defaults[.myShowsTokenMoved] else { return }
-        let first = moveTried.withLock { tried in
-            defer { tried = true }
-            return !tried
-        }
-        guard first else { return }
-        defer { Defaults[.myShowsTokenMoved] = true }
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return }
-        let token = String(decoding: data, as: UTF8.self)
-        guard !token.isEmpty, save(token) else { return }
-
-        SecItemDelete([
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount,
-        ] as CFDictionary)
     }
 
     /// The API takes ASCII only: a token copied with a Cyrillic letter in it is caught here, with a clear message.
