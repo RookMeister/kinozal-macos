@@ -64,9 +64,8 @@ extension MovieSelectionFeature {
         return episodeChanged(&state)
     }
 
-    /// Where to go on in the chosen voice-over: the episode you stopped at, or once the player marked it watched to its
-    /// end, the next one (the next season's first after a season's last). Never on the site's length alone: episodes
-    /// run longer than it, and the rest of one would be skipped.
+    /// Where to go on in the chosen voice-over: the episode you stopped at, or once its card is ticked, the next one (the
+    /// next season's first after a season's last). Left partway on this Mac, it's still that one, ticked or not.
     func resumeTarget(_ state: State) -> (season: MovieSeason, episode: MovieEpisode)? {
         guard let point = state.openingPoint, let seasons = state.seasons,
               let seasonIndex = seasons.firstIndex(where: { $0.seasonId == point.season }),
@@ -76,9 +75,10 @@ extension MovieSelectionFeature {
         let season = seasons[seasonIndex]
         let episode = season.episodes[index]
 
-        guard let position = state.positions[State.positionKey(season, episode)], State.isPlayedToEnd(position) else {
-            return (season, episode)
-        }
+        let position = state.positions[State.positionKey(season, episode)] ?? 0
+        let isPartway = position >= 10 && !State.isPlayedToEnd(position)
+        guard !isPartway, state.isWatched(season, episode) else { return (season, episode) }
+
         if index + 1 < season.episodes.count {
             return (season, season.episodes[index + 1])
         }

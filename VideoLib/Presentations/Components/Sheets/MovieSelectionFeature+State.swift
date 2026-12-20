@@ -85,13 +85,16 @@ extension MovieSelectionFeature.State {
     /// КиноЗал: the banner's watched button — the title's tick on the site where it has one, else this Mac's mark
     /// on the film (or, for a series, on the chosen episode).
     var isTitleWatched: Bool {
+        // A series in the site's list: the whole of it. The chosen episode may well be watched while the season goes on
+        // (the last one out in this voice-over); its own card says so.
+        if details?.series != nil, let siteWatched { return siteWatched || watchedPlace != nil }
         // Played here: this Mac decides, as for the ticks.
         if details?.series != nil, watchedHere.knows(selectedActing?.voiceId), let season = selectedSeason, let episode = selectedEpisode {
             return isWatched(season, episode)
         }
         if details?.series == nil, siteWatched == nil, let id = selectedActing?.voiceId, watchedHere.films.contains(id) { return true }
         if details?.series == nil, siteWatched != true, let position = positions[Self.positionKey(nil, nil)] { return isFinished(position) }
-        if let siteWatched { return siteWatched || (details?.series != nil && watchedPlace != nil) }
+        if let siteWatched { return siteWatched }
         if let season = selectedSeason, let episode = selectedEpisode { return isWatched(season, episode) }
         guard details?.series == nil, let position = positions[Self.positionKey(nil, nil)] else { return false }
         return isFinished(position)
