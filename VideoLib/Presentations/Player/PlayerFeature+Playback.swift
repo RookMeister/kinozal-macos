@@ -62,18 +62,9 @@ extension PlayerFeature {
         }
 
         return .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] send in
-            let position = try? await database.read { db in
-                try PlayerPosition
-                    .where {
-                        $0.id.id.eq(voiceActing.voiceId) &&
-                            $0.id.acting.eq(voiceActing.translatorId) &&
-                            $0.id.season.eq(season?.seasonId ?? "") &&
-                            $0.id.episode.eq(episode?.episodeId ?? "")
-                    }
-                    .fetchOne(db)
-            }
+            let played = Viewing.latest(await ViewingLog.played(voiceActing.voiceId), acting: voiceActing.translatorId)
 
-            await send(.playbackPositionLoaded(position?.position))
+            await send(.playbackPositionLoaded(played[Viewing.itemKey(season?.seasonId, episode?.episodeId)]?.place))
         }
     }
 

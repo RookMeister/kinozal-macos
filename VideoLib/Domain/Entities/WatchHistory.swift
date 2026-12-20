@@ -1,28 +1,25 @@
 import Foundation
-import SQLiteData
 
-/// What this Mac last played of a title: the voice-over, season and episode, how far in and how long it runs. One row
-/// per title, written by the player every ~15 s, on pause and on closing; posters show it as a thin bar and «Продолжить
-/// просмотр» as «Осталось 42 мин».
-@Table("watch_history")
+/// What this Mac last played of a title: the voice-over, season and episode, how far in and how long it runs. The title's
+/// last viewing in the journal; posters show it as a thin bar and «Продолжить просмотр» as «Осталось 42 мин».
 struct WatchHistory: Identifiable, Hashable, Sendable {
     /// The title's number on the site (the one in its page's path).
     let id: String
     let acting: String
     let season: String
     let episode: String
-    /// Seconds in; `PlayerFeature.watchedMark` once watched (the credits reached or played to the end).
+    /// Seconds in; `ViewingRule.watched` once watched (the credits reached or played to the end).
     let position: Double
     /// The stream's real length, in seconds.
     let duration: Double
-    /// When it was written (seconds since 1970).
+    /// When it was last played (seconds since 1970).
     let updatedAt: Double
 }
 
 extension WatchHistory {
     /// How far in (0…1): from 30 s until it's watched, at least a sliver so the bar shows.
     var fraction: Double? {
-        guard position >= 30, position < PlayerFeature.watchedMark, duration > 0 else { return nil }
+        guard position >= 30, position < ViewingRule.watched, duration > 0 else { return nil }
         let fraction = position / duration
         return fraction < 0.985 ? Swift.max(0.04, fraction) : nil
     }
@@ -45,15 +42,16 @@ extension WatchHistory {
 }
 
 extension WatchHistory {
-    /// Everything this Mac keeps of a title: where each episode was left, and what was played last.
-    static func forget(_ titleId: String, in db: Database) throws {
-        try PlayerPosition
-            .where { $0.id.id.eq(titleId) }
-            .delete()
-            .execute(db)
-        try WatchHistory
-            .where { $0.id.eq(titleId) }
-            .delete()
-            .execute(db)
+    init(_ viewing: Viewing) {
+        self.init(
+            id: viewing.titleId, acting: viewing.acting, season: viewing.season, episode: viewing.episode,
+            position: viewing.place ?? 0, duration: viewing.duration, updatedAt: viewing.endedAt
+        )
+    }
+
+    /// By title number. `forgotten`: see `ViewingLog.forgetPlaces`.
+    static func byTitle(_ viewings: [Viewing], forgotten: [String: Double]) -> [String: WatchHistory] {
+        Dictionary(viewings.filter { $0.endedAt > 0 && $0.isPlayed(forgotten) }.map { ($0.titleId, $0) }) { $0.endedAt >= $1.endedAt ? $0 : $1 }
+            .mapValues(WatchHistory.init)
     }
 }

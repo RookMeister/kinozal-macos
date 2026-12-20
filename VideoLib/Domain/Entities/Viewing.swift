@@ -2,7 +2,8 @@ import Foundation
 import SQLiteData
 
 /// One viewing of a film or an episode: what, in which voice-over, from when to when and how far. The journal
-/// keeps every one of them; «История» shows each film and episode once.
+/// keeps every one of them; «История» shows each film and episode once. Where each was left and what was played last
+/// come from it too (see `place`, `WatchHistory`).
 @Table("viewings")
 struct Viewing: Identifiable, Hashable, Sendable, Codable {
     enum Source: String, Codable, Sendable, QueryBindable {
@@ -14,6 +15,9 @@ struct Viewing: Identifiable, Hashable, Sendable, Codable {
         case site
         /// From what this Mac kept before the journal: the time it was last played.
         case mac
+        /// Only where it was left: from before the journal (with no name, and `endedAt` 0 when the time isn't known), or
+        /// after a mere look. Not in «История» or the library.
+        case place
     }
 
     let id: String
@@ -41,10 +45,26 @@ struct Viewing: Identifiable, Hashable, Sendable, Codable {
 
 extension Viewing {
     var isSeries: Bool { !episode.isEmpty }
+    var itemKey: String { Self.itemKey(season, episode) }
+
+    static func itemKey(_ season: String?, _ episode: String?) -> String { "\(season ?? "")|\(episode ?? "")" }
+
+    /// Where to go on from (see `ViewingRule.place`).
+    var place: Double? { ViewingRule.place(position: position, duration: duration, finished: finished) }
+
+    /// Says where its title was left here: not from the site, and not before the title's places were forgotten.
+    func isPlayed(_ forgotten: [String: Double]) -> Bool {
+        !isDeleted && source != .site && (source == .place && endedAt == 0 ? forgotten[titleId] == nil : endedAt > forgotten[titleId] ?? 0)
+    }
+
+    /// The last of each film and episode in this voice-over, by `itemKey`: each voice-over has its own places.
+    static func latest(_ viewings: [Viewing], acting: String) -> [String: Viewing] {
+        Dictionary(viewings.filter { $0.acting == acting }.map { ($0.itemKey, $0) }) { $0.endedAt >= $1.endedAt ? $0 : $1 }
+    }
 
     /// Each film and episode once: when it was last watched to the end, else last left. In order, the latest first.
     static func oncePerItem(_ viewings: [Viewing]) -> [Viewing] {
-        Dictionary(grouping: viewings) { [$0.titleId, $0.season, $0.episode] }
+        Dictionary(grouping: viewings.filter { $0.source != .place }) { [$0.titleId, $0.season, $0.episode] }
             .values
             .compactMap { same in
                 (same.contains(where: \.finished) ? same.filter(\.finished) : same).max { $0.endedAt < $1.endedAt }

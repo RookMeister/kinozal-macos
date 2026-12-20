@@ -4,50 +4,8 @@ import Defaults
 import SQLiteData
 import SwiftUI
 
-// Where it was left: this Mac's history, the site's «Досмотреть» and MyShows.
+// Where it was left: the journal of viewings, the site's «Досмотреть» and MyShows.
 extension PlayerFeature {
-    /// Where this episode or film was left (or `watchedMark`), for this Mac: the player resumes there, and the title's
-    /// page offers «Продолжить» and ticks the episodes.
-    func savePosition(_ position: Double, duration: Double?, voiceActing: MovieVoiceActing, season: MovieSeason?, episode: MovieEpisode?) async {
-        try? await database.write { db in
-            try PlayerPosition
-                .upsert {
-                    PlayerPosition.Draft(
-                        id: PlayerPosition.ID(
-                            id: voiceActing.voiceId,
-                            acting: voiceActing.translatorId,
-                            season: season?.seasonId,
-                            episode: episode?.episodeId
-                        ),
-                        position: position,
-                        duration: duration
-                    )
-                }
-                .execute(db)
-        }
-    }
-
-    /// The title's row in this Mac's history (what was last played of it, how far, how long it runs): posters and
-    /// «Продолжить просмотр» show it. Written as often as the site hears, not every second.
-    static func saveHistory(_ position: Double, duration: Double, voiceActing: MovieVoiceActing, season: MovieSeason?, episode: MovieEpisode?) async {
-        @Dependency(\.defaultDatabase) var database
-        try? await database.write { db in
-            try WatchHistory
-                .upsert {
-                    WatchHistory.Draft(
-                        id: voiceActing.voiceId,
-                        acting: voiceActing.translatorId,
-                        season: season?.seasonId ?? "",
-                        episode: episode?.episodeId ?? "",
-                        position: position,
-                        duration: duration,
-                        updatedAt: Date().timeIntervalSince1970
-                    )
-                }
-                .execute(db)
-        }
-    }
-
     /// Tells the site how far this episode or film got (logged in only), so its «Досмотреть», the TV and the title's
     /// page pick up here. outlivesWindow: sent from closing, it finishes even though the player is gone.
     func reportProgress(_ state: State, position: Double? = nil, closesViewing: Bool = false, outlivesWindow: Bool = false) -> Effect<Action> {
@@ -66,24 +24,23 @@ extension PlayerFeature {
         let key = state.itemKey
 
         // The credits count as watched, as the player itself treats them next time.
-        let historyPosition = Double(position) >= state.duration - 90 ? Self.watchedMark : Double(position)
+        let isWatched = Double(position) >= state.duration - ViewingRule.credits
         let duration = state.duration
 
         // MyShows: the credits count as the end there too. Its own task: a newer report cancelling this one must not
         // cut a `/stop` short.
-        let percent = historyPosition == Self.watchedMark ? 100 : Double(position) / duration * 100
+        let percent = isWatched ? 100 : Double(position) / duration * 100
         let myShowsItem = state.myShowsItem
         let scrobble = Effect<Action>.run { _ in
             Task.detached { await MyShowsScrobbler.shared.progress(myShowsItem, percent: percent, final: closesViewing) }
         }
 
-        let viewed = ViewingLog.Item(path: state.myShowsTitle.siteId, name: state.name, poster: state.poster, acting: voiceActing, season: season, episode: episode)
+        let viewed = state.viewingItem
         let deliver: @Sendable () async -> Void = {
-            let filmEnded = await ViewingLog.record(viewed, position: Double(position), duration: duration, finished: historyPosition == Self.watchedMark)
+            let filmEnded = await ViewingLog.record(viewed, position: Double(position), duration: duration, finished: isWatched)
+            if closesViewing { ViewingLog.isPlaying(nil) }
             // On disk before anything is sent: the site may not answer before the app quits.
             if filmEnded { WatchLibrary.keepTick(viewed.titleId, true) }
-            await Self.saveHistory(historyPosition, duration: duration, voiceActing: voiceActing, season: season, episode: episode)
-
             await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode, position: position, total: total))
             if filmEnded { _ = await SiteWatchedQueue.shared.run { await WatchLibrary.tick(viewed.titleId, true) } }
         }
@@ -97,5 +54,12 @@ extension PlayerFeature {
             .run { _ in await deliver() }
                 .cancellable(id: CancelID.report(key), cancelInFlight: true)
         )
+    }
+}
+
+extension PlayerFeature.State {
+    /// What's on, for the journal.
+    var viewingItem: ViewingLog.Item {
+        .init(path: myShowsTitle.siteId, name: name, poster: poster, acting: voiceActing, season: season, episode: episode)
     }
 }

@@ -257,7 +257,6 @@ struct DataSettings: View {
     @Default(.isLoggedIn) private var isLoggedIn
 
     @Dependency(\.defaultDatabase) private var database
-    @FetchOne(PlayerPosition.count(), animation: .easeInOut) private var playerPositionsCount: Int = 0
     @FetchOne(SelectPosition.count(), animation: .easeInOut) private var selectPositionsCount: Int = 0
 
     @FetchOne(Viewing.where { !$0.isDeleted }.count(), animation: .easeInOut) private var viewingsCount: Int = 0
@@ -308,15 +307,15 @@ struct DataSettings: View {
         }
 
         SettingsGroup(title: "Просмотр") {
-            SettingsRow(title: "Места просмотра и история", subtitle: playerPositionsCount + viewingsCount == 0 ? "Пока пусто" : "Сохранено мест: \(playerPositionsCount). По ним работают «Продолжить просмотр», полоски прогресса и «История»") {
+            SettingsRow(title: "Места просмотра и история", subtitle: viewingsCount == 0 ? "Пока пусто" : "Сохранено записей: \(viewingsCount). По ним работают «Продолжить просмотр», полоски прогресса и «История»") {
                 Button {
                     confirmClearPositions = true
                 } label: {
                     Text(verbatim: "Очистить")
                 }
                 .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                .disabled(playerPositionsCount + viewingsCount == 0)
-                .opacity(playerPositionsCount + viewingsCount == 0 ? 0.45 : 1)
+                .disabled(viewingsCount == 0)
+                .opacity(viewingsCount == 0 ? 0.45 : 1)
             }
 
             HistoryCopySettings(count: viewingsCount)
@@ -338,8 +337,6 @@ struct DataSettings: View {
             Button(role: .destructive) {
                 Task.detached(priority: .utility) {
                     try? await database.write { db in
-                        try PlayerPosition.delete().execute(db)
-                        try WatchHistory.delete().execute(db)
                         try ViewingLog.clear(db)
                     }
                 }

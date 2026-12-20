@@ -146,6 +146,10 @@ struct DetailsComponentView: View {
             // The banner's trailer holds while the window is behind (a sheet, the player, another app).
             bannerTrailer?.hold("window", state != .key)
         }
+        // The player's last report may come just after that.
+        .modifier(PlayedHere(id: store.selection?.id.id) {
+            if controlActiveState == .key { refreshPositions() }
+        })
         .onChange(of: store.trailer, initial: true) { _, id in
             guard bannerTrailer == nil, let id, bannerTrailers else { return }
             let trailer = BannerTrailer(id: id)
@@ -473,4 +477,16 @@ struct DetailsComponentView: View {
 
 private final class FrameBox {
     var rect: CGRect = .zero
+}
+
+/// Says when the title's last viewing here changes. Reads the history itself, so the page isn't drawn again with it.
+private struct PlayedHere: ViewModifier {
+    let id: String?
+    let action: () -> Void
+
+    @Environment(\.kpWatchHistory) private var history
+
+    func body(content: Content) -> some View {
+        content.onChange(of: history[id]) { action() }
+    }
 }

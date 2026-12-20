@@ -59,7 +59,7 @@ enum WatchLibrary {
                 if Defaults[.untickedFilms][id] != nil { Defaults[.untickedFilms][id] = nil }
             } else if ticked.contains(id), Defaults[.waitingTicks][id] == nil, !isAhead(id) {
                 Defaults[.untickedFilms][id] = asked.timeIntervalSince1970
-                await ViewingLog.forgetPlaces(id)
+                ViewingLog.forgetPlaces(id, now: now)
             }
         }
 
@@ -84,7 +84,7 @@ enum WatchLibrary {
         site: [MovieWatchLater], viewings: [Viewing], ticks: [String: Bool], removed: [String: Double],
         unticked: [String: Double], isAhead: (String) -> Bool, now: Date
     ) -> [MovieWatchLater] {
-        let own = Dictionary(grouping: viewings.filter { $0.source != .site }, by: \.titleId)
+        let own = Dictionary(grouping: viewings.filter { $0.source != .site && $0.source != .place }, by: \.titleId)
         func line(_ card: MovieWatchLater?, _ id: String) -> (movie: MovieWatchLater, at: Double) {
             self.line(card, own: own[id] ?? [], tick: ticks[id], unticked: unticked[id] ?? 0, isAhead: isAhead(id), now: now)
         }

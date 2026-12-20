@@ -379,7 +379,7 @@ struct PlayerFeature {
 
     /// Saved instead of a position once an episode or film reaches its last 90 s (the credits) or plays to its end:
     /// the player starts it over next time, and the title's page ticks it and moves on to the next episode.
-    static let watchedMark = Double.greatestFiniteMagnitude
+    static let watchedMark = ViewingRule.watched
 
     let engine: PlayerEngine
 

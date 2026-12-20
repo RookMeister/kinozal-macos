@@ -68,10 +68,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         Downloader.shared.terminate()
 
-        // MyShows: a viewing past 80% that the player didn't get to close is closed before the app goes (a few seconds
+        // Where the player is, for the journal. MyShows: a viewing past 80% that the player didn't get to close is closed before the app goes (a few seconds
         // at most, so a slow network can't hold the quit up).
         let closed = DispatchSemaphore(value: 0)
         Task.detached {
+            await ViewingLog.recordPlaying()
             await MyShowsScrobbler.shared.closeOpenViewings()
             closed.signal()
         }
@@ -556,6 +557,27 @@ struct VideoLibApp: App {
                 t.column("isDeleted", .integer).notNull()
             }
             try db.create(index: "viewings_item", on: "viewings", columns: ["titleId", "season", "episode"], ifNotExists: true)
+        }
+
+        // Where things were left and what was played last come from the journal: the two former tables move into it. They
+        // stay as they were, unused, in case of going back to an earlier version.
+        migrator.registerMigration("v4") { db in
+            let columns = "(id, titleId, path, name, poster, acting, voice, season, episode, startedAt, endedAt, position, duration, finished, source, isDeleted)"
+            func move(_ table: String, id: String, endedAt: String) throws {
+                try db.execute(sql: """
+                INSERT OR IGNORE INTO viewings \(columns)
+                SELECT \(id), old.id, '', '', '', old.acting, '', old.season, old.episode, NULL, \(endedAt),
+                    CASE WHEN old.position >= 1e300 THEN COALESCE(old.duration, 0.0) ELSE old.position END,
+                    COALESCE(old.duration, 0.0), old.position >= 1e300, 'place', 0
+                FROM \(table) old
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM viewings v
+                    WHERE v.titleId = old.id AND v.season = old.season AND v.episode = old.episode AND v.acting = old.acting AND v.source != 'site'
+                )
+                """)
+            }
+            try move("watch_history", id: "'last|' || old.id", endedAt: "old.updatedAt")
+            try move("player_positions", id: "'place|' || old.id || '|' || old.acting || '|' || old.season || '|' || old.episode", endedAt: "0.0")
         }
 
         try migrator.migrate(database)

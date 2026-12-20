@@ -8,7 +8,7 @@ extension Defaults.Keys {
     static let actingNames = Key<[String: String]>("acting_names", default: [:])
 }
 
-/// What this Mac has watched: the episodes the player marked as played to the end (`PlayerFeature.watchedMark`), and
+/// What this Mac has watched: the episodes the player marked as played to the end (`ViewingRule.watched`), and
 /// for a series the episode last played, each in its voice-over. For a title it knows, it alone decides; the site's
 /// marks are only for titles never played here.
 struct LocalWatched: Equatable, Sendable {
@@ -96,29 +96,18 @@ struct LocalWatched: Equatable, Sendable {
     /// `titleIds`: only these titles (all, when nil).
     static func read(_ db: Database, titleIds: Set<String>? = nil) throws -> LocalWatched {
         var watched = LocalWatched()
-        for row in try PlayerPosition.fetchAll(db) where row.position >= PlayerFeature.watchedMark {
-            guard titleIds?.contains(row.id.id) ?? true,
-                  let place = EpisodePlace(season: row.id.season, episode: row.id.episode)
-            else { continue }
-            watched.episodes[row.id.id, default: []].insert(Mark(place: place, acting: row.id.acting))
-        }
-        for row in try WatchHistory.fetchAll(db) {
-            guard titleIds?.contains(row.id) ?? true, let place = EpisodePlace(season: row.season, episode: row.episode) else { continue }
-            watched.lastPlayed[row.id] = Mark(place: place, acting: row.acting)
-        }
-
-        // The journal: everything watched here to its end, kept through a second viewing left partway and a title taken
-        // off the lists.
+        let forgotten = Defaults[.placesForgottenAt]
         let viewings = try Viewing.where { !$0.isDeleted }.fetchAll(db).filter { titleIds?.contains($0.titleId) ?? true }
-        watched.films = Set(viewings.filter { !$0.isSeries && $0.finished }.map(\.titleId))
+        watched.films = Set(viewings.filter { !$0.isSeries && $0.finished && $0.source != .place }.map(\.titleId))
         for (id, all) in Dictionary(grouping: viewings.filter(\.isSeries), by: \.titleId) {
             func mark(_ viewing: Viewing) -> Mark? {
                 EpisodePlace(season: viewing.season, episode: viewing.episode).map { Mark(place: $0, acting: viewing.acting, voice: viewing.voice) }
             }
-            let (own, site) = (all.filter { $0.source != .site }, all.filter { $0.source == .site })
+            // The journal's own stay through a title taken off the lists; what's from before it doesn't.
+            let (own, site) = (all.filter { $0.source == .place ? $0.isPlayed(forgotten) : $0.source != .site }, all.filter { $0.source == .site })
             for mark in own.filter(\.finished).compactMap(mark) { watched.episodes[id, default: []].insert(mark) }
-            let last = own.max { $0.endedAt < $1.endedAt }
-            if watched.lastPlayed[id] == nil { watched.lastPlayed[id] = last.flatMap(mark) }
+            let last = own.filter { $0.endedAt > 0 }.max { $0.endedAt < $1.endedAt }
+            watched.lastPlayed[id] = last.flatMap(mark)
 
             // Watched elsewhere since: that counts too. A title never played here is left to the site's own marks.
             guard watched.knows(id) else { continue }

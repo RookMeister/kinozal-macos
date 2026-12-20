@@ -2,9 +2,13 @@ import Defaults
 import Dependencies
 import Foundation
 import SQLiteData
+import Synchronization
 
 extension Defaults.Keys {
     /// «Очистить»: what the site has from before that isn't taken into the journal again.
+    /// By title number, when it was taken off the lists (or a film's tick, on the site): where it was left before
+    /// that doesn't count, though the journal keeps the viewings.
+    static let placesForgottenAt = Key<[String: Double]>("places_forgotten_at", default: [:])
     static let viewingsClearedAt = Key<Date?>("viewings_cleared_at", default: nil)
 }
 
@@ -43,7 +47,7 @@ enum ViewingLog {
     @discardableResult
     static func record(_ item: Item, position: Double, duration: Double, finished: Bool, now: Date = .now) async -> Bool {
         let written = try? await database.write { db -> Bool in
-            let last = try last(item.titleId, item.season, item.episode, db)
+            let last = try last(item, db)
             let step = ViewingRule.step(
                 last: last.map { .init(endedAt: $0.end, position: $0.position, finished: $0.finished, isFromSite: $0.source == .site) },
                 position: position, duration: duration, finished: finished, now: now
@@ -52,11 +56,17 @@ enum ViewingLog {
             var viewing: Viewing
             switch step {
             case .ignore: return false
-            case .start: viewing = new(item, at: now, source: .player)
+            case .look:
+                guard var viewing = last, abs(viewing.position - position) >= 2 else { return false }
+                viewing.position = position
+                viewing.duration = duration
+                try save(viewing, db)
+                return false
+            case .start, .glance: viewing = new(item, at: now, source: .player)
             case .resume, .replace: viewing = last ?? new(item, at: now, source: .player)
             }
             // Gone on with another day: from when it was this time.
-            if step != .resume || now.timeIntervalSince(viewing.end) > 6 * 3600 { viewing.startedAt = started }
+            if step != .resume || last?.source == .place || now.timeIntervalSince(viewing.end) > 6 * 3600 { viewing.startedAt = started }
             viewing.path = item.path
             viewing.name = item.name
             viewing.poster = item.poster
@@ -66,11 +76,28 @@ enum ViewingLog {
             viewing.position = position
             viewing.duration = duration
             viewing.finished = finished
-            viewing.source = .player
+            viewing.source = step == .glance || (last?.source == .place && position < ViewingRule.least && !finished) ? .place : .player
             try save(viewing, db)
             return finished && item.episode.isEmpty
         }
         return written ?? false
+    }
+
+    /// What's on and where, every second: the journal hears every ~15 s, and the app may quit in between.
+    struct Playing: Sendable {
+        let item: Item
+        let position: Double
+        let duration: Double
+    }
+
+    private static let playing = Mutex<Playing?>(nil)
+
+    static func isPlaying(_ now: Playing?) { playing.withLock { $0 = now } }
+
+    /// The app quits with the player open.
+    static func recordPlaying() async {
+        guard let last = playing.withLock({ $0 }) else { return }
+        await record(last.item, position: last.position, duration: last.duration, finished: last.position >= last.duration - ViewingRule.credits)
     }
 
     /// «Отметить просмотренным», or the mark taken off: then it stays in the journal only if it was played, as not
@@ -78,7 +105,11 @@ enum ViewingLog {
     static func mark(_ item: Item, watched: Bool, duration: Double, now: Date = .now) async {
         try? await database.write { db in
             if watched {
-                guard try last(item.titleId, item.season, item.episode, db)?.finished != true else { return }
+                if var last = try last(item, db), last.finished {
+                    // Looked back into since: it starts over again next time.
+                    last.position = last.duration
+                    return try save(last, db)
+                }
                 // A line of its own: the mark taken off, what was really played is as it was.
                 var viewing = new(item, at: now, source: .manual)
                 viewing.position = duration
@@ -98,15 +129,25 @@ enum ViewingLog {
     static func markFilm(_ movie: MovieWatchLater, id: String, watched: Bool) async {
         let acting = MovieVoiceActing(name: "", voiceId: id, translatorId: "", isCamrip: "0", isAds: "0", isDirector: "0", isPremium: false, isSelected: true, url: nil)
         await mark(Item(path: movie.watchLaterId, name: movie.name, poster: movie.cover, acting: acting, season: nil, episode: nil), watched: watched, duration: 0)
-        if !watched { await forgetPlaces(id) }
     }
 
-    /// Where a film no longer watched was left: that says «played to its end» too.
-    static func forgetPlaces(_ id: String) async {
-        try? await database.write { db in try WatchHistory.forget(id, in: db) }
+    // MARK: Where things were left
+
+    /// The title starts over: where it was left is forgotten, its viewings stay.
+    static func forgetPlaces(_ id: String, now: Date = .now) {
+        Defaults[.placesForgottenAt][id] = now.timeIntervalSince1970
     }
 
-    /// From the site's list: what this Mac played before there was a journal (its history has no names, the list does),
+    /// What was played of a title here, for where it was left.
+    static func played(_ titleId: String) async -> [Viewing] {
+        let forgotten = Defaults[.placesForgottenAt]
+        let viewings = (try? await database.read { db in try Viewing.where { $0.titleId.eq(titleId) }.fetchAll(db) }) ?? []
+        return viewings.filter { $0.isPlayed(forgotten) }
+    }
+
+    // MARK: From the site
+
+    /// From the site's list: the names of what this Mac last played before there was a journal (it kept none),
     /// then what was watched elsewhere. Only what the journal has nothing of, whatever the dates: its own lines stand.
     static func adopt(_ list: [MovieWatchLater], now: Date = .now) async {
         let cleared = Defaults[.viewingsClearedAt]
@@ -114,23 +155,26 @@ enum ViewingLog {
         try? await database.write { db in
             var known: Set<[String]> = []
             var lastHere: [String: Date] = [:]
+            var unnamed: [String: Viewing] = [:]
             for viewing in try Viewing.fetchAll(db) {
+                if viewing.source == .place {
+                    if viewing.endedAt > 0, viewing.finished || viewing.position >= ViewingRule.least { unnamed[viewing.titleId] = viewing }
+                    continue
+                }
                 known.insert([viewing.titleId, viewing.season, viewing.episode])
                 if viewing.source != .site, !viewing.isDeleted { lastHere[viewing.titleId] = max(viewing.end, lastHere[viewing.titleId] ?? .distantPast) }
             }
-            let played = Dictionary(try WatchHistory.fetchAll(db).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
             for movie in list where !movie.isFromBookmarks {
                 guard let titleId = movie.watchLaterId.id else { continue }
 
-                if let entry = played[titleId], entry.position >= ViewingRule.least, known.insert([titleId, entry.season, entry.episode]).inserted {
-                    let finished = entry.position >= PlayerFeature.watchedMark
-                    try save(Viewing(
-                        id: UUID().uuidString, titleId: titleId, path: movie.watchLaterId, name: movie.name, poster: movie.cover,
-                        acting: entry.acting, voice: names[entry.acting] ?? "", season: entry.season, episode: entry.episode,
-                        startedAt: nil, endedAt: entry.updatedAt, position: finished ? entry.duration : entry.position,
-                        duration: entry.duration, finished: finished, source: .mac, isDeleted: false
-                    ), db)
+                if var viewing = unnamed[titleId], known.insert([titleId, viewing.season, viewing.episode]).inserted {
+                    viewing.path = movie.watchLaterId
+                    viewing.name = movie.name
+                    viewing.poster = movie.cover
+                    viewing.voice = names[viewing.acting] ?? ""
+                    viewing.source = .mac
+                    try save(viewing, db)
                 }
 
                 let place = movie.place
@@ -152,7 +196,10 @@ enum ViewingLog {
     /// «Очистить» in the settings.
     static func clear(_ db: Database) throws {
         try Viewing.delete().execute(db)
+        // What it was before the journal, kept since the move (see the migration «v4»).
+        try db.execute(sql: "DELETE FROM player_positions; DELETE FROM watch_history")
         Defaults[.viewingsClearedAt] = .now
+        Defaults[.placesForgottenAt] = [:]
     }
 
     // MARK: A copy in a file
@@ -176,7 +223,7 @@ enum ViewingLog {
             let here = Set(try Viewing.fetchAll(db).map(\.id))
             let new = viewings.filter { !here.contains($0.id) }
             for viewing in new { try save(viewing, db) }
-            return new.count { !$0.isDeleted }
+            return new.count { !$0.isDeleted && $0.source != .place }
         }
     }
 
@@ -196,8 +243,11 @@ enum ViewingLog {
             .fetchAll(db)
     }
 
-    private static func last(_ titleId: String, _ season: String, _ episode: String, _ db: Database) throws -> Viewing? {
-        try rows(titleId, season, episode, db).max { $0.endedAt < $1.endedAt }
+    /// In the same voice-over, or where it isn't known which (the site's lines, a card's mark): each has its own place.
+    private static func last(_ item: Item, _ db: Database) throws -> Viewing? {
+        try rows(item.titleId, item.season, item.episode, db)
+            .filter { item.acting.isEmpty || $0.acting.isEmpty || $0.acting == item.acting }
+            .max { $0.endedAt < $1.endedAt }
     }
 
     private static func save(_ viewing: Viewing, _ db: Database) throws {

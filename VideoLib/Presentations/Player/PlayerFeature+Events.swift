@@ -18,20 +18,16 @@ extension PlayerFeature {
             // Played to its end: the jump back to the start is neither where it was left nor news for the site.
             guard state.endedItem != state.itemKey else { return .none }
 
-            state.ticksSinceReport += 1
-
-            var report = Effect<Action>.none
-            if state.ticksSinceReport >= 15 {
-                state.ticksSinceReport = 0
-                report = reportProgress(state)
+            if let duration = state.knownDuration {
+                ViewingLog.isPlaying(.init(item: state.viewingItem, position: min(seconds, duration).rounded(), duration: duration))
             }
 
-            // In the last 90 s (the credits) it counts as watched, as the player itself treats it next time.
-            let position = seconds > state.duration - 90 ? Self.watchedMark : seconds
+            state.ticksSinceReport += 1
 
-            return .merge(report, .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode, duration = state.knownDuration] _ in
-                await savePosition(position, duration: duration, voiceActing: voiceActing, season: season, episode: episode)
-            })
+            guard state.ticksSinceReport >= 15 else { return .none }
+            state.ticksSinceReport = 0
+
+            return reportProgress(state)
 
         case .status(.readyToPlay):
             state.isReady = true
@@ -168,11 +164,9 @@ extension PlayerFeature {
 
             state.endedItem = state.itemKey
 
-            return .merge(report, .run { [engine, voiceActing = state.voiceActing, season = state.season, episode = state.episode, duration = state.knownDuration] send in
+            return .merge(report, .run { [engine] send in
                 // The player stays at the end (Play starts it over). Watched: the title's page ticks it and the
                 // player starts it over next time.
-                await savePosition(Self.watchedMark, duration: duration, voiceActing: voiceActing, season: season, episode: episode)
-
                 if isPictureInPictureActive {
                     await engine.stopPictureInPicture()
                 } else if advances {

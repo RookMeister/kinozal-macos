@@ -134,7 +134,7 @@ private struct ViewingRow: View {
         switch viewing.source {
         case .site: return "С сайта, время неизвестно"
         case .manual: return "\(time(viewing.end)) · отмечено вручную"
-        case .mac, .player: return "\(time(viewing.end)) · \(how)"
+        case .mac, .player, .place: return "\(time(viewing.end)) · \(how)"
         }
     }
 

@@ -9,8 +9,10 @@ struct ContentView: View {
     @State private var pageFade = KPPageFade()
     @State private var scrollState = KPScrollState()
     @State private var hoverCard = KPHoverCard()
-    @FetchAll(WatchHistory.all) private var watchHistory: [WatchHistory]
     @FetchAll(Viewing.all) private var viewings: [Viewing]
+    @Default(.placesForgottenAt) private var placesForgottenAt
+    /// What was last played of each title, read from the journal as it changes.
+    @State private var history = KPWatchHistory()
 
     @Default(.isLoggedIn) private var isLoggedIn
     @Default(.mirror) private var mirror
@@ -63,12 +65,14 @@ struct ContentView: View {
             store.send(.watchingLater(.historyChanged(history)))
         }
         .onChange(of: viewings, initial: true) {
+            readHistory()
             store.send(.journalChanged)
         }
+        .onChange(of: placesForgottenAt) { readHistory() }
     }
 
-    private var history: KPWatchHistory {
-        KPWatchHistory(byId: Dictionary(watchHistory.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last }))
+    private func readHistory() {
+        history = KPWatchHistory(byId: WatchHistory.byTitle(viewings, forgotten: placesForgottenAt))
     }
 
     private var detail: some View {
