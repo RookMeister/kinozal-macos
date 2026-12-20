@@ -71,7 +71,7 @@ extension PlayerFeature {
     func resetSleepTimer(_ state: inout State) -> Effect<Action> {
         updateNextTimer(&state)
 
-        guard let timer = state.timer, timer > 0, state.isPlaying else { return .cancel(id: CancelID.sleepTimer) }
+        guard let timer = state.timer, timer > 0, state.wantsPlay else { return .cancel(id: CancelID.sleepTimer) }
 
         return .run { send in
             try await clock.sleep(for: .seconds(timer))

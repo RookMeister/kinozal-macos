@@ -8,18 +8,12 @@ import SwiftUI
 /// bottom; «Серии» opens a panel with the seasons and episodes. All of it fades away a few seconds into playback.
 /// Sizes follow the player window's tier (`kpMetrics`): a MacBook's full screen gets the compact set.
 struct PlayerOverlayView: View {
-    let player: AVPlayer
-
     @Environment(StoreOf<PlayerFeature>.self) private var store
     @Environment(PlayerEngine.self) private var engine
     @Environment(\.kpMetrics) private var metrics
 
-    @Default(.videoGravity) private var videoGravity
-    @Default(.ambientLight) private var ambientLight
-    @Default(.rate) private var rate
-    @Default(.isUserPremium) private var isUserPremium
-
     @State private var episodesShown = false
+    @State private var isMainHovered = false
     @State private var panelSeason: MovieSeason?
     /// The bottom bar's height, so the «Серии» panel sits just above it whatever the tier.
     @State private var bottomBarHeight: CGFloat = 150
@@ -90,7 +84,7 @@ struct PlayerOverlayView: View {
 
     private var topBar: some View {
         HStack(alignment: .center, spacing: 12) {
-            PlayerClock(left: max(0, store.duration - store.currentTime), rate: rate, height: metrics.playerTransport, size: metrics.compact ? 13 : 13.5)
+            PlayerTimeView()
 
             Spacer()
 
@@ -107,7 +101,7 @@ struct PlayerOverlayView: View {
                     .accessibilityLabel(Text(verbatim: "Картинка в картинке"))
                 }
 
-                if store.routesDetected {
+                if store.routesDetected, let player = engine.player {
                     AirPlayButtonView(player: player) { isPressed in
                         store.send(isPressed ? .lockMask(true) : .unlockMask(true), animation: .easeInOut)
                     }
@@ -156,25 +150,29 @@ struct PlayerOverlayView: View {
             .accessibilityLabel(Text(verbatim: "Назад на 10 секунд"))
 
             ZStack {
-                if store.isLoading {
-                    KPLoadingView()
-                        .frame(width: metrics.playerMain, height: metrics.playerMain)
-                        .kpGlass(in: Circle())
-                } else {
-                    Button {
-                        store.send(.playPauseTapped)
-                    } label: {
-                        // The triangle's weight sits left of its box: nudged right by ~7% of the glyph so it looks
-                        // centred in the circle (a fixed 3 pt was too much at the smaller sizes).
-                        Image(systemName: store.isPlaying ? "pause.fill" : "play.fill")
-                            .contentTransition(.symbolEffect(.replace.downUp))
-                            .offset(x: store.isPlaying ? 0 : metrics.playerMain * 0.38 * 0.07)
-                    }
-                    .buttonStyle(KPGlassIconButtonStyle(diameter: metrics.playerMain, symbolScale: 0.38))
-                    .keyboardShortcut(.space, modifiers: [])
-                    .help(store.isPlaying ? "Пауза (пробел)" : "Смотреть (пробел)")
-                    .accessibilityLabel(Text(verbatim: store.isPlaying ? "Пауза" : "Смотреть"))
+                let isLoading = store.isLoading && store.wantsPlay
+                Button {
+                    store.send(.playPauseTapped)
+                } label: {
+                    // The triangle's weight sits left of its box: nudged right by ~7% of the glyph so it looks centred in
+                    // the circle (a fixed 3 pt was too much at the smaller sizes). While it loads there are the dots, and
+                    // the pause under the pointer.
+                    Image(systemName: store.wantsPlay ? "pause.fill" : "play.fill")
+                        .contentTransition(.symbolEffect(.replace.downUp))
+                        .offset(x: store.wantsPlay ? 0 : metrics.playerMain * 0.38 * 0.07)
+                        .opacity(isLoading && !isMainHovered ? 0 : 1)
+                        .overlay {
+                            if isLoading, !isMainHovered {
+                                KPLoadingView()
+                                    .frame(width: metrics.playerMain, height: metrics.playerMain)
+                            }
+                        }
                 }
+                .buttonStyle(KPGlassIconButtonStyle(diameter: metrics.playerMain, symbolScale: 0.38))
+                .onHover { isMainHovered = $0 }
+                .keyboardShortcut(.space, modifiers: [])
+                .help(store.wantsPlay ? "Пауза (пробел)" : "Смотреть (пробел)")
+                .accessibilityLabel(Text(verbatim: store.wantsPlay ? "Пауза" : "Смотреть"))
             }
             .frame(width: metrics.playerMain, height: metrics.playerMain)
 
@@ -220,7 +218,7 @@ struct PlayerOverlayView: View {
                             } label: {
                                 Image(systemName: "backward.end.fill")
                             }
-                            .buttonStyle(KPGlassIconButtonStyle(onPress: lockWhilePressed))
+                            .buttonStyle(KPGlassIconButtonStyle(onPress: store.lockWhilePressed))
                             .disabled(!store.hasPreviousEpisode)
                             .opacity(store.hasPreviousEpisode ? 1 : 0.4)
                             .help("Предыдущая серия")
@@ -238,7 +236,7 @@ struct PlayerOverlayView: View {
                             } label: {
                                 Image(systemName: "forward.end.fill")
                             }
-                            .buttonStyle(KPGlassIconButtonStyle(onPress: lockWhilePressed))
+                            .buttonStyle(KPGlassIconButtonStyle(onPress: store.lockWhilePressed))
                             .disabled(!store.hasNextEpisode)
                             .opacity(store.hasNextEpisode ? 1 : 0.4)
                             .help("Следующая серия")
@@ -246,10 +244,10 @@ struct PlayerOverlayView: View {
                         }
 
                         if !store.subtitlesOptions.isEmpty {
-                            subtitlesMenu
+                            PlayerSubtitlesMenu()
                         }
 
-                        settingsMenu
+                        PlayerSettingsMenu()
 
                         Button {
                             store.send(.userActivity)
@@ -275,125 +273,13 @@ struct PlayerOverlayView: View {
     /// «1 сезон · 4 серия · «Пилот» · Дубляж», or just the voice-over for a film.
     private var subtitleLine: String? {
         var parts: [String] = []
-        if let season = store.season, let episode = store.episode {
+        if let season = store.shown?.season, let episode = store.shown?.episode {
             parts.append(season.name.first?.isNumber == true ? "\(season.name) сезон" : season.name)
             parts.append(episode.name.first?.isNumber == true ? "\(episode.name) серия" : episode.name)
-            if let title = store.episodeTitle { parts.append("«\(title)»") }
+            if let title = store.shownEpisodeTitle { parts.append("«\(title)»") }
         }
         if !store.voiceActing.name.isEmpty { parts.append(store.voiceActing.name) }
         return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
-    }
-
-    private func lockWhilePressed(_ isPressed: Bool) {
-        store.send(isPressed ? .lockMask(true) : .unlockMask(true), animation: .easeInOut)
-    }
-
-    private var subtitlesMenu: some View {
-        Menu {
-            Picker("Субтитры", selection: Binding {
-                store.subtitles
-            } set: { subtitles in
-                store.send(.subtitlesSelected(subtitles))
-            }) {
-                Text(verbatim: "Без субтитров").tag(nil as String?)
-
-                ForEach(store.subtitlesOptions) { subtitles in
-                    Text(subtitles.displayName).tag(subtitles.tag as String?)
-                }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            Image(systemName: store.subtitles == nil ? "captions.bubble" : "captions.bubble.fill")
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(KPGlassIconButtonStyle(onPress: lockWhilePressed))
-        .fixedSize()
-        .help("Субтитры")
-        .accessibilityLabel(Text(verbatim: "Субтитры"))
-    }
-
-    private var settingsMenu: some View {
-        Menu {
-            if store.actings.count > 1 {
-                Picker("Озвучка", systemImage: "waveform", selection: Binding {
-                    store.voiceActing.translatorId
-                } set: { id in
-                    guard let acting = store.actings.first(where: { $0.translatorId == id }) else { return }
-                    store.send(.voiceSelected(acting))
-                }) {
-                    ForEach(store.actings) { acting in
-                        Text(verbatim: voiceLabel(acting)).tag(acting.translatorId)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
-
-            if store.offline == nil, !store.movie.getAvailableQualities().isEmpty {
-                Picker("Качество", systemImage: "4k.tv", selection: Binding {
-                    store.quality
-                } set: {
-                    store.send(.qualitySelected($0))
-                }) {
-                    ForEach(store.movie.getAvailableQualities(), id: \.self) { value in
-                        Text(value).tag(value)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
-
-            Picker("Скорость", systemImage: "gauge.with.needle", selection: $rate) {
-                ForEach(PlayerEngine.rates, id: \.self) { value in
-                    Text(verbatim: value == 1 ? "Обычная" : "\(value)×").tag(value)
-                }
-            }
-            .pickerStyle(.menu)
-
-            Picker("Таймер сна", systemImage: "moon.zzz", selection: Binding {
-                store.timer
-            } set: {
-                store.send(.timerSelected($0))
-            }) {
-                Text(verbatim: "Выключен").tag(nil as Int?)
-
-                ForEach(store.times, id: \.self) { time in
-                    Text(verbatim: time == -1 ? "До конца серии" : time >= 3600 ? "1 час" : "\(time / 60) минут").tag(time as Int?)
-                }
-            }
-            .pickerStyle(.menu)
-
-            Picker("Картинка", systemImage: "arrow.up.left.and.arrow.down.right.rectangle", selection: $videoGravity) {
-                ForEach(VideoGravity.allCases) { videoGravity in
-                    Text(videoGravity.localizedKey).tag(videoGravity)
-                }
-            }
-            .pickerStyle(.menu)
-
-            Toggle(isOn: $ambientLight) {
-                Label("Подсветка вокруг видео", systemImage: "light.panel")
-            }
-        } label: {
-            Image(systemName: "slider.horizontal.3")
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(KPGlassIconButtonStyle(onPress: lockWhilePressed))
-        .fixedSize()
-        .help("Озвучка, качество, скорость, таймер сна")
-        .accessibilityLabel(Text(verbatim: "Озвучка, качество, скорость, таймер сна"))
-    }
-
-    /// «Дубляж  ·  42% · с рекламой»: the share of the viewers and the site's marks, as on the title's page.
-    private func voiceLabel(_ acting: MovieVoiceActing) -> String {
-        var parts: [String] = []
-        if let percent = store.popularity.first(where: { $0.name == acting.name })?.percent {
-            parts.append(percent < 1 ? "<1%" : "\(Int(percent.rounded()))%")
-        }
-        if acting.isAds == "1" { parts.append("с рекламой") }
-        if acting.isCamrip == "1" { parts.append("CAMRip") }
-        if acting.isDirector == "1" { parts.append("реж. версия") }
-        if acting.isPremium, isUserPremium == nil { parts.append("Premium") }
-        return parts.isEmpty ? acting.name : "\(acting.name)  ·  \(parts.joined(separator: " · "))"
     }
 
     // MARK: - Episodes
@@ -402,7 +288,7 @@ struct PlayerOverlayView: View {
         if episodesShown {
             closeEpisodes()
         } else {
-            panelSeason = store.season
+            panelSeason = store.shown?.season
             episodesShown = true
             store.send(.lockMask(true))
         }
@@ -415,7 +301,7 @@ struct PlayerOverlayView: View {
     }
 
     private func episodesPanel(_ seasons: [MovieSeason]) -> some View {
-        let season = panelSeason ?? store.season ?? seasons.first
+        let season = panelSeason ?? store.shown?.season ?? seasons.first
         let watchedEpisodes = store.watchedEpisodes
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -443,7 +329,7 @@ struct PlayerOverlayView: View {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
                             ForEach(season.episodes) { episode in
-                                let current = season == store.season && episode == store.episode
+                                let current = season == store.shown?.season && episode == store.shown?.episode
                                 // Watched ones are greyed with a tick, as on the TV.
                                 let watched = !current && watchedEpisodes.contains(PlayerFeature.State.episodeKey(season, episode))
                                 KPPill(
@@ -461,7 +347,7 @@ struct PlayerOverlayView: View {
                     }
                     .scrollIndicators(.never)
                     .onAppear {
-                        if let episode = store.episode { proxy.scrollTo(episode.id, anchor: .center) }
+                        if let episode = store.shown?.episode { proxy.scrollTo(episode.id, anchor: .center) }
                     }
                 }
             }
@@ -486,6 +372,17 @@ private struct PlainIconStyle: ButtonStyle {
                 .contentShape(Rectangle())
                 .scaleEffect(configuration.isPressed ? 0.9 : 1)
         }
+    }
+}
+
+/// The clock, apart from the rest of the controls: it alone follows the time.
+private struct PlayerTimeView: View {
+    @Environment(StoreOf<PlayerFeature>.self) private var store
+    @Environment(\.kpMetrics) private var metrics
+    @Default(.rate) private var rate
+
+    var body: some View {
+        PlayerClock(left: max(0, store.duration - store.currentTime), rate: rate, height: metrics.playerTransport, size: metrics.compact ? 13 : 13.5)
     }
 }
 

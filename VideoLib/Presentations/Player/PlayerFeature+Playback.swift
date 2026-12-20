@@ -10,7 +10,7 @@ extension PlayerFeature {
         guard let urls = state.movie.getClosestTo(quality: state.quality)?.compactMap({ $0.isFileURL ? $0 : $0.hls }), !urls.isEmpty else { return .none }
 
         state.pendingSeek = seek
-        state.playsAfterSetup = isPlaying
+        state.wantsPlay = isPlaying
 
         let configuration = PlayerEngine.Configuration(
             urls: urls,
@@ -50,30 +50,73 @@ extension PlayerFeature {
         return .merge(effects)
     }
 
-    func startPlayback(_ state: State) -> Effect<Action> {
-        if let seek = state.pendingSeek {
-            return perform { [rate = state.rate, isPlaying = state.playsAfterSetup] engine in
-                _ = await engine.seek(to: seek)
+    /// The same episode or film again, in the quality and voice-over chosen now: from where it is, and playing or paused
+    /// as it was. Not started yet: from where it was going to.
+    func reload(_ state: inout State) -> Effect<Action> {
+        let seek = state.isPlaced ? state.currentTime : state.pendingSeek
+        let startSkip = state.startSkip
+        let resumeActing = state.resumeActing
 
-                if isPlaying {
-                    engine.play(rate: rate)
-                }
-            }
+        resetState(&state)
+        state.startSkip = startSkip
+        state.resumeActing = resumeActing
+        if let seek { state.currentTime = seek }
+
+        return setup(&state, seek: seek, isPlaying: state.wantsPlay)
+    }
+
+    func startPlayback(_ state: inout State) -> Effect<Action> {
+        if let seek = state.pendingSeek {
+            place(at: seek, &state)
+
+            return start(at: seek, state)
         }
 
-        return .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] send in
-            let played = Viewing.latest(await ViewingLog.played(voiceActing.voiceId), acting: voiceActing.translatorId)
+        return .run { [voiceActing = state.voiceActing, acting = state.resumeActing, season = state.season, episode = state.episode] send in
+            let played = Viewing.latest(await ViewingLog.played(voiceActing.voiceId), acting: acting ?? voiceActing.translatorId)
 
             await send(.playbackPositionLoaded(played[Viewing.itemKey(season?.seasonId, episode?.episodeId)]?.place))
         }
     }
 
+    /// Where it starts is known: from here on the player's own time counts.
+    private func place(at position: Double?, _ state: inout State) {
+        state.isPlaced = true
+        state.pendingSeek = nil
+        state.pendingResume = nil
+        state.startSkip = 0
+        state.resumeActing = nil
+        if let position { state.currentTime = position }
+    }
+
+    /// Seeks first, so the picture doesn't flash the start.
+    private func start(at position: Double?, _ state: State) -> Effect<Action> {
+        perform { [rate = state.rate, isPlaying = state.wantsPlay] engine in
+            if let position {
+                let pauses = engine.pauses
+                let isComplete = await engine.seek(to: position)
+
+                // Paused meanwhile: it stays so. Cut short by another jump: that one plays on.
+                guard isComplete, engine.pauses == pauses else { return }
+            }
+
+            if isPlaying {
+                engine.play(rate: rate)
+            }
+        }
+    }
+
     /// Resumes past the first 10 s and not in the last 90 (the credits) nor once played to the end: from the start
-    /// then. Seeks first, so the picture doesn't flash the start.
+    /// then. ±10 s pressed while it was loading count from there.
     func resume(from position: Double?, _ state: inout State) -> Effect<Action> {
         var position = position
         if let saved = position, saved < 10 || saved >= Self.watchedMark || saved > state.duration - 90 {
             position = nil
+        }
+
+        if state.startSkip != 0 {
+            let target = min(max((position ?? 0) + state.startSkip, 0), state.duration)
+            position = target > 0 ? target : nil
         }
 
         var notice = Effect<Action>.none
@@ -82,17 +125,9 @@ extension PlayerFeature {
             notice = hudTimer(seconds: 2.6)
         }
 
-        return .merge(notice, perform { [rate = state.rate, isPlaying = state.playsAfterSetup] engine in
-            if let position {
-                let isComplete = await engine.seek(to: position)
+        place(at: position, &state)
 
-                if isPlaying, isComplete {
-                    engine.play(rate: rate)
-                }
-            } else if isPlaying {
-                engine.play(rate: rate)
-            }
-        })
+        return .merge(notice, start(at: position, state))
     }
 
     func switchTrack(to season: MovieSeason, _ episode: MovieEpisode, _ state: inout State) -> Effect<Action> {
@@ -100,19 +135,21 @@ extension PlayerFeature {
         let dropVoice = cancelVoice(&state)
 
         resetState(&state)
+        state.wantsPlay = true
+        state.loadingTrack = .init(season: season, episode: episode)
 
         if let offline = state.offline {
             let result: Result<MovieVideo, any Error> = offline.file(season, episode).map { .success($0.movie) } ?? .failure(CocoaError(.fileNoSuchFile))
             if let quality = offline.file(season, episode)?.quality { state.quality = quality }
 
-            return .merge(report, dropVoice, .run { [engine] send in
+            return .merge(report, dropVoice, .cancel(id: CancelID.engine), .run { [engine] send in
                 await engine.reset()
                 await send(.trackLoaded(season, episode, result))
             }
             .cancellable(id: CancelID.track, cancelInFlight: true))
         }
 
-        return .merge(report, dropVoice, .run { [engine, voiceActing = state.voiceActing, favs = state.favs] send in
+        return .merge(report, dropVoice, .cancel(id: CancelID.engine), .run { [engine, voiceActing = state.voiceActing, favs = state.favs] send in
             await engine.reset()
 
             let result = await Result { try await getMovieVideoUseCase(voiceActing: voiceActing, season: season, episode: episode, favs: favs) }
@@ -164,9 +201,11 @@ extension PlayerFeature {
         .cancellable(id: CancelID.voice, cancelInFlight: true)
     }
 
-    /// Drops a voice-over still loading when another episode, quality, a retry or an error comes first: its stream is
+    /// Drops a voice-over still loading when another episode, a retry or an error comes first: its stream is
     /// for what was on then. Its «Озвучка: …» notice goes with it.
     func cancelVoice(_ state: inout State) -> Effect<Action> {
+        state.queuedVoice = nil
+
         if state.isVoiceLoading {
             state.isVoiceLoading = false
 
@@ -193,6 +232,13 @@ extension PlayerFeature {
         state.subtitleFiles = []
         state.subtitleCues = nil
         state.isLoading = true
+        state.isPlaying = false
+        state.isPlaced = false
+        state.pendingSeek = nil
+        state.startSkip = 0
+        state.resumeActing = nil
+        state.loadingTrack = nil
+        if !state.isPictureInPictureActive { state.isMaskShow = true }
         state.thumbnails = nil
         state.duration = .greatestFiniteMagnitude
         state.currentTime = 0.0
@@ -203,31 +249,90 @@ extension PlayerFeature {
         state.pendingResume = nil
     }
 
-    func togglePlayback(_ state: State) -> Effect<Action> {
-        perform { [isPlaying = state.isPlaying, rate = state.rate] engine in
+    func togglePlayback(_ state: inout State) -> Effect<Action> {
+        setPlaying(!state.wantsPlay, &state)
+    }
+
+    /// Before its place is settled it's only remembered: it starts by it, or waits paused.
+    func setPlaying(_ isPlaying: Bool, _ state: inout State) -> Effect<Action> {
+        state.wantsPlay = isPlaying
+
+        let resetTimer = resetSleepTimer(&state)
+
+        guard state.isPlaced else {
+            state.isLoading = isPlaying || !state.isReady
+            return .merge(resetTimer, showCursor(), setMask(!state.isPictureInPictureActive, &state))
+        }
+
+        if !isPlaying { state.isLoading = false }
+
+        return .merge(resetTimer, perform { [rate = state.rate] engine in
             if isPlaying {
-                engine.pause()
-            } else {
                 engine.play(rate: rate)
+            } else {
+                engine.pause()
+            }
+        })
+    }
+
+    /// To a place on the seek bar. It needs the length, so there's nothing to do before that's known.
+    func seek(to seconds: Double, _ state: inout State) -> Effect<Action> {
+        guard let duration = state.knownDuration, seconds.isFinite else { return .none }
+
+        let target = min(max(seconds, 0), duration)
+
+        guard state.isReady else {
+            state.pendingSeek = target
+            state.startSkip = 0
+            state.currentTime = target
+
+            return .none
+        }
+
+        // It was about to start from the saved place: from this one, then.
+        if !state.isPlaced {
+            place(at: target, &state)
+
+            return .merge(.cancel(id: CancelID.resume), start(at: target, state))
+        }
+
+        state.currentTime = target
+
+        return perform { [isPlaying = state.wantsPlay, rate = state.rate] engine in
+            let pauses = engine.pauses
+            if await engine.seek(to: target), isPlaying, engine.pauses == pauses {
+                engine.keepPlaying(rate: rate)
             }
         }
     }
 
     func skip(by interval: Double, _ state: inout State) -> Effect<Action> {
-        let target = min(max(state.currentTime + interval, 0.0), state.duration)
-
-        state.currentTime = target
-
         if case let .skip(total) = state.hud, (total < 0) == (interval < 0) {
             state.hud = .skip(total + interval)
         } else {
             state.hud = .skip(interval)
         }
 
+        guard state.isPlaced else {
+            if let seek = state.pendingSeek {
+                state.pendingSeek = min(max(seek + interval, 0), state.duration)
+                state.currentTime = state.pendingSeek ?? 0
+            } else {
+                state.startSkip += interval
+            }
+
+            return hudTimer()
+        }
+
+        let target = min(max(state.currentTime + interval, 0.0), state.duration)
+
+        state.currentTime = target
+
         return .merge(
             hudTimer(),
-            perform { [isPlaying = state.isPlaying, rate = state.rate] engine in
-                if await engine.seek(to: target), isPlaying {
+            perform { [isPlaying = state.wantsPlay, rate = state.rate] engine in
+                let pauses = engine.pauses
+                if await engine.seek(to: target), isPlaying, engine.pauses == pauses {
                     engine.play(rate: rate)
                 }
             },

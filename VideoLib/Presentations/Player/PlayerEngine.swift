@@ -226,6 +226,7 @@ final class PlayerEngine {
         timeObserver = nil
         lastTime = nil
         lastPositionTick = nil
+        seeks = 0
 
         nowPlayingInfoCenter.playbackState = .stopped
         nowPlayingInfoCenter.nowPlayingInfo = nil
@@ -276,18 +277,39 @@ final class PlayerEngine {
         player.playImmediately(atRate: rate)
     }
 
+    /// After a jump: plays on if that was cut off while loading. At the very end it stays there.
+    func keepPlaying(rate: Float) {
+        guard let player, player.rate == 0 else { return }
+
+        if let item = player.currentItem, item.duration.isNumeric, player.currentTime().seconds >= item.duration.seconds - 0.5 { return }
+
+        player.playImmediately(atRate: rate)
+    }
+
+    @ObservationIgnored private var seeks = 0
+
+    /// Counts the pauses: what waited for a seek sees that it was paused meanwhile.
+    @ObservationIgnored private(set) var pauses = 0
+
     func pause() {
+        pauses += 1
         player?.pause()
     }
 
     func seek(to seconds: Double) async -> Bool {
         guard let player else { return false }
 
+        seeks += 1
+        defer { if self.player === player { seeks -= 1 } }
+
         return await player.seek(to: CMTime(seconds: seconds, preferredTimescale: CMTimeScale(NSEC_PER_SEC)), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func setVolume(_ volume: Float) {
-        player?.volume = volume
+        // Between two episodes there's no player: the next one takes it from the settings.
+        guard let player else { return Defaults[.volume] = volume }
+
+        player.volume = volume
     }
 
     func setMuted(_ isMuted: Bool) {
@@ -295,7 +317,9 @@ final class PlayerEngine {
     }
 
     func toggleMute() {
-        player?.isMuted.toggle()
+        guard let player else { return Defaults[.isMuted].toggle() }
+
+        player.isMuted.toggle()
     }
 
     func setRate(_ rate: Float, isPlaying: Bool) {
@@ -419,7 +443,8 @@ final class PlayerEngine {
     }
 
     private func handleTime(_ time: CMTime, player: AVPlayer, item: AVPlayerItem) {
-        guard time != lastTime else { return }
+        // Still on its way to another place: the old time would pull the seek bar, and the next jump, back.
+        guard seeks == 0, time != lastTime else { return }
 
         lastTime = time
 

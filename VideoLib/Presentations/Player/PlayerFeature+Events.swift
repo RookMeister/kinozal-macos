@@ -9,12 +9,16 @@ extension PlayerFeature {
     func handle(_ event: PlayerEvent, _ state: inout State) -> Effect<Action> {
         switch event {
         case let .time(seconds):
+            guard state.isPlaced else { return .none }
+
             state.currentTime = seconds
             updateNextTimer(&state)
 
             return .none
 
         case let .positionTick(seconds):
+            guard state.isPlaced else { return .none }
+
             // Played to its end: the jump back to the start is neither where it was left nor news for the site.
             guard state.endedItem != state.itemKey else { return .none }
 
@@ -31,6 +35,8 @@ extension PlayerFeature {
 
         case .status(.readyToPlay):
             state.isReady = true
+            // Paused while it was loading: it's ready, and stays so.
+            state.isLoading = state.wantsPlay
             state.isFocused = true
             updateNextTimer(&state)
 
@@ -64,8 +70,8 @@ extension PlayerFeature {
                 },
                 perform { [mode = state.trackCommandMode] engine in engine.configureTrackCommands(mode) },
                 // Reloaded while paused (another quality or voice-over): the pause counts from here.
-                state.playsAfterSetup ? .none : armPauseScreen(state),
-                startPlayback(state)
+                state.wantsPlay ? .none : armPauseScreen(state),
+                startPlayback(&state)
             )
 
         case .status:
@@ -78,6 +84,7 @@ extension PlayerFeature {
             case .playing:
                 state.isPlaying = true
                 state.isLoading = false
+                state.wantsPlay = true
                 state.pauseReason = .user
                 // Played again after its end: where it is from now on is saved again.
                 state.endedItem = nil
@@ -85,14 +92,17 @@ extension PlayerFeature {
                 // The same status again under the pause screen: nothing changed, keep it.
                 if state.isPauseScreenShown, !state.isPlaying, !state.isLoading { return .none }
 
+                // Before its place is settled the player only hasn't started yet.
+                if state.isPlaced { state.wantsPlay = false }
                 state.isPlaying = false
-                state.isLoading = false
+                state.isLoading = state.wantsPlay
                 if wasPlaying {
                     state.ticksSinceReport = 0
                 }
             default:
                 state.isPlaying = false
                 state.isLoading = true
+                state.wantsPlay = true
             }
 
             updateNextTimer(&state)
@@ -198,13 +208,13 @@ extension PlayerFeature {
         case let .remote(command):
             switch command {
             case .play:
-                return perform { [rate = state.rate] engine in engine.play(rate: rate) }
+                return setPlaying(true, &state)
             case .pause:
-                return perform { $0.pause() }
+                return setPlaying(false, &state)
             case .togglePlayPause:
-                return togglePlayback(state)
+                return togglePlayback(&state)
             case let .changePosition(position):
-                return .merge(noteActivity(&state), perform { _ = await $0.seek(to: position) })
+                return .merge(noteActivity(&state), seek(to: position, &state))
             case let .changeRate(rate):
                 return .run { _ in Defaults[.rate] = rate }
             case let .skip(interval):
@@ -222,7 +232,7 @@ extension PlayerFeature {
         case let .rate(rate):
             state.rate = rate
 
-            return perform { [isPlaying = state.isPlaying] engine in engine.setRate(rate, isPlaying: isPlaying) }
+            return perform { [isPlaying = state.isPlaced && state.wantsPlay] engine in engine.setRate(rate, isPlaying: isPlaying) }
 
         case let .isMuted(isMuted):
             state.isMuted = isMuted

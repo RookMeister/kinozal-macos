@@ -88,7 +88,20 @@ struct PlayerFeature {
         /// A menu is open (the settings, the subtitles, the menu bar): the pause screen waits.
         var isMenuTracking = false
         var pendingSeek: Double?
-        var playsAfterSetup = true
+        /// Where this stream starts is settled (the saved place is read, or it was told where). Until then jumps, play and
+        /// pause are only remembered, and the player's own time isn't the place.
+        var isPlaced = false
+        /// ±10 s pressed before that: added to the saved place once it's read.
+        var startSkip = 0.0
+        /// Another voice-over chosen before that: the place to read is still the first one's.
+        var resumeActing: String?
+        /// The episode whose stream is being fetched: the buttons go on from it.
+        var loadingTrack: Track?
+        /// A voice-over chosen meanwhile: it follows once the episode is here.
+        var queuedVoice: MovieVoiceActing?
+        /// Plays, or will as soon as it can: true while the stream loads or buffers too (`isPlaying` isn't then), until it's
+        /// paused. The pause button goes by this.
+        var wantsPlay = true
         /// «С начала»: the first stream skips the saved position; later episodes resume as usual.
         var startsOver: Bool
         /// Position ticks (about a second of playback each) since the site was last told the time.
@@ -129,6 +142,15 @@ struct PlayerFeature {
             offline = data.offline
 
             times = data.seasons != nil && data.selectedSeason != nil && data.selectedEpisode != nil ? [900, 1800, 2700, 3600, -1] : [900, 1800, 2700, 3600]
+        }
+
+        /// The episode on screen: the one being fetched, or what's on.
+        var shown: Track? {
+            loadingTrack ?? season.flatMap { season in episode.map { Track(season: season, episode: $0) } }
+        }
+
+        var shownEpisodeTitle: String? {
+            shown.flatMap { schedule.entry(season: $0.season.seasonId, episode: $0.episode.episodeId)?.name }
         }
 
         var isSeries: Bool {
@@ -191,7 +213,7 @@ struct PlayerFeature {
         }
 
         var previousEpisode: (MovieSeason, MovieEpisode)? {
-            guard let seasons, let season, let episode else { return nil }
+            guard let seasons, let season = shown?.season, let episode = shown?.episode else { return nil }
 
             if let previous = season.episodes.element(before: episode) {
                 return (season, previous)
@@ -203,7 +225,7 @@ struct PlayerFeature {
         }
 
         var nextEpisode: (MovieSeason, MovieEpisode)? {
-            guard let seasons, let season, let episode else { return nil }
+            guard let seasons, let season = shown?.season, let episode = shown?.episode else { return nil }
 
             if let next = season.episodes.element(after: episode) {
                 return follows(season, next) ? (season, next) : nil
@@ -216,7 +238,7 @@ struct PlayerFeature {
 
         /// Downloaded files may skip an episode: 7 isn't next after 5 (it can still be picked in «Серии»).
         private func follows(_ nextSeason: MovieSeason, _ next: MovieEpisode) -> Bool {
-            guard offline != nil, let season, let episode else { return true }
+            guard offline != nil, let season = shown?.season, let episode = shown?.episode else { return true }
             guard let from = EpisodePlace(season: season.seasonId, episode: episode.episodeId),
                   let to = EpisodePlace(season: nextSeason.seasonId, episode: next.episodeId)
             else { return false }
@@ -273,6 +295,11 @@ struct PlayerFeature {
                 .none
             }
         }
+    }
+
+    struct Track: Equatable {
+        let season: MovieSeason
+        let episode: MovieEpisode
     }
 
     /// Why it's paused, for the pause screen: by you, by the sleep timer (it comes sooner and darker), or at the end.
@@ -399,6 +426,9 @@ struct PlayerFeature {
                 return .none
 
             case .task:
+                // The arrows work from the start, not only once it plays.
+                state.isFocused = true
+
                 return .merge(
                     observeDefaults(),
                     .run { [voiceId = state.voiceActing.voiceId] send in
@@ -444,7 +474,7 @@ struct PlayerFeature {
             case let .selectPositionLoaded(subtitles):
                 state.subtitles = subtitles
 
-                return setup(&state, seek: nil, isPlaying: true)
+                return setup(&state, seek: nil, isPlaying: state.wantsPlay)
 
             case let .engine(event):
                 return handle(event, &state)
@@ -471,6 +501,9 @@ struct PlayerFeature {
                 return .none
 
             case var .playbackPositionLoaded(position):
+                // Reloading (it's read again then), or the seek bar already said where.
+                guard state.isReady, !state.isPlaced else { return .none }
+
                 // «С начала» skips it once.
                 if state.startsOver {
                     state.startsOver = false
@@ -502,16 +535,14 @@ struct PlayerFeature {
                 return handle(change, &state)
 
             case .videoTapped:
-                guard state.isReady, !state.isPictureInPictureActive, !state.isLoading else { return .none }
+                guard !state.isPictureInPictureActive else { return .none }
 
-                return togglePlayback(state)
+                return togglePlayback(&state)
 
             case .playPauseTapped:
-                let resetTimer = resetSleepTimer(&state)
+                guard !state.isPictureInPictureActive else { return resetSleepTimer(&state) }
 
-                guard !state.isPictureInPictureActive else { return resetTimer }
-
-                return .merge(resetTimer, togglePlayback(state))
+                return togglePlayback(&state)
 
             case .toggleMuteTapped:
                 let resetTimer = resetSleepTimer(&state)
@@ -524,7 +555,7 @@ struct PlayerFeature {
                 return .merge(noteActivity(&state), perform { $0.setVolume(volume) })
 
             case let .seek(seconds):
-                return .merge(noteActivity(&state), perform { _ = await $0.seek(to: seconds) })
+                return .merge(noteActivity(&state), seek(to: seconds, &state))
 
             case let .skip(interval):
                 return .merge(noteActivity(&state), skip(by: interval, &state))
@@ -532,7 +563,7 @@ struct PlayerFeature {
             case let .moveCommand(direction):
                 let resetTimer = Effect.merge(resetSleepTimer(&state), noteActivity(&state))
 
-                guard state.isReady, !state.isPictureInPictureActive else { return resetTimer }
+                guard !state.isPictureInPictureActive else { return resetTimer }
 
                 switch direction {
                 case .up:
@@ -566,11 +597,13 @@ struct PlayerFeature {
                 return switchTrack(to: season, episode, &state)
 
             case let .episodeSelected(season, episode):
-                guard season != state.season || episode != state.episode else { return .none }
+                guard Track(season: season, episode: episode) != state.shown else { return .none }
 
                 return switchTrack(to: season, episode, &state)
 
             case let .trackLoaded(season, episode, .success(movie)):
+                state.loadingTrack = nil
+
                 guard !movie.needPremium else {
                     state.isDismissed = true
 
@@ -581,24 +614,30 @@ struct PlayerFeature {
                 state.season = season
                 state.episode = episode
 
-                return setup(&state, seek: nil, isPlaying: true)
+                let start = setup(&state, seek: state.pendingSeek, isPlaying: state.wantsPlay)
+
+                guard let acting = state.queuedVoice else { return start }
+
+                state.queuedVoice = nil
+
+                return .merge(start, loadVoice(acting, state))
 
             case let .trackLoaded(_, _, .failure(error)):
+                let dropVoice = cancelVoice(&state)
+
+                state.loadingTrack = nil
                 state.error = EquatableError(error)
 
-                return .none
+                return dropVoice
 
             case let .qualitySelected(quality):
                 state.quality = quality
                 Defaults[.titleQualities][state.movieId] = quality
 
-                let seek = state.currentTime
-                let isPlaying = state.isPlaying
-                let dropVoice = cancelVoice(&state)
+                // The episode being fetched starts in it.
+                guard state.loadingTrack == nil else { return .none }
 
-                resetState(&state)
-
-                return .merge(dropVoice, setup(&state, seek: seek, isPlaying: isPlaying))
+                return reload(&state)
 
             case let .subtitlesSelected(language):
                 state.subtitles = language
@@ -663,6 +702,9 @@ struct PlayerFeature {
                 return setMask(isMaskShown, &state)
 
             case .hideMaskFired:
+                // Loading meanwhile: the controls stay.
+                guard !state.isLoading else { return .none }
+
                 return .merge(showCursor(false), setMask(false, &state))
 
             case .hudExpired:
@@ -671,11 +713,9 @@ struct PlayerFeature {
                 return .none
 
             case .sleepTimerFired:
-                guard state.isReady else { return .none }
-
                 state.pauseReason = .sleepTimer
 
-                return perform { $0.pause() }
+                return setPlaying(false, &state)
 
             case let .scenePhaseChanged(isActive):
                 guard !isActive, state.isReady, !state.isPictureInPictureActive, state.isPlaying else { return .none }
@@ -700,7 +740,10 @@ struct PlayerFeature {
             case let .menuTracking(isTracking):
                 state.isMenuTracking = isTracking
 
-                guard !state.isPlaying, !state.isPictureInPictureActive else { return .none }
+                guard !state.isPictureInPictureActive else { return .none }
+
+                // Over a playing film the controls stay while the menu is open, and hide as usual after it.
+                if state.isPlaying { return isTracking ? .cancel(id: CancelID.hideMask) : setMask(true, &state) }
 
                 // Opening one wakes the pause screen and holds it off; closing one counts the pause from there.
                 if isTracking {
@@ -712,17 +755,23 @@ struct PlayerFeature {
             case let .voiceSelected(acting):
                 let wake = noteActivity(&state)
 
-                guard state.isReady, acting.translatorId != state.voiceActing.translatorId else { return wake }
+                guard acting.translatorId != state.voiceActing.translatorId else { return wake }
 
                 state.hud = .notice(icon: "waveform", text: "Озвучка: \(acting.name)…")
                 state.isVoiceLoading = true
 
+                guard state.loadingTrack == nil else {
+                    state.queuedVoice = acting
+
+                    return .merge(wake, hudTimer(seconds: 8))
+                }
+
                 return .merge(wake, hudTimer(seconds: 8), loadVoice(acting, state))
 
             case let .voiceLoaded(acting, seasons, season, episode, .success(movie)):
-                // Only for what's on: another episode started meanwhile (or the player is reloading), and this
+                // Only for what's on: another episode started meanwhile, and this
                 // stream would play the wrong one, or save the new episode's place under the old voice-over.
-                guard state.isReady, season?.seasonId == state.season?.seasonId, episode?.episodeId == state.episode?.episodeId else {
+                guard state.loadingTrack == nil, state.error == nil, season?.seasonId == state.season?.seasonId, episode?.episodeId == state.episode?.episodeId else {
                     return cancelVoice(&state)
                 }
 
@@ -733,9 +782,10 @@ struct PlayerFeature {
                 }
 
                 let report = reportProgress(state)
-                let seek = state.currentTime
-                let isPlaying = state.isPlaying
                 let qualities = movie.getAvailableQualities()
+
+                // Not started yet: it still starts where the first voice-over was left, as a switch on the go would.
+                if !state.isPlaced, state.resumeActing == nil { state.resumeActing = state.voiceActing.translatorId }
 
                 state.voiceActing = acting
                 if let seasons, let season, let episode {
@@ -749,9 +799,7 @@ struct PlayerFeature {
                 }
                 state.hud = .notice(icon: "waveform", text: "Озвучка: \(acting.name)")
 
-                resetState(&state)
-
-                return .merge(report, hudTimer(seconds: 2.2), setup(&state, seek: seek, isPlaying: isPlaying))
+                return .merge(report, hudTimer(seconds: 2.2), reload(&state))
 
             case .voiceLoaded(_, _, _, _, .failure):
                 state.isVoiceLoading = false

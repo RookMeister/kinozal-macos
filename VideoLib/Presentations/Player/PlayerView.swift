@@ -31,15 +31,15 @@ struct PlayerView: View {
                 KPErrorView(error: error.base) {
                     store.send(.retryTapped)
                 }
-            } else if let player = engine.player {
+            } else {
+                // Without a stream yet too (the next episode is being fetched): the controls are there all along.
                 CustomAVPlayerView(playerLayer: engine.playerLayer)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)
                     .gesture(
                         TapGesture(count: 2)
                             .onEnded {
-                                guard store.isReady,
-                                      let window = Windows.player.window,
+                                guard let window = Windows.player.window,
                                       !store.isPictureInPictureActive || (store.isPictureInPictureActive && window.styleMask.contains(.fullScreen))
                                 else {
                                     return
@@ -61,7 +61,7 @@ struct PlayerView: View {
                         PlayerPauseScreenView()
                     }
                     .overlay {
-                        PlayerOverlayView(player: player)
+                        PlayerOverlayView()
                     }
                     .overlay(alignment: .topTrailing) {
                         NextTimerView()
@@ -73,8 +73,6 @@ struct PlayerView: View {
                     .background(alignment: .center) {
                         GlowImageView()
                     }
-            } else if store.isLoading {
-                KPLoadingView()
             }
         }
         .environment(store)
@@ -178,8 +176,7 @@ struct PlayerView: View {
 
             store.send(.userActivity)
 
-            guard store.isReady,
-                  let window = Windows.player.window,
+            guard let window = Windows.player.window,
                   window.styleMask.contains(.fullScreen)
             else {
                 return
