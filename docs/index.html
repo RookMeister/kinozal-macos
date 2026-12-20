@@ -111,6 +111,7 @@
   .tile b { display: block; font-size: 19px; margin-bottom: 6px; letter-spacing: -.01em; }
   .tile p { margin: 0; color: var(--muted); font-size: 15.5px; }
 
+  .tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
   figure { margin: 0; }
   figure img {
@@ -177,7 +178,7 @@
     nav .pill { margin-left: auto; }
   }
   @media (max-width: 620px) {
-    .tiles, .steps, .gallery, .keys { grid-template-columns: minmax(0, 1fr); }
+    .tiles, .tiles.two, .steps, .gallery, .keys { grid-template-columns: minmax(0, 1fr); }
     section { padding: 64px 0; }
   }
 </style>
@@ -221,7 +222,7 @@
       <div class="tile"><div class="emoji">📚</div><b>Библиотека</b><p>«Смотрю», «Буду смотреть», «Перестал смотреть» и «Просмотрен» — по вашей истории на сайте.</p></div>
       <div class="tile"><div class="emoji">📅</div><b>Новые серии</b><p>Что вышло за последние дни и что выйдет дальше по дням, с уведомлениями.</p></div>
       <div class="tile"><div class="emoji">✅</div><b>MyShows</b><p>Досмотренное отмечается в MyShows само, пока вы смотрите.</p></div>
-      <div class="tile"><div class="emoji">⬇️</div><b>Загрузки</b><p>Фильм, серия или сезон для просмотра без интернета. Продолжаются после перезапуска.</p></div>
+      <div class="tile"><div class="emoji">⬇️</div><b>Загрузки</b><p>Фильм, серия или сезон для просмотра без интернета — в том же плеере, с отметками о просмотре.</p></div>
       <div class="tile"><div class="emoji">▶️</div><b>Свой плеер</b><p>Миниатюры при перемотке, скорость до 2×, картинка в картинке, AirPlay и таймер сна.</p></div>
       <div class="tile"><div class="emoji">🔄</div><b>Обновляется само</b><p>Новые версии приходят сами, без похода на GitHub. Тема светлая, тёмная или как в системе.</p></div>
     </div>
@@ -282,9 +283,10 @@
       <img src="media/settings.jpg" alt="Настройки плеера" loading="lazy" style="border-radius:12px;border:1px solid var(--line);cursor:zoom-in">
     </div>
 
-    <div class="tiles" style="margin-top:80px">
-      <div class="tile"><b>MyShows</b><p>Вставьте токен из MyShows (нужен PRO) в настройки — серии и фильмы будут отмечаться сами. Токен хранится только на этом Mac.</p></div>
-      <div class="tile"><b>Загрузки</b><p>Скачивание в «Загрузки › КиноЗал», продолжается после перезапуска и обрыва связи.</p></div>
+    <div class="tiles two" style="margin-top:80px">
+      <div class="tile"><b>История</b><p>Что и когда вы посмотрели, по дням: серия, озвучка и время. Хранится на этом Mac, копию можно сохранить в файл.</p></div>
+      <div class="tile"><b>MyShows</b><p>Вставьте токен из MyShows (нужен PRO) в настройки — серии и фильмы будут отмечаться сами. Без интернета отметки подождут и уйдут, когда сеть вернётся. Токен хранится только на этом Mac.</p></div>
+      <div class="tile"><b>Загрузки</b><p>Скачивание в «Загрузки › КиноЗал» продолжается после перезапуска и обрыва связи. Загруженное открывается в плеере приложения: с субтитрами и переходом к следующей серии.</p></div>
       <div class="tile"><b>Без лишнего</b><p>Ни телеметрии, ни трекеров, ни своих серверов. Всё, что приложение знает о вас, остаётся на вашем Mac.</p></div>
     </div>
   </div>
