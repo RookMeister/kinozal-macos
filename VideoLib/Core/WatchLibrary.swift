@@ -38,7 +38,11 @@ enum WatchLibrary {
     /// The site's list has just come (`asked`: when it was asked for): kept, and the journal takes from it what it
     /// lacks. false: a newer one is here already.
     @discardableResult
-    static func siteCame(_ list: [MovieWatchLater], asked: Date, now: Date = .now) async -> Bool {
+    static func siteCame(_ list: [MovieWatchLater], of account: String?, asked: Date, now: Date = .now) async -> Bool {
+        // First, what's its own from before: the journal then lacks less. Signed in to another meanwhile: not its list.
+        await SiteAccount.claim(by: list, of: account)
+        guard SiteAccount.isCurrent(account) else { return false }
+
         // One from the future: the clock was set back since.
         let last = Defaults[.siteListAt]
         guard asked.timeIntervalSince1970 >= last || last > now.timeIntervalSince1970 else { return false }
@@ -64,7 +68,7 @@ enum WatchLibrary {
         }
 
         Defaults[.siteList] = list.map { $0.with(date: $0.day(now: now).map(text) ?? $0.date) }
-        await ViewingLog.adopt(list, now: now)
+        await ViewingLog.adopt(list, of: account, now: now)
         return true
     }
 
@@ -72,8 +76,10 @@ enum WatchLibrary {
     static func current(now: Date = .now) async -> [MovieWatchLater] {
         @Dependency(\.defaultDatabase) var database
         let viewings = (try? await database.read { db in try Viewing.where { !$0.isDeleted }.fetchAll(db) }) ?? []
+        // Signed out, the account's own lists are kept for when it's back, not shown.
+        let isLoggedIn = Defaults[.isLoggedIn]
         let list = merged(
-            site: Defaults[.siteList], viewings: viewings, ticks: Defaults[.waitingTicks], removed: Defaults[.removedTitles],
+            site: isLoggedIn ? Defaults[.siteList] : [], viewings: viewings, ticks: isLoggedIn ? Defaults[.waitingTicks] : [:], removed: Defaults[.removedTitles],
             unticked: Defaults[.untickedFilms], isAhead: isAhead, now: now
         )
         TitleMark.save(list, now: now)
@@ -147,11 +153,6 @@ enum WatchLibrary {
 
     // MARK: Changes
 
-    /// Signed in or out: nothing of the last account's list is left.
-    static func forgetSite() {
-        Defaults.reset(.siteList, .siteListAt, .waitingTicks, .tickTries, .sentMarks, .untickedFilms)
-    }
-
     /// Off the lists.
     static func remove(_ id: String, now: Date = .now) {
         Defaults[.siteList].removeAll { $0.watchLaterId.id == id }
@@ -159,8 +160,9 @@ enum WatchLibrary {
         Defaults[.removedTitles][id] = now.timeIntervalSince1970
     }
 
-    /// «Просмотрен» kept on disk until the site has it.
+    /// «Просмотрен» kept on disk until the site has it. What's watched signed out isn't sent.
     static func keepTick(_ id: String, _ watched: Bool) {
+        guard Defaults[.isLoggedIn] else { return }
         Defaults[.waitingTicks][id] = watched
         Defaults[.tickTries][id] = nil
     }
@@ -174,10 +176,13 @@ enum WatchLibrary {
 
     /// Called one at a time, through `SiteWatchedQueue`.
     static func sendTicks() async {
-        guard !Defaults[.waitingTicks].isEmpty, Defaults[.isLoggedIn], SiteAddress.isConfigured, !Connectivity.shared.isOffline else { return }
+        let account = SiteAccount.signedIn
+        guard !Defaults[.waitingTicks].isEmpty, Defaults[.isLoggedIn], SiteAccount.isCurrent(account), SiteAddress.isConfigured, !Connectivity.shared.isOffline else { return }
         @Dependency(\.accountRepository) var repository
         guard let list = try? await repository.getWatchingLaterMovies() else { return }
         for (id, watched) in Defaults[.waitingTicks] {
+            // Signed in to another meanwhile: they wait for this one.
+            guard SiteAccount.isCurrent(account) else { return }
             guard let line = list.first(where: { $0.watchLaterId.id == id }) else {
                 // Not in its list yet: later. Its place got there and it still isn't: the site won't have it.
                 if !Defaults[.waitingSiteMarks].contains(where: { $0.acting.voiceId == id }) {
@@ -189,6 +194,7 @@ enum WatchLibrary {
             }
             if line.watched != watched {
                 guard (try? await repository.switchWatchedItem(item: line)) == true else { continue }
+                guard SiteAccount.isCurrent(account) else { return }
             }
             if let index = Defaults[.siteList].firstIndex(where: { $0.watchLaterId.id == id }) { Defaults[.siteList][index].watched = watched }
             // A list asked for before this has the old tick.

@@ -78,18 +78,20 @@ struct GeneralSettings: View {
             SettingsToggle(title: "День выхода", subtitle: "В 10 утра, когда серия выходит по графику. Приходит, даже если приложение закрыто", isOn: $airingDayNotifications)
         }
 
-        SettingsGroup(title: "Поиск") {
-            SettingsRow(title: "Недавние запросы", subtitle: recentSearches.isEmpty ? "Пока пусто" : "Сохранено запросов: \(recentSearches.count)") {
-                Button {
-                    withAnimation(.snappy) {
-                        recentSearches = []
+        if isLoggedIn {
+            SettingsGroup(title: "Поиск") {
+                SettingsRow(title: "Недавние запросы", subtitle: recentSearches.isEmpty ? "Пока пусто" : "Сохранено запросов: \(recentSearches.count)") {
+                    Button {
+                        withAnimation(.snappy) {
+                            recentSearches = []
+                        }
+                    } label: {
+                        Text(verbatim: "Очистить")
                     }
-                } label: {
-                    Text(verbatim: "Очистить")
+                    .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                    .disabled(recentSearches.isEmpty)
+                    .opacity(recentSearches.isEmpty ? 0.45 : 1)
                 }
-                .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                .disabled(recentSearches.isEmpty)
-                .opacity(recentSearches.isEmpty ? 0.45 : 1)
             }
         }
     }
@@ -272,6 +274,7 @@ struct DataSettings: View {
 
     @FetchOne(Viewing.where { !$0.isDeleted }.count(), animation: .easeInOut) private var viewingsCount: Int = 0
 
+    @State private var unclaimedTitles = 0
     @State private var diskCacheSize: UInt?
     @State private var confirmClearPositions = false
     @State private var confirmClearSelections = false
@@ -317,22 +320,37 @@ struct DataSettings: View {
             await measureDiskCache()
         }
 
-        SettingsGroup(title: "Просмотр") {
-            SettingsRow(title: "Места просмотра и история", subtitle: viewingsCount == 0 ? "Пока пусто" : "Сохранено записей: \(viewingsCount). По ним работают «Продолжить просмотр», полоски прогресса и «История»") {
-                Button {
-                    confirmClearPositions = true
-                } label: {
-                    Text(verbatim: "Очистить")
+        // The signed-in account's own.
+        if isLoggedIn {
+            SettingsGroup(title: "Просмотр") {
+                SettingsRow(title: "Места просмотра и история", subtitle: viewingsCount == 0 ? "Пока пусто" : "Сохранено записей: \(viewingsCount). По ним работают «Продолжить просмотр», полоски прогресса и «История»") {
+                    Button {
+                        confirmClearPositions = true
+                    } label: {
+                        Text(verbatim: "Очистить")
+                    }
+                    .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                    .disabled(viewingsCount == 0)
+                    .opacity(viewingsCount == 0 ? 0.45 : 1)
                 }
-                .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                .disabled(viewingsCount == 0)
-                .opacity(viewingsCount == 0 ? 0.45 : 1)
-            }
 
-            HistoryCopySettings(count: viewingsCount)
+                HistoryCopySettings(count: viewingsCount)
 
-            if !isLoggedIn {
-                SettingsRow(title: "Выбранные озвучки и серии", subtitle: selectPositionsCount == 0 ? "Пока пусто" : "Запомнено для тайтлов: \(selectPositionsCount). Без входа это хранится только здесь") {
+                if unclaimedTitles > 0 {
+                    SettingsRow(title: "История без аккаунта", subtitle: "С прежней версии приложения: \(unclaimedTitles.counted("тайтл", "тайтла", "тайтлов")). По списку на сайте не видно, чья она. Если ваша, заберите её в этот аккаунт") {
+                        Button {
+                            Task {
+                                await SiteAccount.claim()
+                                unclaimedTitles = await SiteAccount.unclaimed()
+                            }
+                        } label: {
+                            Text(verbatim: "Забрать")
+                        }
+                        .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                    }
+                }
+
+                SettingsRow(title: "Выбранные озвучки и серии", subtitle: selectPositionsCount == 0 ? "Пока пусто" : "Запомнено для тайтлов: \(selectPositionsCount)") {
                     Button {
                         confirmClearSelections = true
                     } label: {
@@ -343,32 +361,33 @@ struct DataSettings: View {
                     .opacity(selectPositionsCount == 0 ? 0.45 : 1)
                 }
             }
-        }
-        .confirmationDialog(Text(verbatim: "Очистить места просмотра и историю?"), isPresented: $confirmClearPositions) {
-            Button(role: .destructive) {
-                Task.detached(priority: .utility) {
-                    try? await database.write { db in
-                        try ViewingLog.clear(db)
+            .confirmationDialog(Text(verbatim: "Очистить места просмотра и историю?"), isPresented: $confirmClearPositions) {
+                Button(role: .destructive) {
+                    Task.detached(priority: .utility) {
+                        try? await database.write { db in
+                            try ViewingLog.clear(db)
+                        }
                     }
+                } label: {
+                    Text(verbatim: "Очистить")
                 }
-            } label: {
-                Text(verbatim: "Очистить")
+            } message: {
+                Text(verbatim: "Пропадут «Продолжить просмотр», полоски прогресса и все записи «Истории». Отменить это нельзя.")
             }
-        } message: {
-            Text(verbatim: "Пропадут «Продолжить просмотр», полоски прогресса и все записи «Истории». Отменить это нельзя.")
-        }
-        .confirmationDialog(Text(verbatim: "Забыть выбранные озвучки и серии?"), isPresented: $confirmClearSelections) {
-            Button(role: .destructive) {
-                Task.detached(priority: .utility) {
-                    try? await database.write { db in
-                        try SelectPosition.delete().execute(db)
+            .confirmationDialog(Text(verbatim: "Забыть выбранные озвучки и серии?"), isPresented: $confirmClearSelections) {
+                Button(role: .destructive) {
+                    Task.detached(priority: .utility) {
+                        try? await database.write { db in
+                            try SelectPosition.delete().execute(db)
+                        }
                     }
+                } label: {
+                    Text(verbatim: "Забыть")
                 }
-            } label: {
-                Text(verbatim: "Забыть")
+            } message: {
+                Text(verbatim: "Тайтлы будут открываться с озвучкой и серией по умолчанию.")
             }
-        } message: {
-            Text(verbatim: "Тайтлы будут открываться с озвучкой и серией по умолчанию.")
+            .task { unclaimedTitles = await SiteAccount.unclaimed() }
         }
     }
 

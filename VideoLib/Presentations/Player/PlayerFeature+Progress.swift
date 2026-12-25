@@ -9,6 +9,7 @@ extension PlayerFeature {
     /// Tells the site how far this episode or film got (logged in only), so its «Досмотреть», the TV and the title's
     /// page pick up here. outlivesWindow: sent from closing, it finishes even though the player is gone.
     func reportProgress(_ state: State, position: Double? = nil, closesViewing: Bool = false, outlivesWindow: Bool = false) -> Effect<Action> {
+        guard state.isOwnHistory else { return .none }
         guard state.isReady, state.duration > 0, state.duration < .greatestFiniteMagnitude else { return .none }
         // Played to its end and back at the start: the site already heard it was watched.
         guard position != nil || state.endedItem != state.itemKey else { return .none }

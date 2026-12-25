@@ -2,6 +2,7 @@
 
 import CoreGraphics
 import Foundation
+import SQLite3
 
 var failures = 0
 var checks = 0
@@ -415,6 +416,83 @@ expect(gate(.open, .absent), .missing, "premium: none, signed in before the chec
 expect(gate(.open, .absent, daysLeft: 0), .missing, "premium: ended")
 expect(gate(.open, .absent, daysLeft: 1), .missing, "premium: ends within a day")
 expect(gate(.open, .absent, daysLeft: 20), .open, "premium: gone too early, the page has changed")
+
+// Each account's own history: signing in to another swaps it, and nothing of one is left in the other's.
+let shelfDb: OpaquePointer = {
+    var db: OpaquePointer?
+    sqlite3_open(":memory:", &db)
+    return db!
+}()
+/// The first column of the rows, or the error.
+func sql(_ sql: String, _ values: [String] = []) -> [String] {
+    var statement: OpaquePointer?
+    defer { sqlite3_finalize(statement) }
+    guard sqlite3_prepare_v2(shelfDb, sql, -1, &statement, nil) == SQLITE_OK else { return [String(cString: sqlite3_errmsg(shelfDb))] }
+    for (index, value) in values.enumerated() {
+        sqlite3_bind_text(statement, Int32(index + 1), value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+    }
+    var rows: [String] = []
+    while true {
+        switch sqlite3_step(statement) {
+        case SQLITE_ROW: rows.append(sqlite3_column_text(statement, 0).map { String(cString: $0) } ?? "nil")
+        case SQLITE_DONE: return rows
+        default: return [String(cString: sqlite3_errmsg(shelfDb))]
+        }
+    }
+}
+func signIn(_ account: String) -> [String] {
+    let steps = sql(AccountShelf.active).first.map { AccountShelf.swap(from: $0, to: account) } ?? AccountShelf.activate(account)
+    return steps.flatMap { sql($0.sql, $0.accounts) }
+}
+func watch(_ id: String, _ title: String) -> [String] {
+    sql("INSERT INTO viewings VALUES (?, ?, '/a', 'Имя', '', '56', 'Дубляж', '1', '2', NULL, 1700000000.5, 600.25, 1400.0, 0, 'player', 0)", [id, title])
+        + sql("INSERT INTO select_positions VALUES (?, '56', '1', '2', NULL) ON CONFLICT (id) DO NOTHING", [title])
+}
+let wholeRow = "SELECT quote(id) || '|' || quote(titleId) || '|' || quote(path) || '|' || quote(name) || '|' || quote(poster) || '|' || quote(acting) || '|' || quote(voice) || '|' || quote(season) || '|' || quote(episode) || '|' || quote(startedAt) || '|' || quote(endedAt) || '|' || quote(position) || '|' || quote(duration) || '|' || quote(finished) || '|' || quote(source) || '|' || quote(isDeleted) FROM viewings ORDER BY id"
+// As VideoLibApp's migrations leave them.
+_ = sql("CREATE TABLE viewings (id TEXT NOT NULL PRIMARY KEY, titleId TEXT NOT NULL, path TEXT NOT NULL, name TEXT NOT NULL, poster TEXT NOT NULL, acting TEXT NOT NULL, voice TEXT NOT NULL, season TEXT NOT NULL, episode TEXT NOT NULL, startedAt REAL, endedAt REAL NOT NULL, position REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL, source TEXT NOT NULL, isDeleted INTEGER NOT NULL) STRICT")
+_ = sql("CREATE TABLE select_positions (id TEXT NOT NULL PRIMARY KEY, acting TEXT NOT NULL, season TEXT, episode TEXT, subtitles TEXT) STRICT")
+sqlite3_exec(shelfDb, AccountShelf.schema, nil, nil, nil)
+expect(watch("a", "10") + watch("b", "20"), [], "accounts: watched before there were accounts")
+let firstHistory = sql(wholeRow)
+expect(firstHistory.count, 2, "accounts: its lines")
+expect(signIn("1"), [], "accounts: the first one")
+expect(sql(wholeRow), firstHistory, "accounts: the first one takes what was here")
+expect(signIn("1"), [], "accounts: the same one again")
+expect(sql(wholeRow), firstHistory, "accounts: the same one again changes nothing")
+expect(signIn("2"), [], "accounts: another")
+expect(sql(wholeRow) + sql("SELECT id FROM select_positions"), [], "accounts: another starts with nothing")
+expect(watch("c", "10"), [], "accounts: the same title, watched by another")
+expect(signIn("1"), [], "accounts: back")
+expect(sql(wholeRow), firstHistory, "accounts: back, everything is as it was")
+expect(sql("SELECT id FROM select_positions ORDER BY id"), ["10", "20"], "accounts: and the voice-overs chosen")
+expect(sql("SELECT account || id FROM shelved_viewings"), ["2c"], "accounts: only the other's on the shelf")
+// A copy of the history restored in both has the same lines.
+expect(signIn("2") + watch("a", "10") + signIn("3") + signIn("2"), [], "accounts: the same line in two")
+expect(sql("SELECT id FROM viewings ORDER BY id"), ["a", "c"], "accounts: each its own copy")
+expect(signIn("1"), [], "accounts: back again")
+expect(sql(wholeRow), firstHistory, "accounts: back again, as it was")
+expect(sql(AccountShelf.active), ["1"], "accounts: one at a time")
+
+// The history from before accounts: whose it is, by the site's list; put away until one takes it.
+expect(AccountShelf.isOwn([], siteList: []), true, "unclaimed: nothing watched yet")
+expect(AccountShelf.isOwn(["1", "2", "3", "4"], siteList: ["1", "2", "9"]), true, "unclaimed: half of it is in the account's list")
+expect(AccountShelf.isOwn(["1", "2", "3"], siteList: []), false, "unclaimed: a new account's empty list")
+expect(AccountShelf.isOwn(["1", "2", "3"], siteList: ["1", "8", "9"]), false, "unclaimed: another account's list")
+_ = ["viewings", "select_positions", "shelved_viewings", "shelved_select_positions", "accounts"].map { sql("DELETE FROM \($0)") }
+func putAway(for account: String) -> [String] {
+    (AccountShelf.activate(AccountShelf.unclaimed) + AccountShelf.swap(from: AccountShelf.unclaimed, to: account)).flatMap { sql($0.sql, $0.accounts) }
+}
+expect(watch("a", "10") + watch("b", "20") + putAway(for: "2"), [], "unclaimed: signed in to another")
+expect(sql(wholeRow), [], "unclaimed: another doesn't see it")
+expect(sql(AccountShelf.unclaimedTitles), ["2"], "unclaimed: it's kept")
+expect(sql(AccountShelf.shelvedTitles + " ORDER BY titleId"), ["10", "20"], "unclaimed: its titles, to know the owner by")
+expect(watch("n", "30") + signIn("1") + watch("s", "10") + watch("p", "40"), [], "unclaimed: its owner is back")
+_ = sql("UPDATE viewings SET source = 'site' WHERE id = 's'")
+expect(AccountShelf.claim.flatMap { sql($0.sql, $0.accounts) }, [], "unclaimed: taken")
+expect(sql("SELECT id FROM viewings ORDER BY id"), ["a", "b", "p"], "unclaimed: beside its own, the site's line gives way")
+expect(sql(AccountShelf.unclaimedTitles) + sql("SELECT id FROM accounts ORDER BY id"), ["0", "1", "2"], "unclaimed: nothing left of it")
+expect(signIn("2") + sql("SELECT id FROM viewings"), ["n"], "unclaimed: the other has only its own")
 
 // Subtitles beside a film.
 let vtt = SubtitleCues("WEBVTT\r\n\r\n00:01.000 --> 00:03.500 line:90%\r\n<i>Привет</i>\r\nмир\r\n\r\n01:00:00.000 --> 01:00:02.000\r\nПока")

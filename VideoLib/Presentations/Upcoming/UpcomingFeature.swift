@@ -46,7 +46,7 @@ struct UpcomingFeature {
 
             case let .tick(isFirst):
                 guard SiteAddress.isConfigured else { return .none }
-                let due = Defaults[.releaseReminders].filter { $0.isDue(now: now) }
+                let due = !Defaults[.isLoggedIn] ? [] : Defaults[.releaseReminders].filter { $0.isDue(now: now) }
                 // At launch Home asks for the feed itself.
                 let asksFeed = !isFirst && Defaults[.isLoggedIn]
 

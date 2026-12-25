@@ -22,7 +22,7 @@ extension PlayerFeature {
             // Played to its end: the jump back to the start is neither where it was left nor news for the site.
             guard state.endedItem != state.itemKey else { return .none }
 
-            if let duration = state.knownDuration {
+            if let duration = state.knownDuration, state.isOwnHistory {
                 ViewingLog.isPlaying(.init(item: state.viewingItem, position: min(seconds, duration).rounded(), duration: duration))
             }
 

@@ -8,10 +8,13 @@ struct GetWatchingLaterMoviesUseCase {
 
     func callAsFunction() async throws -> [MovieWatchLater] {
         let asked = Date.now
+        let account = SiteAccount.signedIn
         do {
             let movies = try await repository.getWatchingLaterMovies()
-            guard Defaults[.isLoggedIn] else { return movies }
-            if await WatchLibrary.siteCame(movies, asked: asked) { SiteList.came() }
+            // Signed in to another meanwhile: this list isn't its.
+            guard account == SiteAccount.signedIn else { throw CancellationError() }
+            guard Defaults[.isLoggedIn], SiteAccount.isCurrent(account) else { return movies }
+            if await WatchLibrary.siteCame(movies, of: account, asked: asked) { SiteList.came() }
         } catch {
             // Out of reach: what this Mac knows.
             let known = await WatchLibrary.current()

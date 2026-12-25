@@ -35,6 +35,10 @@ struct AppFeature {
         var upcoming = UpcomingFeature.State()
         var seriesUpdates = SeriesUpdatesFeature.State()
 
+        /// Whose history was here last (see `SiteAccount`).
+        var account = Defaults[.historyAccount]
+        /// Whether what's shown is for someone signed in: it can change while the window is closed.
+        var isSignedIn = Defaults[.isLoggedIn]
         var isSignOutPresented = false
         var isPremiumPresented = false
         var isCheckingPremium = false
@@ -278,8 +282,9 @@ struct AppFeature {
                     await send(.loggedOut(result))
                 }
 
+            // What the site hasn't heard yet waits for this account to be back (see `SiteAccount`).
             case .loggedOut(.success(true)):
-                return .run { _ in await SiteMarks.shared.forgetAll() }
+                return .none
 
             case .loggedOut(.success(false)):
                 state.alert = .error()
@@ -296,6 +301,14 @@ struct AppFeature {
                     state.selectedTab = .home
                 }
 
+                // A page left open has the last account's ticks.
+                let account = Defaults[.historyAccount]
+                if !isLoggedIn || (state.account != nil && state.account != account) { state.path = StackState() }
+                state.account = account
+                state.isSignedIn = isLoggedIn
+                state.search = SearchFeature.State()
+                state.bookmarks = BookmarksFeature.State()
+
                 // Another account's library: nothing is left of the last one's.
                 let history = state.watchingLater.history
                 state.watchingLater = WatchingLaterFeature.State()
@@ -303,7 +316,6 @@ struct AppFeature {
                 state.seriesUpdates = SeriesUpdatesFeature.State()
                 Defaults[.seenReleases] = nil
                 Defaults[.titleMarks] = [:]
-                WatchLibrary.forgetSite()
                 SiteList.forget()
 
                 // Signed in or out: Home's banner, rows and «Продолжить просмотр» are different now (the site may

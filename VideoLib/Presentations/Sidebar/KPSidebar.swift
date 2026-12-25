@@ -40,6 +40,7 @@ struct KPSidebar: View {
     @Bindable var store: StoreOf<AppFeature>
 
     @Default(.isLoggedIn) private var isLoggedIn
+    @Default(.historyAccount) private var historyAccount
     @Default(.isUserPremium) private var isUserPremium
     @Default(.siteProfile) private var siteProfile
     @Default(.sidebarCatalogExpanded) private var isCatalogExpanded
@@ -91,29 +92,31 @@ struct KPSidebar: View {
                 row(.tab(.home))
                 if isLoggedIn {
                     row(.tab(.newEpisodes))
+                    row(.tab(.upcoming))
                 }
-                row(.tab(.upcoming))
             }
 
-            Section("Каталог", isExpanded: $isCatalogExpanded) {
-                ForEach(CatalogSection.allCases) { section in
-                    row(.tab(.catalog(section)))
-                }
-                row(.tab(.collections))
-            }
-
+            // With nobody signed in there's nothing in the rest: the site shows none of it, and what's kept here is
+            // someone's own.
             if isLoggedIn {
+                Section("Каталог", isExpanded: $isCatalogExpanded) {
+                    ForEach(CatalogSection.allCases) { section in
+                        row(.tab(.catalog(section)))
+                    }
+                    row(.tab(.collections))
+                }
+
                 Section("Библиотека", isExpanded: $isLibraryExpanded) {
                     ForEach(WatchingSegment.allCases) { segment in
                         row(.list(segment), count: store.watchingLater.count(segment))
                     }
                     row(.tab(.bookmarks))
                 }
-            }
 
-            Section("На этом Mac") {
-                row(.tab(.history))
-                row(.tab(.downloads), count: downloader.hasDownloads ? downloader.downloadCount : nil)
+                Section("На этом Mac") {
+                    row(.tab(.history))
+                    row(.tab(.downloads), count: downloader.hasDownloads ? downloader.downloadCount : nil)
+                }
             }
         }
         .listStyle(.sidebar)
@@ -129,7 +132,7 @@ struct KPSidebar: View {
         // AppKit can't lay it out narrower either (SidebarWidthLock).
         .navigationSplitViewColumnWidth(SidebarWidthLock.width)
         .background(SidebarWidthLock())
-        .task(id: isLoggedIn) {
+        .task(id: isLoggedIn ? historyAccount ?? "" : nil) {
             // The nickname and avatar from the site's account page; gone on signing out.
             guard isLoggedIn else {
                 siteProfile = nil
@@ -147,12 +150,12 @@ struct KPSidebar: View {
     /// The sections in their order, as shown: none of a folded group.
     private var shownItems: [SidebarItem] {
         var items: [SidebarItem] = [.tab(.search), .tab(.home)]
-        if isLoggedIn { items.append(.tab(.newEpisodes)) }
-        items.append(.tab(.upcoming))
+        guard isLoggedIn else { return items }
+        items += [.tab(.newEpisodes), .tab(.upcoming)]
         if isCatalogExpanded {
             items += CatalogSection.allCases.map { .tab(.catalog($0)) } + [.tab(.collections)]
         }
-        if isLoggedIn, isLibraryExpanded {
+        if isLibraryExpanded {
             items += WatchingSegment.allCases.map(SidebarItem.list) + [.tab(.bookmarks)]
         }
         items += [.tab(.history), .tab(.downloads)]

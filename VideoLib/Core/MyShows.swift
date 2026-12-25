@@ -23,7 +23,9 @@ enum MyShowsToken {
         guard let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else { return nil }
         let folder = support.appending(path: Bundle.main.bundleIdentifier ?? "com.kinozal.mac", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appending(path: "myshows-token", directoryHint: .notDirectory)
+        // Each site account has its own: another's viewings don't go to this profile (see `SiteAccount`).
+        let account = Defaults[.historyAccount].flatMap { $0 == Defaults[.firstAccount] ? nil : $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) }
+        return folder.appending(path: account.map { "myshows-token-\($0)" } ?? "myshows-token", directoryHint: .notDirectory)
     }
 
     static var value: String? {
@@ -270,6 +272,7 @@ actor MyShowsScrobbler {
         busy.insert(key)
         defer { busy.remove(key) }
         var session = sessions[key] ?? Session()
+        let account = Defaults[.historyAccount]
 
         // Watched before and now played again from near the start: a rewatch is a new record.
         if session.stopped, percent < 20 { session = Session() }
@@ -284,7 +287,7 @@ actor MyShowsScrobbler {
         session.ended = final
         // Watched, but MyShows didn't answer: kept until it does.
         var unanswered = false
-        defer { if unanswered, percent >= Self.threshold { wait(item, percent) } }
+        defer { if unanswered, percent >= Self.threshold, account == Defaults[.historyAccount] { wait(item, percent) } }
 
         if !session.started {
             switch await send("start", item, percent, token: token, waits: percent >= Self.threshold) {
@@ -336,6 +339,17 @@ actor MyShowsScrobbler {
                 forget(item)
             }
         }
+    }
+
+    /// The history here is about to be another account's, with a token of its own (see `SiteAccount`): what's past 80%
+    /// waits with this one's.
+    func leaveAccount() {
+        if Defaults[.myShowsScrobble], MyShowsToken.isSet {
+            for session in sessions.values where session.started && !session.stopped && session.lastProgress >= Self.threshold {
+                if let item = session.item { wait(item, session.lastProgress) }
+            }
+        }
+        sessions = [:]
     }
 
     /// «Отметить просмотренным» without playing: opened and closed at 100%.

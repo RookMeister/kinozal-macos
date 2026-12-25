@@ -70,9 +70,10 @@ enum Tabs: Hashable, Identifiable {
         }
     }
 
+    /// Not shown with nobody signed in: only the search and Home are, and they ask to sign in.
     var needAccount: Bool {
         switch self {
-        case .watchingLater, .bookmarks, .profile, .newEpisodes:
+        case .catalog, .collections, .watchingLater, .bookmarks, .profile, .newEpisodes, .downloads, .history, .upcoming:
             true
         default:
             false
