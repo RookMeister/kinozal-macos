@@ -125,7 +125,7 @@ actor SiteMarks {
 
             if mark.date.timeIntervalSinceNow > -Self.lifetime - SiteAccess.closed(since: mark.date) {
                 do {
-                    _ = try await SaveWatchingStateUseCase()(voiceActing: mark.acting, season: mark.season, episode: mark.episode, position: mark.position, total: mark.total)
+                    _ = try await repository.saveWatchingState(voiceActing: mark.acting, season: mark.season, episode: mark.episode, position: mark.position, total: mark.total)
                     guard SiteAccount.isCurrent(account) else { return }
                     Defaults[.sentMarks][mark.acting.voiceId] = Date.now.timeIntervalSince1970
                     ImportSync.settle(mark, .sent)

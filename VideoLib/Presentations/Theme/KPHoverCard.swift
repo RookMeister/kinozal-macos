@@ -30,7 +30,7 @@ final class KPHoverCard {
     /// Asked already: a pointer that leaves and comes back doesn't ask twice.
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private let cache = QuickInfoCache.shared
-    @ObservationIgnored @Dependency(\.getQuickInfoUseCase) private var getQuickInfoUseCase
+    @ObservationIgnored @Dependency(\.movieDetailsRepository) private var movieDetailsRepository
 
     /// The pointer has to stay on the poster this long: then the card comes and the site is asked, not before.
     private static let rest: Duration = .seconds(1)
@@ -54,7 +54,7 @@ final class KPHoverCard {
     private func load(_ id: String) {
         guard asked.insert(id).inserted else { return }
         Task {
-            let info = try? await getQuickInfoUseCase(id: id)
+            let info = try? await movieDetailsRepository.getQuickInfo(id: id)
             asked.remove(id)
             if let info { cache.save(info, for: id) }
             if shown?.id == id { shown?.content = info.map(Self.content) ?? .none("Не удалось загрузить описание") }

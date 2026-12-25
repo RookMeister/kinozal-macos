@@ -18,7 +18,7 @@ enum TitleGenres {
     private static let most = 10
 
     static func load(_ ids: [String]) async {
-        @Dependency(\.getQuickInfoUseCase) var getQuickInfoUseCase
+        @Dependency(\.movieDetailsRepository) var movieDetailsRepository
         var asked = 0
         for id in ids where Defaults[.titleGenres][id] == nil {
             if let known = QuickInfoCache.shared[id] {
@@ -30,7 +30,7 @@ enum TitleGenres {
             guard !Task.isCancelled, !ImportSync.shared.isRunning else { return }
             asked += 1
             // The site doesn't answer: another time.
-            guard let info = try? await ImportPacer.$current.withValue(ImportPacer(.quiet), operation: { try await getQuickInfoUseCase(id: id) }) else { return }
+            guard let info = try? await ImportPacer.$current.withValue(ImportPacer(.quiet), operation: { try await movieDetailsRepository.getQuickInfo(id: id) }) else { return }
             QuickInfoCache.shared.save(info, for: id)
             Defaults[.titleGenres][id] = genres(info)
         }

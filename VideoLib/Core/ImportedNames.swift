@@ -16,7 +16,7 @@ enum ImportedNames {
 
     /// `questions`: as they are at the moment, since an answer may settle several.
     static func load(_ questions: () -> [SameViewing.Question]) async {
-        @Dependency(\.searchUseCase) var search
+        @Dependency(\.searchRepository) var searchRepository
         let account = Defaults[.historyAccount]
         var unread: Set<String> = []
         for _ in 0 ..< most {
@@ -24,7 +24,7 @@ enum ImportedNames {
             guard !Task.isCancelled, canAsk(account), !ImportSync.shared.isRunning else { return }
             guard let question = questions().first(where: { Defaults[.importAnswers][$0.key] == nil && !unread.contains($0.key) }) else { return }
             do {
-                let cards = try await ImportPacer.$current.withValue(ImportPacer(.quiet)) { try await search(query: question.name, page: 1) }
+                let cards = try await ImportPacer.$current.withValue(ImportPacer(.quiet)) { try await searchRepository.search(query: question.name, page: 1) }
                 // Another account's answers are kept apart.
                 guard canAsk(account) else { return }
                 Defaults[.importAnswers][question.key] = SameViewing.answer(cards.compactMap { card in

@@ -18,9 +18,8 @@ class Downloader {
 
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
 
-    @ObservationIgnored @Dependency(\.getMovieVideoUseCase) private var getMovieVideoUseCase
-    @ObservationIgnored @Dependency(\.callUseCase) private var callUseCase
-    @ObservationIgnored @Dependency(\.multicallUseCase) private var multicallUseCase
+    @ObservationIgnored @Dependency(\.movieDetailsRepository) private var movieDetailsRepository
+    @ObservationIgnored @Dependency(\.aria2Repository) private var aria2Repository
 
     @ObservationIgnored private let process: Process
 
@@ -201,7 +200,7 @@ class Downloader {
 
         // The downloader has just been started: until it answers, nothing can be handed to it.
         for _ in 0 ..< 20 {
-            let answer: Aria2Response<GlobalStatusResult>? = try? await callUseCase(
+            let answer: Aria2Response<GlobalStatusResult>? = try? await aria2Repository.call(
                 data: Aria2Request(method: .getGlobalStat, params: EmptyTokenParams(token: Const.token))
             )
             if answer?.result != nil { break }
@@ -240,7 +239,7 @@ class Downloader {
     private func poll() async {
         guard !downloads.isEmpty else { return }
 
-        guard let response: Aria2Response<GlobalStatusResult> = try? await callUseCase(
+        guard let response: Aria2Response<GlobalStatusResult> = try? await aria2Repository.call(
             data: Aria2Request(
                 method: .getGlobalStat,
                 params: EmptyTokenParams(
@@ -305,7 +304,7 @@ class Downloader {
             )
         }
 
-        guard let responses: [Aria2Response<[StatusResult]>] = try? await multicallUseCase(data: data) else { return }
+        guard let responses: [Aria2Response<[StatusResult]>] = try? await aria2Repository.multicall(data: data) else { return }
 
         for response in responses {
             guard let statuses = response.result else { continue }
@@ -444,7 +443,7 @@ class Downloader {
         let movie: MovieVideo
 
         do {
-            movie = try await getMovieVideoUseCase(voiceActing: data.acting, season: season, episode: episode, favs: data.details.favs)
+            movie = try await movieDetailsRepository.getMovieVideo(voiceActing: data.acting, season: season, episode: episode, favs: data.details.favs)
         } catch {
             notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)-\(error.localizedDescription)"), "retry", ["data": retryData])
 
@@ -467,7 +466,7 @@ class Downloader {
            let subtitlesUrl = URL(string: sub.link)
         {
             Task {
-                let _: Aria2Response<String>? = try? await callUseCase(
+                let _: Aria2Response<String>? = try? await aria2Repository.call(
                     data: Aria2Request(
                         method: .addUri,
                         params: AddUriParams(
@@ -483,7 +482,7 @@ class Downloader {
             }
         }
 
-        guard let response: Aria2Response<String> = try? await callUseCase(
+        guard let response: Aria2Response<String> = try? await aria2Repository.call(
             data: Aria2Request(
                 method: .addUri,
                 params: AddUriParams(
@@ -523,7 +522,7 @@ class Downloader {
 
     func maxConcurrentDownloadsChange() {
         Task {
-            let _: Aria2Response<String>? = try? await callUseCase(
+            let _: Aria2Response<String>? = try? await aria2Repository.call(
                 data: Aria2Request(
                     method: .changeGlobalOption,
                     params: OptionsParams(
@@ -539,7 +538,7 @@ class Downloader {
 
     func remove(_ gid: String) {
         Task {
-            guard let response: Aria2Response<String> = try? await callUseCase(
+            guard let response: Aria2Response<String> = try? await aria2Repository.call(
                 data: Aria2Request(
                     method: .remove,
                     params: GidParams(
@@ -573,7 +572,7 @@ class Downloader {
     /// its timeouts, and meanwhile the download goes on showing as active.
     func pause(_ gid: String) {
         Task {
-            guard let response: Aria2Response<String> = try? await callUseCase(
+            guard let response: Aria2Response<String> = try? await aria2Repository.call(
                 data: Aria2Request(
                     method: .forcePause,
                     params: GidParams(
@@ -595,7 +594,7 @@ class Downloader {
 
     func unpause(_ gid: String) {
         Task {
-            guard let response: Aria2Response<String> = try? await callUseCase(
+            guard let response: Aria2Response<String> = try? await aria2Repository.call(
                 data: Aria2Request(
                     method: .unpause,
                     params: GidParams(
@@ -617,7 +616,7 @@ class Downloader {
 
     private func removeDownloadResult(_ gid: String) {
         Task {
-            let _: Aria2Response<String>? = try? await callUseCase(
+            let _: Aria2Response<String>? = try? await aria2Repository.call(
                 data: Aria2Request(
                     method: .removeDownloadResult,
                     params: GidParams(

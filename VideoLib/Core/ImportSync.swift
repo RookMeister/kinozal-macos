@@ -85,7 +85,7 @@ final class ImportSync {
     @ObservationIgnored private var listed: (list: [MovieWatchLater], at: Date)?
     @ObservationIgnored @Dependency(\.defaultDatabase) private var database
     @ObservationIgnored @Dependency(\.accountRepository) private var repository
-    @ObservationIgnored @Dependency(\.searchUseCase) private var search
+    @ObservationIgnored @Dependency(\.searchRepository) private var searchRepository
     @ObservationIgnored @Dependency(\.getMovieDetailsUseCase) private var getDetails
 
     private init() {}
@@ -761,7 +761,7 @@ final class ImportSync {
     }
 
     private func cards(_ title: ImportedTitle, query: String) async throws -> [MovieSimple] {
-        try await search(query: query, page: 1).filter { card in
+        try await searchRepository.search(query: query, page: 1).filter { card in
             switch card.cat {
             case .film: !title.isSeries
             case .series: title.isSeries

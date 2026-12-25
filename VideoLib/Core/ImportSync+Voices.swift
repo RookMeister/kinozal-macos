@@ -43,7 +43,7 @@ extension ImportSync {
     /// The page's own voice-over comes with it. `most`: how many of the others are asked about, one at a time, until
     /// there's what's needed; only as many as the person pressed for. `seen`: after each. What came is kept, also when it's cut short.
     func look(_ page: MovieDetailed, for need: SiteVoices.Need, most: Int, seen: (SiteLook) async throws -> Void = { _ in }) async throws -> SiteLook {
-        @Dependency(\.getSeriesSeasonsUseCase) var getSeasons
+        @Dependency(\.movieDetailsRepository) var movieDetailsRepository
         @Dependency(\.defaultDatabase) var database
         let id = page.movieId.id ?? ""
         let voices = page.voiceActing ?? []
@@ -65,7 +65,7 @@ extension ImportSync {
             try Task.checkCancellation()
             asked += 1
             do {
-                look.known.add(next.key, Self.places(try await getSeasons(movieId: id, voiceActing: voice, favs: page.favs)), now: .now)
+                look.known.add(next.key, Self.places(try await movieDetailsRepository.getSeriesSeasons(movieId: id, voiceActing: voice, favs: page.favs)), now: .now)
             } catch VideoLibError.parseJson {
                 // It answered, with an error of its own: maybe only of this one.
                 failed.insert(next.key)

@@ -46,7 +46,7 @@ struct KPSidebar: View {
     @Default(.sidebarCatalogExpanded) private var isCatalogExpanded
     @Default(.sidebarLibraryExpanded) private var isLibraryExpanded
     @Environment(Downloader.self) private var downloader
-    @Dependency(\.getProfileUseCase) private var getProfileUseCase
+    @Dependency(\.accountRepository) private var accountRepository
     /// The sidebar has the keyboard (a click on a section gives it): ↑ and ↓ go to the section above or below.
     @FocusState private var hasKeyboard: Bool
 
@@ -140,7 +140,7 @@ struct KPSidebar: View {
             }
             // Two pages (the header for the account's number, then its page): at most once a day.
             if siteProfile != nil, Date.now.timeIntervalSince(Defaults[.siteProfileCheckedAt]) < 86400 { return }
-            if let profile = try? await getProfileUseCase() {
+            if let profile = try? await accountRepository.getProfile() {
                 siteProfile = profile
                 Defaults[.siteProfileCheckedAt] = .now
             }

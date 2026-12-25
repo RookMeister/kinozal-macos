@@ -30,7 +30,7 @@ struct ImportLinkSheet: View {
     let pick: (ImportLink, MovieDetailed, ImportPicked) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Dependency(\.searchUseCase) private var search
+    @Dependency(\.searchRepository) private var searchRepository
     @Dependency(\.getMovieDetailsUseCase) private var getDetails
     @State private var query: String
     @State private var results: [MovieSimple] = []
@@ -127,7 +127,7 @@ struct ImportLinkSheet: View {
         (note, results, isSearching, reading) = (nil, [], true, nil)
         work = Task {
             do {
-                let found = try await ImportGate.byHand(isPressed: isPressed) { try await search(query: query, page: 1) }.filter { $0.movieId.id != nil }
+                let found = try await ImportGate.byHand(isPressed: isPressed) { try await searchRepository.search(query: query, page: 1) }.filter { $0.movieId.id != nil }
                 guard !Task.isCancelled else { return }
                 (results, note) = (found, found.isEmpty ? "Ничего не нашлось. Попробуйте русское название или часть названия." : nil)
             } catch {

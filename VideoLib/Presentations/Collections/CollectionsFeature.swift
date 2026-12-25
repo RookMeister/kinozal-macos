@@ -20,7 +20,7 @@ struct CollectionsFeature {
 
     private enum CancelID { case load }
 
-    @Dependency(\.getCollectionsUseCase) private var getCollectionsUseCase
+    @Dependency(\.collectionsRepository) private var collectionsRepository
 
     var body: some ReducerOf<Self> {
         Reduce { state, action in
@@ -58,7 +58,7 @@ struct CollectionsFeature {
 
     private func load(page: Int, isInitial: Bool) -> Effect<Action> {
         .run { send in
-            let result = await Result { try await getCollectionsUseCase(page: page) }
+            let result = await Result { try await collectionsRepository.getCollections(page: page) }
 
             await send(.collectionsLoaded(isInitial: isInitial, result), animation: .easeInOut)
         }

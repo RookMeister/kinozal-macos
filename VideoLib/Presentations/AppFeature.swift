@@ -84,9 +84,7 @@ struct AppFeature {
     private enum CancelID { case journal, premium }
 
     @Dependency(\.appRouter) private var appRouter
-    @Dependency(\.getVersionUseCase) private var getVersionUseCase
-    @Dependency(\.logoutUseCase) private var logoutUseCase
-    @Dependency(\.getPremiumUseCase) private var getPremiumUseCase
+    @Dependency(\.accountRepository) private var accountRepository
     @Dependency(\.date.now) private var now
 
     var body: some ReducerOf<Self> {
@@ -209,7 +207,7 @@ struct AppFeature {
                         // Only once the user has entered the site's address: the placeholder is never asked anything.
                         guard SiteAddress.isConfigured else { return }
 
-                        let version = try await getVersionUseCase()
+                        let version = try await accountRepository.getVersion()
 
                         Defaults[.siteAppVersion] = version
                     }
@@ -233,7 +231,7 @@ struct AppFeature {
                     .run { _ in
                         guard SiteAddress.isConfigured else { return }
 
-                        let version = try await getVersionUseCase()
+                        let version = try await accountRepository.getVersion()
 
                         Defaults[.siteAppVersion] = version
                     }
@@ -279,7 +277,7 @@ struct AppFeature {
 
             case .signOutConfirmed:
                 return .run { send in
-                    let result = await Result { try await logoutUseCase() }
+                    let result = await Result { try await accountRepository.logout() }
 
                     await send(.loggedOut(result))
                 }
@@ -352,7 +350,7 @@ struct AppFeature {
                 state.premiumError = nil
 
                 return .run { send in
-                    let result = await Result { try await getPremiumUseCase() }
+                    let result = await Result { try await accountRepository.getPremium() }
 
                     await send(.premiumChecked(result), animation: .easeInOut)
                 }

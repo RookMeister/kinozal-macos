@@ -40,7 +40,7 @@ extension PlayerFeature {
         if let path = state.movie.thumbnails {
             effects.append(
                 .run { send in
-                    guard let thumbnails = try? await getMovieThumbnailsUseCase(path: path) else { return }
+                    guard let thumbnails = try? await movieDetailsRepository.getMovieThumbnails(path: path) else { return }
 
                     await send(.thumbnailsLoaded(thumbnails))
                 }
@@ -155,7 +155,7 @@ extension PlayerFeature {
         return .merge(report, dropVoice, .cancel(id: CancelID.engine), .run { [engine, voiceActing = state.voiceActing, favs = state.favs] send in
             await engine.reset()
 
-            let result = await Result { try await getMovieVideoUseCase(voiceActing: voiceActing, season: season, episode: episode, favs: favs) }
+            let result = await Result { try await movieDetailsRepository.getMovieVideo(voiceActing: voiceActing, season: season, episode: episode, favs: favs) }
 
             await send(.trackLoaded(season, episode, result))
         }
@@ -176,7 +176,7 @@ extension PlayerFeature {
     func loadVoice(_ acting: MovieVoiceActing, _ state: State) -> Effect<Action> {
         .run { [movieId = state.movieId, favs = state.favs, isSeries = state.isSeries, season = state.season, episode = state.episode] send in
             guard isSeries, let season, let episode else {
-                let result = await Result { try await getMovieVideoUseCase(voiceActing: acting, season: nil, episode: nil, favs: favs) }
+                let result = await Result { try await movieDetailsRepository.getMovieVideo(voiceActing: acting, season: nil, episode: nil, favs: favs) }
 
                 await send(.voiceLoaded(acting, nil, nil, nil, result))
 
@@ -184,7 +184,7 @@ extension PlayerFeature {
             }
 
             do {
-                let seasons = try await getSeriesSeasonsUseCase(movieId: movieId, voiceActing: acting, favs: favs)
+                let seasons = try await movieDetailsRepository.getSeriesSeasons(movieId: movieId, voiceActing: acting, favs: favs)
 
                 guard let newSeason = seasons.first(where: { $0.seasonId == season.seasonId }),
                       let newEpisode = newSeason.episodes.first(where: { $0.episodeId == episode.episodeId })
@@ -194,7 +194,7 @@ extension PlayerFeature {
                     return
                 }
 
-                let result = await Result { try await getMovieVideoUseCase(voiceActing: acting, season: newSeason, episode: newEpisode, favs: favs) }
+                let result = await Result { try await movieDetailsRepository.getMovieVideo(voiceActing: acting, season: newSeason, episode: newEpisode, favs: favs) }
 
                 await send(.voiceLoaded(acting, seasons, newSeason, newEpisode, result))
             } catch {

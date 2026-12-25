@@ -27,7 +27,7 @@ struct UpcomingFeature {
     /// Leaves the first moments after launch to Home's own requests.
     private static let launchDelay: Duration = .seconds(25)
 
-    @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
+    @Dependency(\.accountRepository) private var accountRepository
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.date.now) private var now
 
@@ -51,7 +51,7 @@ struct UpcomingFeature {
                 let asksFeed = !isFirst && Defaults[.isLoggedIn]
 
                 return .run { send in
-                    if asksFeed, let groups = try? await getSeriesUpdatesUseCase() {
+                    if asksFeed, let groups = try? await accountRepository.getSeriesUpdates() {
                         await send(.feedLoaded(groups))
                     }
                     for reminder in due {

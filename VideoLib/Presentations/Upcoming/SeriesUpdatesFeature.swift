@@ -49,7 +49,7 @@ struct SeriesUpdatesFeature {
 
     private enum CancelID { case load }
 
-    @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
+    @Dependency(\.accountRepository) private var accountRepository
     @Dependency(\.defaultDatabase) private var database
 
     var body: some ReducerOf<Self> {
@@ -99,7 +99,7 @@ struct SeriesUpdatesFeature {
 
     private func load() -> Effect<Action> {
         .run { send in
-            let result = await Result { try await getSeriesUpdatesUseCase() }
+            let result = await Result { try await accountRepository.getSeriesUpdates() }
 
             await send(.seriesUpdatesLoaded(result), animation: .easeInOut)
         }

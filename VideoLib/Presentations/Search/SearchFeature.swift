@@ -50,8 +50,8 @@ struct SearchFeature {
         case popular
     }
 
-    @Dependency(\.searchUseCase) private var searchUseCase
-    @Dependency(\.getWatchingNowMoviesUseCase) private var getWatchingNowMoviesUseCase
+    @Dependency(\.searchRepository) private var searchRepository
+    @Dependency(\.movieListsRepository) private var movieListsRepository
     @Dependency(\.continuousClock) private var clock
 
     var body: some ReducerOf<Self> {
@@ -169,7 +169,7 @@ struct SearchFeature {
         state.popular = .loading
 
         return .run { send in
-            let result = await Result { try await getWatchingNowMoviesUseCase(page: 1, genre: 0) }
+            let result = await Result { try await movieListsRepository.getWatchingNowMovies(page: 1, genre: 0) }
 
             await send(.popularLoaded(result), animation: .easeInOut)
         }
@@ -189,7 +189,7 @@ struct SearchFeature {
 
     private func load(query: String, page: Int, isInitial: Bool) -> Effect<Action> {
         .run { send in
-            let result = await Result { try await searchUseCase(query: query, page: page) }
+            let result = await Result { try await searchRepository.search(query: query, page: page) }
 
             await send(.moviesLoaded(isInitial: isInitial, result), animation: .easeInOut)
         }

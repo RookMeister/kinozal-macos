@@ -24,7 +24,7 @@ struct CatalogFeature {
 
     private enum CancelID { case types }
 
-    @Dependency(\.categoriesUseCase) private var categoriesUseCase
+    @Dependency(\.searchRepository) private var searchRepository
 
     var body: some ReducerOf<Self> {
         Reduce { state, action in
@@ -59,7 +59,7 @@ struct CatalogFeature {
         state.types = .loading
 
         return .run { send in
-            let result = await Result { try await categoriesUseCase() }
+            let result = await Result { try await searchRepository.categories() }
 
             await send(.typesLoaded(result), animation: .easeInOut)
         }

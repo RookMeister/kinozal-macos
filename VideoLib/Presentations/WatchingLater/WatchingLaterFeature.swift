@@ -107,12 +107,10 @@ struct WatchingLaterFeature {
     private static let feedLifetime: TimeInterval = 10 * 60
 
     @Dependency(\.getWatchingLaterMoviesUseCase) private var getWatchingLaterMoviesUseCase
-    @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
+    @Dependency(\.accountRepository) private var accountRepository
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.switchWatchedItemUseCase) private var switchWatchedItemUseCase
     @Dependency(\.removeWatchingItemUseCase) private var removeWatchingItemUseCase
-    @Dependency(\.getBookmarksUseCase) private var getBookmarksUseCase
-    @Dependency(\.getBookmarksByCategoryAddedUseCase) private var getBookmarksByCategoryAddedUseCase
     @Dependency(\.date.now) private var now
     @Dependency(\.defaultDatabase) private var database
 
@@ -356,7 +354,7 @@ struct WatchingLaterFeature {
 
         return .run { send in
             // A failure keeps what was there.
-            guard let folders = try? await getBookmarksUseCase() else { return }
+            guard let folders = try? await accountRepository.getBookmarks() else { return }
 
             var planned: [PlannedTitles] = []
             for folder in folders where PlannedFolder.matches(folder.name) && folder.count > 0 {
@@ -364,7 +362,7 @@ struct WatchingLaterFeature {
                 var page = 1
                 while movies.count < folder.count {
                     if page > 1 { try await BrowsePace.next() }
-                    guard let next = try? await getBookmarksByCategoryAddedUseCase(id: folder.bookmarkId, genre: 0, page: page) else {
+                    guard let next = try? await accountRepository.getBookmarksByCategoryAdded(id: folder.bookmarkId, genre: 0, page: page) else {
                         if page == 1 { return }
                         break
                     }
@@ -390,7 +388,7 @@ struct WatchingLaterFeature {
             await send(.moviesLoaded(result), animation: .easeInOut)
 
             // Then the new episodes (a failure there changes nothing: the lists stay sorted by date alone).
-            if asksUpdates, case .success = result, let groups = try? await getSeriesUpdatesUseCase() {
+            if asksUpdates, case .success = result, let groups = try? await accountRepository.getSeriesUpdates() {
                 await send(.updatesLoaded(groups), animation: .easeInOut)
             }
         }
