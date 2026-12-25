@@ -12,15 +12,15 @@ struct DownloadsPage: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: metrics.sectionGap - 6) {
-                KPScreenHeader(title: "Загрузки", subtitle: "Папка «Загрузки › \(Downloader.folderName)»") {
+                KPScreenHeader(title: "Загрузки", subtitle: "Папка «\(downloader.folderName)»\(downloader.isFolderAvailable ? "" : " недоступна")") {
                     Button {
-                        guard let folder = Downloader.folderURL else { return }
-                        let target = FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) ? folder : folder.deletingLastPathComponent()
-                        NSWorkspace.shared.open(target)
+                        downloader.showFolder()
                     } label: {
                         Label("Показать в Finder", systemImage: "folder")
                     }
                     .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                    .disabled(!downloader.isFolderAvailable)
+                    .opacity(downloader.isFolderAvailable ? 1 : 0.45)
                 }
 
                 if !downloader.downloads.isEmpty {

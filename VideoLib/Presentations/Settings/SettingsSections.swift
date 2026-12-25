@@ -202,15 +202,37 @@ struct DownloadsSettings: View {
 
     @Environment(Downloader.self) private var downloader
 
+    private var folderSubtitle: String {
+        downloader.isFolderAvailable ? downloader.folderName : "\(downloader.folderName) — недоступна: подключите диск или выберите другую"
+    }
+
     var body: some View {
-        SettingsGroup(footer: "Ход загрузок виден в строке меню, пока они идут.") {
-            SettingsRow(title: "Папка", subtitle: "Загрузки › \(Downloader.folderName)") {
-                Button {
-                    showFolder()
-                } label: {
-                    Text(verbatim: "Показать в Finder")
+        SettingsGroup(footer: "Новая папка — для новых загрузок. Начатые докачаются в прежнюю, скачанные файлы останутся на месте и будут играть. Ход загрузок виден в строке меню, пока они идут.") {
+            SettingsRow(title: "Папка", subtitle: folderSubtitle) {
+                HStack(spacing: 8) {
+                    if !downloader.isFolderStandard {
+                        Button { downloader.resetFolder() } label: { Image(systemName: "arrow.uturn.backward") }
+                            .buttonStyle(KPIconButtonStyle(diameter: 28))
+                            .help("Вернуть «Загрузки › \(AppInfo.name)»")
+                            .accessibilityLabel(Text(verbatim: "Вернуть папку по умолчанию"))
+                    }
+
+                    Button {
+                        downloader.showFolder()
+                    } label: {
+                        Text(verbatim: "Показать в Finder")
+                    }
+                    .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                    .disabled(!downloader.isFolderAvailable)
+                    .opacity(downloader.isFolderAvailable ? 1 : 0.45)
+
+                    Button {
+                        Task { await downloader.chooseFolder() }
+                    } label: {
+                        Text(verbatim: "Изменить…")
+                    }
+                    .buttonStyle(KPSecondaryButtonStyle(size: 13))
                 }
-                .buttonStyle(KPSecondaryButtonStyle(size: 13))
             }
 
             SettingsRow(title: "Одновременно загружать", subtitle: downloader.downloads.isEmpty ? nil : "Сейчас в списке: \(downloader.downloads.count)") {
@@ -234,17 +256,6 @@ struct DownloadsSettings: View {
                         .frame(width: 22, alignment: .trailing)
                 }
             }
-        }
-    }
-
-    /// The downloads folder in Finder; ~/Downloads while nothing has been downloaded yet.
-    private func showFolder() {
-        guard let folder = Downloader.folderURL else { return }
-
-        if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) {
-            NSWorkspace.shared.open(folder)
-        } else {
-            NSWorkspace.shared.open(folder.deletingLastPathComponent())
         }
     }
 }

@@ -170,6 +170,26 @@ expect(foundEpisodes.allSatisfy { FileManager.default.fileExists(atPath: $0.url.
 expect(DownloadSearch.film(title: "Дюна", acting: "Дубляж", in: downloadsRoot.appending(path: "нет")), [], "search: no folder")
 try? FileManager.default.removeItem(at: downloadsRoot)
 
+// The downloads folder changed: the former ones are kept, each once.
+func picked(_ path: String, _ bookmark: String = "") -> DownloadFolders.Folder { .init(path: path, bookmark: Data(bookmark.utf8)) }
+var folders = DownloadFolders()
+folders.choose(picked("/Volumes/SSD/Кино"))
+expect(folders.all.map(\.path), ["/Volumes/SSD/Кино"], "folders: the first pick, nothing former")
+folders.choose(picked("/Users/a/Movies"))
+expect(folders.former.map(\.path), ["/Volumes/SSD/Кино"], "folders: the one before is kept")
+folders.choose(nil)
+expect(folders.current, nil, "folders: back to the standard one")
+expect(folders.former.map(\.path), ["/Users/a/Movies", "/Volumes/SSD/Кино"], "folders: both former, the latest first")
+folders.choose(picked("/Volumes/SSD/Кино", "new"))
+expect(folders.all, [picked("/Volumes/SSD/Кино", "new"), picked("/Users/a/Movies")], "folders: picked again, not twice")
+folders.renew("/Users/a/Movies", bookmark: Data("fresh".utf8))
+expect(folders.former, [picked("/Users/a/Movies", "fresh")], "folders: a former one's bookmark renewed")
+expect(try! JSONDecoder().decode(DownloadFolders.self, from: JSONEncoder().encode(folders)), folders, "folders: kept between launches")
+expect(DownloadFolders.shownPath("/Users/a/Movies/Кино", home: "/Users/a"), ["Movies", "Кино"], "folders: shown from home")
+expect(DownloadFolders.shownPath("/Users/ab/Кино", home: "/Users/a"), ["Users", "ab", "Кино"], "folders: another's home")
+expect(DownloadFolders.shownPath("/Volumes/SSD/Кино", home: "/Users/a"), ["SSD", "Кино"], "folders: shown from the disk")
+expect(DownloadFolders.shownPath("/Users/a", home: "/Users/a"), ["Users", "a"], "folders: the home itself")
+
 // The journal of viewings: when a report from the player is a new viewing.
 func seen(_ position: Double, _ finished: Bool, hoursAgo: Double, site: Bool = false) -> ViewingRule.Last {
     .init(endedAt: today.addingTimeInterval(-hoursAgo * 3600), position: position, finished: finished, isFromSite: site)
