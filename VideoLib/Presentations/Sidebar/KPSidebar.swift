@@ -229,7 +229,7 @@ struct KPSidebar: View {
                                 .lineLimit(1)
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.primary)
-                            if let isUserPremium, !KPDemo.isOn {
+                            if let isUserPremium {
                                 Text(verbatim: "Premium · \(isUserPremium) дн.")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)

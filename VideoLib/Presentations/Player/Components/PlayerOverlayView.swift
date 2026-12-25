@@ -44,24 +44,6 @@ struct PlayerOverlayView: View {
         .onChange(of: store.isMaskShow) {
             if !store.isMaskShow { closeEpisodes() }
         }
-        #if DEBUG
-        .task {
-            // Test hooks: KP_CONTROLS keeps the controls up, KP_EPISODES opens the «Серии» panel.
-            let env = ProcessInfo.processInfo.environment
-            try? await Task.sleep(for: .seconds(4))
-            if env["KP_CONTROLS"] != nil { store.send(.lockMask(true)) }
-            if env["KP_EPISODES"] != nil, store.isSeries { toggleEpisodes() }
-            // KP_PAUSE: pauses, for the pause screen (with KP_PAUSE_DELAY=1 it comes a second later).
-            if env["KP_PAUSE"] != nil, store.isPlaying { store.send(.playPauseTapped) }
-            // KP_HUD: three jumps forward, as from the arrow key.
-            if env["KP_HUD"] != nil {
-                for _ in 0 ..< 3 {
-                    store.send(.moveCommand(.right))
-                    try? await Task.sleep(for: .milliseconds(250))
-                }
-            }
-        }
-        #endif
     }
 
     // MARK: - Scrims

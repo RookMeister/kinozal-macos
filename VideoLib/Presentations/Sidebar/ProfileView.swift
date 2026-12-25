@@ -40,7 +40,7 @@ struct ProfileView: View {
 
                 section("Аккаунт") {
                     line(row("Premium", symbol: "crown.fill", tint: .orange)) {
-                        if let isUserPremium, !KPDemo.isOn {
+                        if let isUserPremium {
                             Text(verbatim: "\(isUserPremium) дн. · до \(Self.premiumEnd(days: isUserPremium))")
                                 .foregroundStyle(.secondary)
                         } else {

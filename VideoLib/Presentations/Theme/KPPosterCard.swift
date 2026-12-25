@@ -34,7 +34,6 @@ struct KPPosterCard<Poster: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             poster()
                 .frame(width: width, height: width * aspect)
-                .scaleEffect(KPDemo.posterScale, anchor: .top)
                 .clipShape(RoundedRectangle(cornerRadius: KP.posterRadius, style: .continuous))
                 .overlay(alignment: .topLeading) {
                     if let rating {

@@ -199,18 +199,6 @@ struct AppFeature {
                 return .none
 
             case .appLaunched:
-                #if DEBUG
-                    // Test hooks (debug builds only): KP_OPEN=<title path> opens a title's page, KP_AUTOPLAY plays it.
-                    if let id = ProcessInfo.processInfo.environment["KP_OPEN"] {
-                        let movie = MovieSimple(movieId: id)
-                        state.path.append(Path.State(ProcessInfo.processInfo.environment["KP_AUTOPLAY"] != nil ? .watch(movie) : .details(movie)))
-                    }
-                    // KP_SIGNIN shows the sign-in sheet even when signed in (to look at it; nothing is sent until submitted).
-                    if ProcessInfo.processInfo.environment["KP_SIGNIN"] != nil {
-                        state.destination = .signIn(SignInFeature.State())
-                    }
-                #endif
-
                 return .merge(
                     .send(.upcoming(.start)),
                     .send(.checkPremium),

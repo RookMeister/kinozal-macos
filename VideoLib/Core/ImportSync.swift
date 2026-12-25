@@ -16,7 +16,6 @@ extension Defaults.Keys {
     static let importSyncRuns = Key<Bool>("import_sync_runs", default: false)
     /// «number|season|episode» of what was sent: back in the site's list with today's date, it's no viewing of today.
     static let syncedImports = Key<Set<String>>("synced_imports", default: [])
-    /// What was sent, when, and how that ended, by the imported title's id.
     /// What was chosen of the import is in «История» and «Итоги»: the imported title's id and its last day at the time.
     static let addedImports = Key<[String: String]>("added_imports", default: [:])
     /// Series an earlier build couldn't get the episodes of, for its own mistake, were set to be asked about anew.
@@ -27,6 +26,7 @@ extension Defaults.Keys {
     static let importLookalikes = Key<[String: [String]]>("import_lookalikes", default: [:])
     /// By the imported title's id: what it is on the site, said by hand.
     static let importLinks = Key<[String: ImportLink]>("import_links", default: [:])
+    /// What was sent, when, and how that ended, by the imported title's id.
     static let sentImports = Key<[String: SentImport]>("sent_imports", default: [:])
 }
 

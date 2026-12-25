@@ -25,11 +25,6 @@ struct WatchingLaterCardView: View {
         if movie.watched { return "Просмотрено" }
         let info = movie.watchingInfo.trim()
         guard !info.isEmpty else { return nil }
-        // The demo keeps only a series' place («1 сезон 7 серия»), never a voice-over.
-        if KPDemo.isOn {
-            let place = info.substringBefore("(").trim()
-            return place.contains("сери") ? place : nil
-        }
         guard info.contains("(") else { return info }
         let voice = info.substringAfter("(").substringBeforeLast(")").trim()
         let place = info.substringBefore("(").trim()

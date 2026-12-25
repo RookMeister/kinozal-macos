@@ -161,15 +161,6 @@ struct WatchingLaterFeature {
                 let movies = MovieWatchLater.keepingIds(loaded, from: state.movies.data ?? [])
                 show(movies, &state)
 
-                #if DEBUG
-                    // Test hook: KP_FORGET=<part of a title's path>,… takes those titles off the list, as «Убрать из списка» does.
-                    if let keys = ProcessInfo.processInfo.environment["KP_FORGET"]?.split(separator: ",").map(String.init), !keys.isEmpty {
-                        let doomed = movies.filter { movie in keys.contains { movie.watchLaterId.contains($0) } }
-                        print("KP_FORGET", doomed.map(\.name))
-                        return .merge(doomed.map { .send(.remove($0)) })
-                    }
-                #endif
-
                 return .merge(checkSeasons(movies), !state.plannedFreshness.isFresh(for: Self.feedLifetime, now: now) ? loadPlanned() : .none)
 
             case .reloadPlanned:
@@ -265,9 +256,6 @@ struct WatchingLaterFeature {
                 }
 
             case let .removed(movie, .success(removed)):
-                #if DEBUG
-                    if ProcessInfo.processInfo.environment["KP_FORGET"] != nil { print("KP_FORGET removed", movie.name, removed) }
-                #endif
                 guard removed else { return .none }
 
                 if movie.isFromBookmarks {
