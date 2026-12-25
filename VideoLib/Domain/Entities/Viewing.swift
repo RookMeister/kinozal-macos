@@ -45,6 +45,9 @@ struct Viewing: Identifiable, Hashable, Sendable, Codable {
 
 extension Viewing {
     var isSeries: Bool { !episode.isEmpty }
+    /// Not a viewing: it only says that this episode's tick was taken off by hand (see `ViewingLog.mark`). Deleted, so
+    /// nothing shows or counts it.
+    var isUntick: Bool { isDeleted && source == .manual && !finished && isSeries }
     var itemKey: String { Self.itemKey(season, episode) }
 
     static func itemKey(_ season: String?, _ episode: String?) -> String { "\(season ?? "")|\(episode ?? "")" }

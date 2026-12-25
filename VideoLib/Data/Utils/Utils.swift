@@ -34,9 +34,6 @@ extension String {
         URL(string: self)?.cleanPath
     }
 
-    /// «(Дубляж)» → «Дубляж».
-    var withoutBrackets: String { trimmingCharacters(in: CharacterSet(charactersIn: "() ")) }
-
     var isNumber: Bool {
         CharacterSet.decimalDigits.isSuperset(of: CharacterSet(charactersIn: self))
     }
