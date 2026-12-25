@@ -10,10 +10,10 @@ class Downloader {
     @ObservationIgnored static let shared = Downloader()
 
     /// The folder in ~/Downloads that downloads go into: the app's name («КиноЗал Тест» for the test build).
-    @ObservationIgnored static let folderName = AppInfo.name
+    @ObservationIgnored nonisolated static let folderName = AppInfo.name
 
     /// ~/Downloads/КиноЗал (Settings → «Загрузки» shows it in Finder).
-    static var folderURL: URL? {
+    nonisolated static var folderURL: URL? {
         FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
             .appending(path: folderName, directoryHint: .isDirectory)
     }
@@ -334,23 +334,8 @@ class Downloader {
 
         let name = data.details.nameRussian
 
-        let actingName = if !data.acting.name.isEmpty {
-            " [\(data.acting.name)]"
-        } else {
-            ""
-        }
-
-        let qualityName = if !data.quality.isEmpty {
-            " [\(data.quality)]"
-        } else {
-            ""
-        }
-
         if let season = data.season, let episode = data.episode {
-            let (seasonName, episodeName) = (
-                String(localized: "key.season-\(season.name.contains(/^\d/) ? season.name : season.seasonId)"),
-                String(localized: "key.episode-\(episode.name.contains(/^\d/) ? episode.name : episode.episodeId)")
-            )
+            let (seasonName, episodeName) = (season.nameOnDisk, episode.nameOnDisk)
 
             guard let root = Self.folderURL else {
                 notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)"), "retry", ["data": retryData])
@@ -375,7 +360,7 @@ class Downloader {
         } else if let season = data.season, let episode = season.episodes.first {
             download(data.newEpisede(episode), resuming: resuming)
         } else {
-            let file = name.count > 255 - 4 - actingName.count - qualityName.count ? "\(name.prefix(255 - 8 - actingName.count - qualityName.count))... \(qualityName)\(actingName).mp4" : "\(name)\(qualityName)\(actingName).mp4"
+            let file = DownloadPath.film(title: name, acting: data.acting.name, quality: data.quality)
 
             guard let movieDestination = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
                 .appending(path: Self.folderName, directoryHint: .isDirectory)
@@ -388,7 +373,7 @@ class Downloader {
             remember(data)
 
             Task {
-                let started = await start(data, retryData: retryData, season: nil, episode: nil, destination: movieDestination, file: file.replacingOccurrences(of: ":", with: ".").replacingOccurrences(of: "/", with: ":"), paused: resuming?.isPaused == true)
+                let started = await start(data, retryData: retryData, season: nil, episode: nil, destination: movieDestination, file: file, paused: resuming?.isPaused == true)
                 if !started, resuming == nil { forget(data) }
             }
         }

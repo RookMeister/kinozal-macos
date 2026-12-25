@@ -141,6 +141,35 @@ expect(long.folders[0].count, 255, "path: a long title is shortened")
 expect(long.folders[0].hasSuffix("... [Дубляж]"), true, "path: its voice-over stays")
 expect(DownloadPath.former(title: "А", acting: "Б", season: "Сезон 1", episode: "Серия 1", quality: "720p").folders[0], "А [720p] [Б]", "path: the former folder")
 
+expect(DownloadPath.film(title: "Кто я: начало", acting: "Дубляж", quality: "1080p"), "Кто я. начало [1080p] [Дубляж].mp4", "path: a film")
+expect(DownloadPath.film(title: "А", acting: "", quality: ""), "А.mp4", "path: a film with nothing but its name")
+expect(DownloadPath.quality(in: "А [1080p Ultra] [Дубляж].mp4"), "1080p Ultra", "path: the quality read back")
+expect(DownloadPath.quality(in: "А [4K].mp4"), "4K", "path: 4K")
+expect(DownloadPath.quality(in: "А [Дубляж].mp4"), "", "path: a voice-over isn't a quality")
+
+// Files with no line in the history, found by their names.
+let downloadsRoot = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+func put(_ path: String) {
+    let url = downloadsRoot.appending(path: path, directoryHint: .notDirectory)
+    try! FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try! Data().write(to: url)
+}
+for file in ["Дюна [720p] [Дубляж].mp4", "Дюна [1080p] [Дубляж].mp4", "Дюна [4K] [Дубляж].mp4", "Дюна [4K] [Дубляж].mp4.aria2",
+             "Дюна [1080p] [LostFilm].mp4", "Дюна 2 [1080p] [Дубляж].mp4",
+             "Сериал [Дубляж]/Сезон 1/Серия 1 [720p].mp4", "Сериал [Дубляж]/Сезон 1/Серия 1 [1080p].mp4",
+             "Сериал [Дубляж]/Сезон 1/Серия 10 [1080p].mp4", "Сериал [Дубляж]/Сезон 1/Серия 1 [1080p] [Русские].vtt",
+             "Сериал [480p] [Дубляж]/Сезон 2/Серия 1.mp4", "Сериал [LostFilm]/Сезон 1/Серия 2 [1080p].mp4"] { put(file) }
+expect(DownloadSearch.film(title: "Дюна", acting: "Дубляж", in: downloadsRoot).map(\.quality), ["1080p", "720p"], "search: a film, the best first, not the unfinished one")
+expect(DownloadSearch.film(title: "Дюна", acting: "", in: downloadsRoot), [], "search: another voice-over's isn't taken")
+func place(_ season: Int, _ episode: Int) -> DownloadSearch.Place {
+    .init(seasonId: "\(season)", episodeId: "\(episode)", season: "Сезон \(season)", episode: "Серия \(episode)")
+}
+let foundEpisodes = DownloadSearch.episodes([place(1, 1), place(1, 2), place(2, 1)], title: "Сериал", acting: "Дубляж", in: downloadsRoot)
+expect(foundEpisodes.map { "\($0.place!.seasonId)-\($0.place!.episodeId) \($0.quality)" }, ["1-1 1080p", "1-1 720p", "2-1 480p"], "search: episodes, the former folders too")
+expect(foundEpisodes.allSatisfy { FileManager.default.fileExists(atPath: $0.url.path(percentEncoded: false)) }, true, "search: where they are")
+expect(DownloadSearch.film(title: "Дюна", acting: "Дубляж", in: downloadsRoot.appending(path: "нет")), [], "search: no folder")
+try? FileManager.default.removeItem(at: downloadsRoot)
+
 // The journal of viewings: when a report from the player is a new viewing.
 func seen(_ position: Double, _ finished: Bool, hoursAgo: Double, site: Bool = false) -> ViewingRule.Last {
     .init(endedAt: today.addingTimeInterval(-hoursAgo * 3600), position: position, finished: finished, isFromSite: site)
