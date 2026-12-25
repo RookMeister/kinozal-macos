@@ -107,12 +107,10 @@ struct WatchingLaterFeature {
     private static let feedLifetime: TimeInterval = 10 * 60
 
     @Dependency(\.getWatchingLaterMoviesUseCase) private var getWatchingLaterMoviesUseCase
-    @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
+    @Dependency(\.accountRepository) private var accountRepository
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.switchWatchedItemUseCase) private var switchWatchedItemUseCase
     @Dependency(\.removeWatchingItemUseCase) private var removeWatchingItemUseCase
-    @Dependency(\.getBookmarksUseCase) private var getBookmarksUseCase
-    @Dependency(\.getBookmarksByCategoryAddedUseCase) private var getBookmarksByCategoryAddedUseCase
     @Dependency(\.date.now) private var now
     @Dependency(\.defaultDatabase) private var database
 
@@ -160,15 +158,6 @@ struct WatchingLaterFeature {
                 state.listFreshness.renew(now: now)
                 let movies = MovieWatchLater.keepingIds(loaded, from: state.movies.data ?? [])
                 show(movies, &state)
-
-                #if DEBUG
-                    // Test hook: KP_FORGET=<part of a title's path>,… takes those titles off the list, as «Убрать из списка» does.
-                    if let keys = ProcessInfo.processInfo.environment["KP_FORGET"]?.split(separator: ",").map(String.init), !keys.isEmpty {
-                        let doomed = movies.filter { movie in keys.contains { movie.watchLaterId.contains($0) } }
-                        print("KP_FORGET", doomed.map(\.name))
-                        return .merge(doomed.map { .send(.remove($0)) })
-                    }
-                #endif
 
                 return .merge(checkSeasons(movies), !state.plannedFreshness.isFresh(for: Self.feedLifetime, now: now) ? loadPlanned() : .none)
 
@@ -265,9 +254,6 @@ struct WatchingLaterFeature {
                 }
 
             case let .removed(movie, .success(removed)):
-                #if DEBUG
-                    if ProcessInfo.processInfo.environment["KP_FORGET"] != nil { print("KP_FORGET removed", movie.name, removed) }
-                #endif
                 guard removed else { return .none }
 
                 if movie.isFromBookmarks {
@@ -368,7 +354,7 @@ struct WatchingLaterFeature {
 
         return .run { send in
             // A failure keeps what was there.
-            guard let folders = try? await getBookmarksUseCase() else { return }
+            guard let folders = try? await accountRepository.getBookmarks() else { return }
 
             var planned: [PlannedTitles] = []
             for folder in folders where PlannedFolder.matches(folder.name) && folder.count > 0 {
@@ -376,7 +362,7 @@ struct WatchingLaterFeature {
                 var page = 1
                 while movies.count < folder.count {
                     if page > 1 { try await BrowsePace.next() }
-                    guard let next = try? await getBookmarksByCategoryAddedUseCase(id: folder.bookmarkId, genre: 0, page: page) else {
+                    guard let next = try? await accountRepository.getBookmarksByCategoryAdded(id: folder.bookmarkId, genre: 0, page: page) else {
                         if page == 1 { return }
                         break
                     }
@@ -402,7 +388,7 @@ struct WatchingLaterFeature {
             await send(.moviesLoaded(result), animation: .easeInOut)
 
             // Then the new episodes (a failure there changes nothing: the lists stay sorted by date alone).
-            if asksUpdates, case .success = result, let groups = try? await getSeriesUpdatesUseCase() {
+            if asksUpdates, case .success = result, let groups = try? await accountRepository.getSeriesUpdates() {
                 await send(.updatesLoaded(groups), animation: .easeInOut)
             }
         }

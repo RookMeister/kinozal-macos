@@ -99,11 +99,8 @@ struct DetailsFeature {
     private enum CancelID { case load, trailer, rate, bookmarks }
 
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
-    @Dependency(\.getMovieBookmarksUseCase) private var getMovieBookmarksUseCase
-    @Dependency(\.addToBookmarksUseCase) private var addToBookmarksUseCase
-    @Dependency(\.removeFromBookmarksUseCase) private var removeFromBookmarksUseCase
-    @Dependency(\.getMovieTrailerIdUseCase) private var getMovieTrailerIdUseCase
-    @Dependency(\.rateUseCase) private var rateUseCase
+    @Dependency(\.movieDetailsRepository) private var movieDetailsRepository
+    @Dependency(\.accountRepository) private var accountRepository
     @Dependency(\.date.now) private var now
 
     var body: some ReducerOf<Self> {
@@ -138,7 +135,7 @@ struct DetailsFeature {
                     }
                     .cancellable(id: CancelID.load, cancelInFlight: true),
                     .run { [number = state.id.id] send in
-                        let trailer: String? = if let number { try? await getMovieTrailerIdUseCase(id: number) } else { nil }
+                        let trailer: String? = if let number { try? await movieDetailsRepository.getMovieTrailerId(id: number) } else { nil }
 
                         await send(.trailerLoaded(trailer), animation: .smooth(duration: 0.4))
                     }
@@ -196,7 +193,7 @@ struct DetailsFeature {
                 guard let id = state.id.id else { return .none }
 
                 return .run { send in
-                    let result = await Result { try await rateUseCase(id: id, rating: rating) }
+                    let result = await Result { try await movieDetailsRepository.rate(id: id, rating: rating) }
 
                     await send(.rated(result), animation: .easeInOut)
                 }
@@ -226,9 +223,9 @@ struct DetailsFeature {
                 return .run { send in
                     let result = await Result {
                         if isChecked {
-                            try await removeFromBookmarksUseCase(movies: [movieId], bookmarkUserCategory: bookmark.bookmarkId)
+                            try await accountRepository.removeFromBookmarks(movies: [movieId], bookmarkUserCategory: bookmark.bookmarkId)
                         } else {
-                            try await addToBookmarksUseCase(movieId: movieId, bookmarkUserCategory: bookmark.bookmarkId)
+                            try await accountRepository.addToBookmarks(movieId: movieId, bookmarkUserCategory: bookmark.bookmarkId)
                         }
                     }
 
@@ -306,7 +303,7 @@ struct DetailsFeature {
         guard Defaults[.isLoggedIn] else { return .none }
 
         return .run { [id = state.id] send in
-            let result = await Result { try await getMovieBookmarksUseCase(movieId: id) }
+            let result = await Result { try await movieDetailsRepository.getMovieBookmarks(movieId: id) }
 
             await send(.bookmarkStateLoaded(result), animation: .smooth(duration: 0.3))
         }

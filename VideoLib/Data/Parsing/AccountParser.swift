@@ -87,14 +87,6 @@ class AccountParser {
         return SiteProfile(nickname: nickname, avatar: isStandIn ? nil : avatar)
     }
 
-    static func checkRestore(from: String) throws -> String? {
-        let site = try SwiftSoup.parseHTML(from, Defaults[.mirror].absoluteString)
-
-        guard try site.select(".b-info__title").text().contains("Запрос успешно принят") else { return nil }
-
-        return try site.select(".b-info__message b").first()?.text()
-    }
-
     static func parseBookmarks(from: String) throws -> [Bookmark] {
         try SwiftSoup.parseHTML(from, Defaults[.mirror].absoluteString)
             .checker()

@@ -49,14 +49,6 @@ struct AccountRepositoryImpl: AccountRepository {
         }
     }
 
-    func signUp(email: String, login: String, password: String, verifyCode: String, step: Int) async throws {
-        try await authorize(.signUp(email: email, login: login, password: password, verifyCode: verifyCode, step: step), function: "signUp")
-    }
-
-    func restore(login: String) async throws -> String? {
-        try await session.string(AccountService.restore(login: login.trim()), parse: AccountParser.checkRestore)
-    }
-
     func logout() async throws -> Bool {
         try await session.perform(AccountService.logout)
     }

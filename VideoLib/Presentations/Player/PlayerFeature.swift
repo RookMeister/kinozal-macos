@@ -415,9 +415,7 @@ struct PlayerFeature {
     let engine: PlayerEngine
 
     @Dependency(\.appRouter) var appRouter
-    @Dependency(\.getMovieThumbnailsUseCase) var getMovieThumbnailsUseCase
-    @Dependency(\.getMovieVideoUseCase) var getMovieVideoUseCase
-    @Dependency(\.getSeriesSeasonsUseCase) var getSeriesSeasonsUseCase
+    @Dependency(\.movieDetailsRepository) var movieDetailsRepository
     @Dependency(\.defaultDatabase) var database
     @Dependency(\.continuousClock) var clock
 

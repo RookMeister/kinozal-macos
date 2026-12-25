@@ -3,10 +3,6 @@ import Dependencies
 protocol AccountRepository: Sendable {
     func signIn(login: String, password: String) async throws
 
-    func signUp(email: String, login: String, password: String, verifyCode: String, step: Int) async throws
-
-    func restore(login: String) async throws -> String?
-
     func logout() async throws -> Bool
 
     func getWatchingLaterMovies() async throws -> [MovieWatchLater]

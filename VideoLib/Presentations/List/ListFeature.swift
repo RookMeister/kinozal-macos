@@ -91,27 +91,8 @@ struct ListFeature {
 
     private enum CancelID { case load }
 
-    @Dependency(\.getHotMoviesUseCase) private var getHotMoviesUseCase
-    @Dependency(\.getLatestMoviesByCountryUseCase) private var getLatestMoviesByCountryUseCase
-    @Dependency(\.getLatestMoviesByGenreUseCase) private var getLatestMoviesByGenreUseCase
-    @Dependency(\.getLatestMoviesUseCase) private var getLatestMoviesUseCase
-    @Dependency(\.getLatestNewestMoviesUseCase) private var getLatestNewestMoviesUseCase
-    @Dependency(\.getMovieListUseCase) private var getMovieListUseCase
-    @Dependency(\.getPopularMoviesByCountryUseCase) private var getPopularMoviesByCountryUseCase
-    @Dependency(\.getPopularMoviesByGenreUseCase) private var getPopularMoviesByGenreUseCase
-    @Dependency(\.getPopularMoviesUseCase) private var getPopularMoviesUseCase
-    @Dependency(\.getPopularNewestMoviesUseCase) private var getPopularNewestMoviesUseCase
-    @Dependency(\.getSoonMoviesByCountryUseCase) private var getSoonMoviesByCountryUseCase
-    @Dependency(\.getSoonMoviesByGenreUseCase) private var getSoonMoviesByGenreUseCase
-    @Dependency(\.getSoonMoviesUseCase) private var getSoonMoviesUseCase
-    @Dependency(\.getWatchingNowMoviesByCountryUseCase) private var getWatchingNowMoviesByCountryUseCase
-    @Dependency(\.getWatchingNowMoviesByGenreUseCase) private var getWatchingNowMoviesByGenreUseCase
-    @Dependency(\.getWatchingNowMoviesUseCase) private var getWatchingNowMoviesUseCase
-    @Dependency(\.getWatchingNowNewestMoviesUseCase) private var getWatchingNowNewestMoviesUseCase
-    @Dependency(\.getLatestMoviesInCollectionUseCase) private var getLatestMoviesInCollectionUseCase
-    @Dependency(\.getSoonMoviesInCollectionUseCase) private var getSoonMoviesInCollectionUseCase
-    @Dependency(\.getPopularMoviesInCollectionUseCase) private var getPopularMoviesInCollectionUseCase
-    @Dependency(\.getWatchingNowMoviesInCollectionUseCase) private var getWatchingNowMoviesInCollectionUseCase
+    @Dependency(\.movieListsRepository) private var movieListsRepository
+    @Dependency(\.collectionsRepository) private var collectionsRepository
 
     var body: some ReducerOf<Self> {
         BindingReducer()
@@ -175,7 +156,7 @@ struct ListFeature {
         case let .movies(movies, _):
             return (nil, movies)
         case let .list(list):
-            return try await getMovieListUseCase(listId: list.listId, page: page)
+            return try await movieListsRepository.getMovieList(listId: list.listId, page: page)
         case let .country(country):
             return try await (nil, movies(country: country, page: page, filterGenre: filterGenre, filter: filter))
         case let .genre(genre):
@@ -190,65 +171,65 @@ struct ListFeature {
     private func movies(country: MovieCountry, page: Int, filterGenre: Genres, filter: Filters) async throws -> [MovieSimple] {
         switch filter {
         case .latest:
-            try await getLatestMoviesByCountryUseCase(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
+            try await movieListsRepository.getLatestMoviesByCountry(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
         case .popular:
-            try await getPopularMoviesByCountryUseCase(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
+            try await movieListsRepository.getPopularMoviesByCountry(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
         case .soon:
-            try await getSoonMoviesByCountryUseCase(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
+            try await movieListsRepository.getSoonMoviesByCountry(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
         case .watching:
-            try await getWatchingNowMoviesByCountryUseCase(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
+            try await movieListsRepository.getWatchingNowMoviesByCountry(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
         }
     }
 
     private func movies(genre: MovieGenre, page: Int, filter: Filters) async throws -> [MovieSimple] {
         switch filter {
         case .latest:
-            try await getLatestMoviesByGenreUseCase(genreId: genre.genreId, page: page)
+            try await movieListsRepository.getLatestMoviesByGenre(genreId: genre.genreId, page: page)
         case .popular:
-            try await getPopularMoviesByGenreUseCase(genreId: genre.genreId, page: page)
+            try await movieListsRepository.getPopularMoviesByGenre(genreId: genre.genreId, page: page)
         case .soon:
-            try await getSoonMoviesByGenreUseCase(genreId: genre.genreId, page: page)
+            try await movieListsRepository.getSoonMoviesByGenre(genreId: genre.genreId, page: page)
         case .watching:
-            try await getWatchingNowMoviesByGenreUseCase(genreId: genre.genreId, page: page)
+            try await movieListsRepository.getWatchingNowMoviesByGenre(genreId: genre.genreId, page: page)
         }
     }
 
     private func movies(category: Categories, page: Int, filterGenre: Genres, newFilter: NewFilters) async throws -> [MovieSimple] {
         switch category {
         case .hot:
-            try await getHotMoviesUseCase(genre: filterGenre.genreCode)
+            try await movieListsRepository.getHotMovies(genre: filterGenre.genreCode)
         case .watchingNow:
-            try await getWatchingNowMoviesUseCase(page: page, genre: filterGenre.genreCode)
+            try await movieListsRepository.getWatchingNowMovies(page: page, genre: filterGenre.genreCode)
         case .newest:
             switch newFilter {
             case .latest:
-                try await getLatestNewestMoviesUseCase(page: page, genre: filterGenre.genreCode)
+                try await movieListsRepository.getLatestNewestMovies(page: page, genre: filterGenre.genreCode)
             case .popular:
-                try await getPopularNewestMoviesUseCase(page: page, genre: filterGenre.genreCode)
+                try await movieListsRepository.getPopularNewestMovies(page: page, genre: filterGenre.genreCode)
             case .watching:
-                try await getWatchingNowNewestMoviesUseCase(page: page, genre: filterGenre.genreCode)
+                try await movieListsRepository.getWatchingNowNewestMovies(page: page, genre: filterGenre.genreCode)
             }
         case .announced:
-            try await getLatestMoviesByGenreUseCase(genreId: MovieGenre.announcedId, page: page)
+            try await movieListsRepository.getLatestMoviesByGenre(genreId: MovieGenre.announcedId, page: page)
         case .latest:
-            try await getLatestMoviesUseCase(page: page, genre: filterGenre.genreCode)
+            try await movieListsRepository.getLatestMovies(page: page, genre: filterGenre.genreCode)
         case .popular:
-            try await getPopularMoviesUseCase(page: page, genre: filterGenre.genreCode)
+            try await movieListsRepository.getPopularMovies(page: page, genre: filterGenre.genreCode)
         case .soon:
-            try await getSoonMoviesUseCase(page: page, genre: filterGenre.genreCode)
+            try await movieListsRepository.getSoonMovies(page: page, genre: filterGenre.genreCode)
         }
     }
 
     private func movies(collection: MoviesCollection, page: Int, filter: Filters) async throws -> [MovieSimple] {
         switch filter {
         case .latest:
-            try await getLatestMoviesInCollectionUseCase(collectionId: collection.collectionId, page: page)
+            try await collectionsRepository.getLatestMoviesInCollection(collectionId: collection.collectionId, page: page)
         case .popular:
-            try await getPopularMoviesInCollectionUseCase(collectionId: collection.collectionId, page: page)
+            try await collectionsRepository.getPopularMoviesInCollection(collectionId: collection.collectionId, page: page)
         case .soon:
-            try await getSoonMoviesInCollectionUseCase(collectionId: collection.collectionId, page: page)
+            try await collectionsRepository.getSoonMoviesInCollection(collectionId: collection.collectionId, page: page)
         case .watching:
-            try await getWatchingNowMoviesInCollectionUseCase(collectionId: collection.collectionId, page: page)
+            try await collectionsRepository.getWatchingNowMoviesInCollection(collectionId: collection.collectionId, page: page)
         }
     }
 }

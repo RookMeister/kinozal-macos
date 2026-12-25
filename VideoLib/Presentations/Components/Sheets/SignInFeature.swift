@@ -20,19 +20,11 @@ struct SignInFeature {
         case cancelRequest
         case retry
         case signedIn(Result<Void, any Error>)
-        case restoreTapped
-        case signUpTapped
-        case delegate(Delegate)
-
-        enum Delegate {
-            case showRestore
-            case showSignUp
-        }
     }
 
     private enum CancelID { case request }
 
-    @Dependency(\.signInUseCase) private var signInUseCase
+    @Dependency(\.accountRepository) private var accountRepository
     @Dependency(\.dismiss) private var dismiss
 
     var body: some ReducerOf<Self> {
@@ -49,7 +41,7 @@ struct SignInFeature {
                 state.status = .loading
 
                 return .run { [username = state.username, password = state.password] send in
-                    let result = await Result { try await signInUseCase(login: username, password: password) }
+                    let result = await Result { try await accountRepository.signIn(login: username, password: password) }
 
                     await send(.signedIn(result), animation: .easeInOut)
                 }
@@ -66,15 +58,6 @@ struct SignInFeature {
             case let .signedIn(.failure(error)):
                 state.status = .error(error)
 
-                return .none
-
-            case .restoreTapped:
-                return .send(.delegate(.showRestore))
-
-            case .signUpTapped:
-                return .send(.delegate(.showSignUp))
-
-            case .delegate:
                 return .none
             }
         }

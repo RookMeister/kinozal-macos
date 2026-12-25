@@ -124,8 +124,7 @@ struct MovieSelectionFeature {
     }
 
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
-    @Dependency(\.getMovieVideoUseCase) var getMovieVideoUseCase
-    @Dependency(\.getSeriesSeasonsUseCase) var getSeriesSeasonsUseCase
+    @Dependency(\.movieDetailsRepository) var movieDetailsRepository
     @Dependency(\.defaultDatabase) var database
     @Dependency(\.appRouter) private var appRouter
     @Dependency(\.dismiss) private var dismiss

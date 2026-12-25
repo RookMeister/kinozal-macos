@@ -84,14 +84,6 @@ struct WatchSheetView: View {
         .onAppear {
             store.send(.onAppear)
         }
-        #if DEBUG
-        .onChange(of: store.selectedQuality) {
-            // Test hook: KP_AUTOPLAY starts playback as soon as the choice is ready.
-            if ProcessInfo.processInfo.environment["KP_AUTOPLAY"] != nil, store.selectedQuality != nil {
-                startWatching()
-            }
-        }
-        #endif
     }
 
     private var actions: some View {

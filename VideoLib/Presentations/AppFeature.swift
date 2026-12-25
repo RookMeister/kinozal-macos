@@ -14,8 +14,6 @@ struct AppFeature {
     @Reducer
     enum Destination {
         case signIn(SignInFeature)
-        case signUp(SignUpFeature)
-        case restore(RestoreFeature)
     }
 
     @ObservableState
@@ -86,9 +84,7 @@ struct AppFeature {
     private enum CancelID { case journal, premium }
 
     @Dependency(\.appRouter) private var appRouter
-    @Dependency(\.getVersionUseCase) private var getVersionUseCase
-    @Dependency(\.logoutUseCase) private var logoutUseCase
-    @Dependency(\.getPremiumUseCase) private var getPremiumUseCase
+    @Dependency(\.accountRepository) private var accountRepository
     @Dependency(\.date.now) private var now
 
     var body: some ReducerOf<Self> {
@@ -199,18 +195,6 @@ struct AppFeature {
                 return .none
 
             case .appLaunched:
-                #if DEBUG
-                    // Test hooks (debug builds only): KP_OPEN=<title path> opens a title's page, KP_AUTOPLAY plays it.
-                    if let id = ProcessInfo.processInfo.environment["KP_OPEN"] {
-                        let movie = MovieSimple(movieId: id)
-                        state.path.append(Path.State(ProcessInfo.processInfo.environment["KP_AUTOPLAY"] != nil ? .watch(movie) : .details(movie)))
-                    }
-                    // KP_SIGNIN shows the sign-in sheet even when signed in (to look at it; nothing is sent until submitted).
-                    if ProcessInfo.processInfo.environment["KP_SIGNIN"] != nil {
-                        state.destination = .signIn(SignInFeature.State())
-                    }
-                #endif
-
                 return .merge(
                     .send(.upcoming(.start)),
                     .send(.checkPremium),
@@ -223,7 +207,7 @@ struct AppFeature {
                         // Only once the user has entered the site's address: the placeholder is never asked anything.
                         guard SiteAddress.isConfigured else { return }
 
-                        let version = try await getVersionUseCase()
+                        let version = try await accountRepository.getVersion()
 
                         Defaults[.siteAppVersion] = version
                     }
@@ -247,7 +231,7 @@ struct AppFeature {
                     .run { _ in
                         guard SiteAddress.isConfigured else { return }
 
-                        let version = try await getVersionUseCase()
+                        let version = try await accountRepository.getVersion()
 
                         Defaults[.siteAppVersion] = version
                     }
@@ -287,7 +271,7 @@ struct AppFeature {
 
             case .signOutConfirmed:
                 return .run { send in
-                    let result = await Result { try await logoutUseCase() }
+                    let result = await Result { try await accountRepository.logout() }
 
                     await send(.loggedOut(result))
                 }
@@ -358,7 +342,7 @@ struct AppFeature {
                 state.premiumError = nil
 
                 return .run { send in
-                    let result = await Result { try await getPremiumUseCase() }
+                    let result = await Result { try await accountRepository.getPremium() }
 
                     await send(.premiumChecked(result), animation: .easeInOut)
                 }
@@ -377,22 +361,6 @@ struct AppFeature {
             case let .premiumChecked(.failure(error)):
                 state.isCheckingPremium = false
                 state.premiumError = error.kpMessage
-
-                return .none
-
-            case .destination(.presented(.signIn(.delegate(.showRestore)))):
-                state.destination = .restore(RestoreFeature.State())
-
-                return .none
-
-            case .destination(.presented(.signIn(.delegate(.showSignUp)))):
-                state.destination = .signUp(SignUpFeature.State())
-
-                return .none
-
-            case .destination(.presented(.signUp(.delegate(.showSignIn)))),
-                 .destination(.presented(.restore(.delegate(.showSignIn)))):
-                state.destination = .signIn(SignInFeature.State())
 
                 return .none
 

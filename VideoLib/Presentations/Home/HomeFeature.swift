@@ -111,16 +111,10 @@ struct HomeFeature {
     /// How many titles take turns in the banner.
     private static let heroCount = 5
 
-    @Dependency(\.getHotMoviesUseCase) private var getHotMoviesUseCase
-    @Dependency(\.getWatchingNowMoviesUseCase) private var getWatchingNowMoviesUseCase
-    @Dependency(\.getLatestMoviesUseCase) private var getLatestMoviesUseCase
-    @Dependency(\.getLatestNewestMoviesUseCase) private var getLatestNewestMoviesUseCase
-    @Dependency(\.getLatestMoviesByGenreUseCase) private var getLatestMoviesByGenreUseCase
-    @Dependency(\.getPopularMoviesUseCase) private var getPopularMoviesUseCase
-    @Dependency(\.getSoonMoviesUseCase) private var getSoonMoviesUseCase
+    @Dependency(\.movieListsRepository) private var movieListsRepository
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.getWatchingLaterMoviesUseCase) private var getWatchingLaterMoviesUseCase
-    @Dependency(\.getSeriesUpdatesUseCase) private var getSeriesUpdatesUseCase
+    @Dependency(\.accountRepository) private var accountRepository
     @Dependency(\.switchWatchedItemUseCase) private var switchWatchedItemUseCase
     @Dependency(\.removeWatchingItemUseCase) private var removeWatchingItemUseCase
     @Dependency(\.continuousClock) private var clock
@@ -365,7 +359,7 @@ struct HomeFeature {
         }
 
         return .run { send in
-            let result = await Result { try await getSeriesUpdatesUseCase() }
+            let result = await Result { try await accountRepository.getSeriesUpdates() }
 
             await send(.updatesLoaded(result), animation: .smooth(duration: 0.35))
         }
@@ -463,13 +457,13 @@ struct HomeFeature {
 
     private func movies(_ category: Categories) async throws -> [MovieSimple] {
         switch category {
-        case .hot: try await getHotMoviesUseCase(genre: 0)
-        case .watchingNow: try await getWatchingNowMoviesUseCase(page: 1, genre: 0)
-        case .latest: try await getLatestMoviesUseCase(page: 1, genre: 0)
-        case .newest: try await getLatestNewestMoviesUseCase(page: 1, genre: 0)
-        case .announced: try await getLatestMoviesByGenreUseCase(genreId: MovieGenre.announcedId, page: 1)
-        case .popular: try await getPopularMoviesUseCase(page: 1, genre: 0)
-        case .soon: try await getSoonMoviesUseCase(page: 1, genre: 0)
+        case .hot: try await movieListsRepository.getHotMovies(genre: 0)
+        case .watchingNow: try await movieListsRepository.getWatchingNowMovies(page: 1, genre: 0)
+        case .latest: try await movieListsRepository.getLatestMovies(page: 1, genre: 0)
+        case .newest: try await movieListsRepository.getLatestNewestMovies(page: 1, genre: 0)
+        case .announced: try await movieListsRepository.getLatestMoviesByGenre(genreId: MovieGenre.announcedId, page: 1)
+        case .popular: try await movieListsRepository.getPopularMovies(page: 1, genre: 0)
+        case .soon: try await movieListsRepository.getSoonMovies(page: 1, genre: 0)
         }
     }
 }

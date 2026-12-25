@@ -27,7 +27,7 @@ struct WatchOptionsView: View {
     /// Still loading (not failed): only then do the page's stand-ins show.
     private var loading: Bool { store.details == nil && store.error == nil }
     private var actings: [MovieVoiceActing] {
-        (store.details?.voiceActing ?? (loading ? pageActings : [])).filter { !KPDemo.hides($0.name) }
+        store.details?.voiceActing ?? (loading ? pageActings : [])
     }
 
     var body: some View {

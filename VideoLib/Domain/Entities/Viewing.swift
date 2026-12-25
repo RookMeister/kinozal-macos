@@ -69,16 +69,6 @@ extension Viewing: HistoryItem {
         Dictionary(viewings.filter { $0.acting == acting }.map { ($0.itemKey, $0) }) { $0.endedAt >= $1.endedAt ? $0 : $1 }
     }
 
-    /// Each film and episode once: when it was last watched to the end, else last left. In order, the latest first.
-    static func oncePerItem(_ viewings: [Viewing]) -> [Viewing] {
-        Dictionary(grouping: viewings.filter { $0.source != .place }) { [$0.titleId, $0.season, $0.episode] }
-            .values
-            .compactMap { same in
-                (same.contains(where: \.finished) ? same.filter(\.finished) : same).max { $0.endedAt < $1.endedAt }
-            }
-            .sorted { ($0.endedAt, $0.id) > ($1.endedAt, $1.id) }
-    }
-
     var end: Date { Date(timeIntervalSince1970: endedAt) }
     var movie: MovieSimple { MovieSimple(movieId: path, name: name, poster: poster) }
 

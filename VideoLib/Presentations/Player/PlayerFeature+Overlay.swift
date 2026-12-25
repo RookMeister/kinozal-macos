@@ -45,12 +45,7 @@ extension PlayerFeature {
     func armPauseScreen(_ state: State) -> Effect<Action> {
         guard state.canShowPauseScreen else { return .cancel(id: CancelID.pauseScreen) }
 
-        var delay: Double = state.pauseReason == .sleepTimer ? 2 : 6
-
-        #if DEBUG
-        // Test hook: KP_PAUSE_DELAY=1 brings it sooner, for screenshots.
-        if let value = ProcessInfo.processInfo.environment["KP_PAUSE_DELAY"].flatMap(Double.init) { delay = value }
-        #endif
+        let delay: Double = state.pauseReason == .sleepTimer ? 2 : 6
 
         return .run { [delay] send in
             try await clock.sleep(for: .seconds(delay))

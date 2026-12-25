@@ -65,10 +65,7 @@ struct CommentsFeature {
         case likes(String)
     }
 
-    @Dependency(\.getCommentsPageUseCase) private var getCommentsPageUseCase
-    @Dependency(\.getCommentUseCase) private var getCommentUseCase
-    @Dependency(\.toggleLikeCommentUseCase) private var toggleLikeCommentUseCase
-    @Dependency(\.getLikesUseCase) private var getLikesUseCase
+    @Dependency(\.movieDetailsRepository) private var movieDetailsRepository
     @Dependency(\.appRouter) private var appRouter
 
     var body: some ReducerOf<Self> {
@@ -136,7 +133,7 @@ struct CommentsFeature {
                 }
 
                 return .run { send in
-                    let result = await Result { try await getCommentUseCase(movieId: movieId, commentId: commentId) }
+                    let result = await Result { try await movieDetailsRepository.getComment(movieId: movieId, commentId: commentId) }
 
                     await send(.linkedCommentLoaded(result), animation: .easeInOut)
                 }
@@ -154,7 +151,7 @@ struct CommentsFeature {
 
             case let .likeTapped(comment):
                 return .run { send in
-                    let result = await Result { try await toggleLikeCommentUseCase(id: comment.commentId) }
+                    let result = await Result { try await movieDetailsRepository.toggleLikeComment(id: comment.commentId) }
 
                     await send(.likeToggled(comment, result), animation: .easeInOut)
                 }
@@ -191,7 +188,7 @@ struct CommentsFeature {
                 state.likes[comment.commentId] = .init()
 
                 return .run { send in
-                    let result = await Result { try await getLikesUseCase(id: comment.commentId) }
+                    let result = await Result { try await movieDetailsRepository.getLikes(id: comment.commentId) }
 
                     await send(.likesLoaded(commentId: comment.commentId, result))
                 }
@@ -236,7 +233,7 @@ struct CommentsFeature {
 
     private func load(movieId: String, page: Int, isInitial: Bool) -> Effect<Action> {
         .run { send in
-            let result = await Result { try await getCommentsPageUseCase(movieId: movieId, page: page) }
+            let result = await Result { try await movieDetailsRepository.getCommentsPage(movieId: movieId, page: page) }
 
             // Not animated: they come while the page is being scrolled, and it would run through the whole list.
             await send(.commentsLoaded(isInitial: isInitial, result))

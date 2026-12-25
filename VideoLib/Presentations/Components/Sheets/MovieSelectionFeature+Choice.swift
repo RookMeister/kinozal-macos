@@ -38,7 +38,7 @@ extension MovieSelectionFeature {
                 // Where the episodes were left first (a local read): which one opens depends on it.
                 await send(.positionsLoaded(readPositions(selectedActing)))
 
-                let result = await Result { try await getSeriesSeasonsUseCase(movieId: movieId, voiceActing: selectedActing, favs: details.favs) }
+                let result = await Result { try await movieDetailsRepository.getSeriesSeasons(movieId: movieId, voiceActing: selectedActing, favs: details.favs) }
 
                 await send(.seasonsLoaded(result), animation: .easeInOut)
             }
@@ -120,7 +120,7 @@ extension MovieSelectionFeature {
 
     func loadVideo(details: MovieDetailed, acting: MovieVoiceActing, season: MovieSeason?, episode: MovieEpisode?) -> Effect<Action> {
         .run { send in
-            let result = await Result { try await getMovieVideoUseCase(voiceActing: acting, season: season, episode: episode, favs: details.favs) }
+            let result = await Result { try await movieDetailsRepository.getMovieVideo(voiceActing: acting, season: season, episode: episode, favs: details.favs) }
 
             await send(.videoLoaded(result), animation: .easeInOut)
         }

@@ -58,14 +58,7 @@ struct BookmarksFeature {
         case movies
     }
 
-    @Dependency(\.getBookmarksUseCase) private var getBookmarksUseCase
-    @Dependency(\.getBookmarksByCategoryAddedUseCase) private var getBookmarksByCategoryAddedUseCase
-    @Dependency(\.getBookmarksByCategoryPopularUseCase) private var getBookmarksByCategoryPopularUseCase
-    @Dependency(\.getBookmarksByCategoryYearUseCase) private var getBookmarksByCategoryYearUseCase
-    @Dependency(\.deleteBookmarksCategoryUseCase) private var deleteBookmarksCategoryUseCase
-    @Dependency(\.moveBetweenBookmarksUseCase) private var moveBetweenBookmarksUseCase
-    @Dependency(\.reorderBookmarksCategoriesUseCase) private var reorderBookmarksCategoriesUseCase
-    @Dependency(\.removeFromBookmarksUseCase) private var removeFromBookmarksUseCase
+    @Dependency(\.accountRepository) private var accountRepository
 
     var body: some ReducerOf<Self> {
         BindingReducer()
@@ -120,7 +113,7 @@ struct BookmarksFeature {
                 return .merge(
                     .cancel(id: CancelID.movies),
                     .run { send in
-                        let result = await Result { try await getBookmarksUseCase() }
+                        let result = await Result { try await accountRepository.getBookmarks() }
 
                         await send(.bookmarksLoaded(result), animation: .easeInOut)
                     }
@@ -165,7 +158,7 @@ struct BookmarksFeature {
 
             case let .deleteBookmark(bookmark):
                 return .run { send in
-                    let result = await Result { try await deleteBookmarksCategoryUseCase(id: bookmark.bookmarkId) }
+                    let result = await Result { try await accountRepository.deleteBookmarksCategory(id: bookmark.bookmarkId) }
 
                     await send(.bookmarkDeleted(bookmark, result), animation: .easeInOut)
                 }
@@ -190,7 +183,7 @@ struct BookmarksFeature {
 
                 return .run { send in
                     let result = await Result {
-                        try await moveBetweenBookmarksUseCase(movies: movies.compactMap(\.movieId.id), fromBookmarkUserCategory: fromBookmark, toBookmarkUserCategory: toBookmark.bookmarkId)
+                        try await accountRepository.moveBetweenBookmarks(movies: movies.compactMap(\.movieId.id), fromBookmarkUserCategory: fromBookmark, toBookmarkUserCategory: toBookmark.bookmarkId)
                     }
 
                     await send(.moviesMoved(movies, from: fromBookmark, to: toBookmark, result), animation: .easeInOut)
@@ -230,7 +223,7 @@ struct BookmarksFeature {
                 guard newOrder != bookmarks else { return .none }
 
                 return .run { [newOrder] send in
-                    let result = await Result { try await reorderBookmarksCategoriesUseCase(newOrder: newOrder) }
+                    let result = await Result { try await accountRepository.reorderBookmarksCategories(newOrder: newOrder) }
 
                     await send(.bookmarksReordered(newOrder, result), animation: .easeInOut)
                 }
@@ -246,7 +239,7 @@ struct BookmarksFeature {
                 guard let selectedBookmark = state.selectedBookmark else { return .none }
 
                 return .run { send in
-                    let result = await Result { try await removeFromBookmarksUseCase(movies: ids, bookmarkUserCategory: selectedBookmark) }
+                    let result = await Result { try await accountRepository.removeFromBookmarks(movies: ids, bookmarkUserCategory: selectedBookmark) }
 
                     await send(.moviesRemoved(ids, from: selectedBookmark, result), animation: .easeInOut)
                 }
@@ -293,11 +286,11 @@ struct BookmarksFeature {
             let result = await Result {
                 switch filter {
                 case .added:
-                    try await getBookmarksByCategoryAddedUseCase(id: id, genre: genre, page: page)
+                    try await accountRepository.getBookmarksByCategoryAdded(id: id, genre: genre, page: page)
                 case .year:
-                    try await getBookmarksByCategoryYearUseCase(id: id, genre: genre, page: page)
+                    try await accountRepository.getBookmarksByCategoryYear(id: id, genre: genre, page: page)
                 case .popular:
-                    try await getBookmarksByCategoryPopularUseCase(id: id, genre: genre, page: page)
+                    try await accountRepository.getBookmarksByCategoryPopular(id: id, genre: genre, page: page)
                 }
             }
 
