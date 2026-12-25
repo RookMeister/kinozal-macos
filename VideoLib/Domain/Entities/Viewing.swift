@@ -43,7 +43,7 @@ struct Viewing: Identifiable, Hashable, Sendable, Codable {
     var isDeleted: Bool
 }
 
-extension Viewing {
+extension Viewing: HistoryItem {
     var isSeries: Bool { !episode.isEmpty }
     /// Opened only for a moment (see `ViewingRule.Step.glance`): where it was left is kept, but it isn't watched.
     var isLook: Bool { source == .place && !finished && position < ViewingRule.least }

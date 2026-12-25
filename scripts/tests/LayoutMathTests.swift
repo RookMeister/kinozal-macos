@@ -518,6 +518,30 @@ expect(vtt.text(at: 3.5), nil, "subtitles: over")
 expect(vtt.text(at: 3601), "Пока", "subtitles: with hours")
 expect(SubtitleCues("1\n00:00:01,000 --> 00:00:02,000\nРаз\n\n2\n00:00:01,500 --> 00:00:03,000\nДва").text(at: 1.7), "Раз\nДва", "subtitles: srt, two at once")
 
+// «История» by days.
+struct Seen: HistoryItem, Equatable { let id: Int; let end: Date }
+var moscow = Calendar(identifier: .gregorian)
+moscow.timeZone = TimeZone(identifier: "Europe/Moscow")!
+func moment(_ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date { moscow.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour, minute: minute))! }
+let byDays = HistoryDay.all([Seen(id: 1, end: moment(12, 9, 0, 0)), Seen(id: 2, end: moment(12, 8, 23, 59)), Seen(id: 3, end: moment(12, 8)), Seen(id: 4, end: moment(12, 1, 14))], calendar: moscow)
+expect(byDays.map { $0.items.map(\.id) }, [[1], [2, 3], [4]], "history: midnight is the next day, a day keeps its order")
+expect(byDays.map(\.id), [moment(12, 9), moment(12, 8), moment(12, 1)], "history: the latest day first")
+expect(HistoryDay<Seen>.all([], calendar: moscow).isEmpty, true, "history: nothing")
+var folds = HistoryFolds()
+expect(folds.isOpen(moment(12, 8)), true, "folds: all are open at first")
+folds.toggle(moment(12, 8))
+expect([folds.isOpen(moment(12, 8)), folds.isOpen(moment(12, 9))], [false, true], "folds: one day")
+folds.narrow(true)
+expect(folds.isOpen(moment(12, 8)), true, "folds: what's found isn't hidden")
+folds.toggle(moment(12, 9))
+expect(folds.isOpen(moment(12, 9)), false, "folds: a day can be folded there too")
+folds.narrow(true)
+expect(folds.isOpen(moment(12, 9)), true, "folds: another filter, open again")
+folds.narrow(false)
+expect([folds.isOpen(moment(12, 8)), folds.isOpen(moment(12, 9))], [false, true], "folds: as they were before the filter")
+folds.toggle(moment(12, 8))
+expect(folds, HistoryFolds(), "folds: opened again")
+
 // The site's page «Доступ запрещён». Made up: only its shape is that of the real one.
 let banNow = Date(timeIntervalSince1970: 1_800_000_000)
 let banPage = "<html><head><title>Доступ закрыт</title><style>.x{color:red}</style></head><body><div><b>ОШИБКА&nbsp;ДОСТУПА</b><i>101</i></div><h1>Доступ запрещён (причина: Breakdown.)</h1><p>Если это ошибка, напишите в поддержку.</p></body></html>"

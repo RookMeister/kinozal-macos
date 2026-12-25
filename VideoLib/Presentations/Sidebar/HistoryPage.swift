@@ -1,3 +1,4 @@
+import Defaults
 import SQLiteData
 import SwiftUI
 
@@ -25,46 +26,35 @@ struct HistoryPage: View {
         }
     }
 
-    private struct Day: Identifiable {
-        let id: Date
-        let viewings: [Viewing]
-    }
-
     @FetchAll(Viewing.where { !$0.isDeleted }.order { $0.endedAt.desc() }) private var all: [Viewing]
     @Environment(\.kpMetrics) private var metrics
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    @Default(.historyAccount) private var account
     @State private var filter = Filter.all
+    /// Put together when something changes, not each time a day is folded.
+    @State private var viewings: [Viewing] = []
+    @State private var days: [HistoryDay<Viewing>] = []
+    private var list = HistoryListState.shared
 
     var body: some View {
-        let viewings = Viewing.oncePerItem(all)
-        let shown = viewings.filter(filter.includes)
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: metrics.sectionGap - 6) {
-                KPScreenHeader(title: "История", subtitle: viewings.isEmpty ? nil : shown.count.counted("просмотр", "просмотра", "просмотров"))
+                KPScreenHeader(title: "История", subtitle: viewings.isEmpty ? nil : days.reduce(0) { $0 + $1.items.count }.counted("просмотр", "просмотра", "просмотров"))
 
                 if !viewings.isEmpty {
                     FlowLayout(spacing: 8) {
                         ForEach(Filter.allCases) { item in
-                            KPPill(title: item.title, detail: "\(viewings.count(where: item.includes))", selected: filter == item) { filter = item }
+                            KPPill(title: item.title, detail: "\(viewings.count(where: item.includes))", selected: filter == item) {
+                                filter = item
+                                list.folds.narrow(item != .all)
+                            }
                         }
                     }
                     .padding(.horizontal, KP.gutter)
                 }
 
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(days(shown)) { day in
-                        Section {
-                            ForEach(day.viewings) { viewing in
-                                ViewingRow(viewing: viewing)
-                            }
-                        } header: {
-                            Text(verbatim: title(day.id))
-                                .font(KP.font(16, .bold))
-                                .foregroundStyle(KP.fg)
-                                .padding(.top, 14)
-                                .padding(.bottom, 2)
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                    }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(days) { section($0) }
                 }
                 .padding(.horizontal, KP.gutter)
             }
@@ -73,19 +63,45 @@ struct HistoryPage: View {
             .padding(.bottom, metrics.screenBottom)
         }
         .overlay {
-            if viewings.isEmpty {
+            if viewings.isEmpty, all.isEmpty {
                 KPEmptyView(message: "Здесь появится всё, что вы посмотрите", symbol: "clock")
             }
         }
         .kpScreenBackground()
+        .onChange(of: account, initial: true) {
+            list.use(account)
+            list.folds.narrow(filter != .all)
+        }
+        .onChange(of: all, initial: true) {
+            viewings = Viewing.oncePerItem(all)
+            show()
+        }
+        .onChange(of: filter) { show() }
     }
 
-    /// The day a viewing ended; one the site gives without a time comes after those with one.
-    private func days(_ viewings: [Viewing]) -> [Day] {
-        let calendar = Calendar.current
-        return Dictionary(grouping: viewings) { calendar.startOfDay(for: $0.end) }
-            .map { Day(id: $0.key, viewings: $0.value) }
-            .sorted { $0.id > $1.id }
+    private func show() { days = HistoryDay.all(viewings.filter(filter.includes)) }
+
+    @ViewBuilder
+    private func section(_ day: HistoryDay<Viewing>) -> some View {
+        let isLong = day.items.count > KPFolding.mostMoving
+        VStack(alignment: .leading, spacing: 0) {
+            KPDayHeader(title: title(day.id), count: day.items.count, isOpen: list.folds.isOpen(day.id)) {
+                KPFolding.toggle(isStill: isStill || isLong) { list.folds.toggle(day.id) }
+            }
+            .padding(.top, 14)
+            KPFold(isOpen: list.folds.isOpen(day.id)) {
+                Group {
+                    // A long day isn't laid out all at once.
+                    if isLong { LazyVStack(spacing: 8) { rows(day) } } else { VStack(spacing: 8) { rows(day) } }
+                }
+                .padding(.top, 10)
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    private func rows(_ day: HistoryDay<Viewing>) -> some View {
+        ForEach(day.items) { ViewingRow(viewing: $0) }
     }
 
     private func title(_ day: Date) -> String {
