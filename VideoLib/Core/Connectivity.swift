@@ -35,7 +35,7 @@ final class Connectivity: Sendable {
         }
     }
 
-    private static func sendWaitingMarks() async {
+    static func sendWaitingMarks() async {
         async let site: Void = SiteMarks.shared.flush()
         async let myShows: Void = MyShowsScrobbler.shared.flush()
         _ = await (site, myShows)

@@ -65,6 +65,8 @@ struct AppFeature {
         case journalChanged
         /// The site's address was saved (the first one, or a new one).
         case siteAddressChanged
+        /// It refused this Mac and doesn't any more.
+        case siteOpened
         case routeReceived(AppRoute)
         case signInTapped
         /// Opens a title, list or person on the stack (the shell sends it under the page fade).
@@ -249,6 +251,14 @@ struct AppFeature {
 
                         Defaults[.siteAppVersion] = version
                     }
+                )
+
+            case .siteOpened:
+                return .merge(
+                    // On screen, a page that couldn't load tries again itself (see `KPErrorView`).
+                    state.selectedTab == .home ? .none : .send(.home(.reload)),
+                    .send(.checkPremium),
+                    .run { _ in await Connectivity.sendWaitingMarks() }
                 )
 
             case .routeReceived(.signOut):

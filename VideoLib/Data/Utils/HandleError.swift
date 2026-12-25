@@ -10,6 +10,9 @@ func handleError(_ error: Error) -> Error {
 
     if error is CancellationError || error.asAFError?.isExplicitlyCancelledError == true {
         return CancellationError()
+    } else if let closed = VideoLibError.closed(error) {
+        // Signing in is no way out of it.
+        return closed
     } else if let notConfigured = error.asAFError?.underlyingError as? VideoLibError, case .siteNotConfigured = notConfigured {
         return notConfigured
     } else if let avError = error as? AVError {

@@ -23,6 +23,7 @@ extension Session {
     func string<T>(_ convertible: URLRequestConvertible, parse: (String) throws -> T) async throws -> T {
         try await handlingErrors {
             let string = try await request(convertible)
+                .tellingBan()
                 .validate(statusCode: 200 ..< 400)
                 .serializingString()
                 .value
@@ -35,6 +36,7 @@ extension Session {
     func json<T>(_ convertible: URLRequestConvertible, function: String, parse: (JSONObject) throws -> T) async throws -> T {
         try await handlingErrors {
             let data = try await request(convertible)
+                .tellingBan()
                 .validate(statusCode: 200 ..< 400)
                 .serializingData()
                 .value
@@ -55,6 +57,7 @@ extension Session {
     func perform(_ convertible: URLRequestConvertible) async throws -> Bool {
         try await handlingErrors {
             _ = try await request(convertible)
+                .tellingBan()
                 .validate(statusCode: 200 ..< 400)
                 .serializingData(emptyResponseCodes: Set(200 ..< 400))
                 .value

@@ -31,7 +31,7 @@ actor SiteSkin {
 
     @discardableResult
     private func read(_ mirror: URL, using session: Session) async -> String? {
-        guard let html = try? await session.request(mirror).validate(statusCode: 200 ..< 400).serializingString().value,
+        guard let html = try? await session.request(mirror).tellingBan().validate(statusCode: 200 ..< 400).serializingString().value,
               let range = html.range(of: "/templates/[A-Za-z0-9_-]+/", options: .regularExpression)
         else { return nil }
 
