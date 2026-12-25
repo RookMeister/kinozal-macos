@@ -28,12 +28,6 @@ struct LocalWatched: Equatable, Sendable {
     /// watched).
     var lastPlayed: [String: Mark] = [:]
 
-    /// Something of the title was played or marked here.
-    func knows(_ titleId: String?) -> Bool {
-        guard let titleId else { return false }
-        return episodes[titleId] != nil || lastPlayed[titleId] != nil
-    }
-
     /// THE rule for whether an episode is watched, everywhere (a title's page, the player, «Новые серии»): played to the
     /// end or marked here, or one after it played here since, in that voice-over. Where this Mac doesn't know the names
     /// of the voice-overs it played the title in (played before they were kept), a name matches any.
@@ -45,9 +39,6 @@ struct LocalWatched: Equatable, Sendable {
         switch voice {
         case .any:
             inVoice = { _ in true }
-        case let .acting(acting):
-            let key = names[acting].map(Self.voiceKey)
-            inVoice = { $0.acting == acting || ($0.acting.isEmpty && nameKey($0) == key) }
         case let .name(name):
             let marks = (episodes[titleId] ?? []).union(lastPlayed[titleId].map { [$0] } ?? [])
             let key = Self.voiceKey(name)
@@ -109,8 +100,6 @@ struct LocalWatched: Equatable, Sendable {
 enum WatchVoice: Equatable, Sendable {
     /// Any: a title's page and the player tick an episode whichever one it was seen in.
     case any
-    /// By its number on the site.
-    case acting(String)
     /// By its name, as «Новые серии» write it: «(Дубляж)».
     case name(String)
 }

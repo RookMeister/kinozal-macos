@@ -798,7 +798,7 @@ struct PlayerFeature {
                     state.streamQuality = best
                 }
                 // Downloaded in this voice-over too: from the file.
-                state.offline = OfflineTitle.onDisk(titleId: state.movieId, acting: acting)
+                state.offline = OfflineTitle.downloaded(titleId: state.movieId, acting: acting)
                 let file = state.offline?.file(state.season, state.episode)
                 state.movie = file?.movie ?? movie
                 state.quality = file?.quality ?? state.streamQuality

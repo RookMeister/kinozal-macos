@@ -12,7 +12,7 @@ struct OfflineTitle: Codable, Hashable, Sendable {
         let quality: String
 
         /// Not deleted since.
-        var isThere: Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
+        var isOnDisk: Bool { url.isFileOnDisk }
 
         /// What the player plays: the file as the only stream.
         var movie: MovieVideo {
@@ -20,6 +20,7 @@ struct OfflineTitle: Codable, Hashable, Sendable {
         }
     }
 
+    /// Some may have been deleted since (see `file`).
     let files: [File]
     /// nil in a player window restored from before this was kept.
     var streamsRest: Bool?
@@ -27,27 +28,28 @@ struct OfflineTitle: Codable, Hashable, Sendable {
     /// It has nothing but the files.
     var isOnlyFiles: Bool { streamsRest != true }
 
+    /// The episode's file (a film's: nil, nil); one deleted since doesn't count where the site has the episode too.
     func file(_ season: MovieSeason?, _ episode: MovieEpisode?) -> File? {
-        files.first { $0.seasonId == season?.seasonId && $0.episodeId == episode?.episodeId }
+        files.first { $0.seasonId == season?.seasonId && $0.episodeId == episode?.episodeId && (isOnlyFiles || $0.isOnDisk) }
     }
 
-    /// What's on this Mac of the title in this voice-over, the latest download of each first; nil when there's nothing.
-    static func onDisk(titleId: String?, acting: MovieVoiceActing, among downloads: [FinishedDownload] = Defaults[.finishedDownloads]) -> OfflineTitle? {
+    /// What was downloaded of the title in this voice-over, the latest download of each first; nil when nothing was.
+    static func downloaded(titleId: String?, acting: MovieVoiceActing, among downloads: [FinishedDownload] = Defaults[.finishedDownloads]) -> OfflineTitle? {
         guard let titleId else { return nil }
         let files = downloads.compactMap { item -> File? in
             guard item.movie.movieId.id == titleId else { return nil }
-            let file: File
-            if let data = item.data {
-                guard data.acting.translatorId == acting.translatorId else { return nil }
-                file = File(seasonId: data.season?.seasonId, episodeId: data.episode?.episodeId, url: item.fileURL, quality: data.quality)
-            } else {
-                // From before the history kept whose file it is: by its line there.
-                guard let line = DownloadLine(item.detail), LocalWatched.voiceKey(line.acting) == LocalWatched.voiceKey(acting.name) else { return nil }
-                file = File(seasonId: line.season, episodeId: line.episode, url: item.fileURL, quality: line.quality)
-            }
-            return item.isOnDisk ? file : nil
+            if let data = item.data { return data.acting.translatorId == acting.translatorId ? File(data, url: item.fileURL) : nil }
+            // From before the history kept whose file it is: by its line there.
+            guard let line = DownloadLine(item.detail), LocalWatched.voiceKey(line.acting) == LocalWatched.voiceKey(acting.name) else { return nil }
+            return File(seasonId: line.season, episodeId: line.episode, url: item.fileURL, quality: line.quality)
         }
         return files.isEmpty ? nil : OfflineTitle(files: files, streamsRest: true)
+    }
+}
+
+extension OfflineTitle.File {
+    init(_ data: DownloadData, url: URL) {
+        self.init(seasonId: data.season?.seasonId, episodeId: data.episode?.episodeId, url: url, quality: data.quality)
     }
 }
 
@@ -73,7 +75,7 @@ extension FinishedDownload {
         for item in same {
             guard let its = item.data, let itsSeason = its.season, let itsEpisode = its.episode else { continue }
             guard !files.contains(where: { $0.seasonId == itsSeason.seasonId && $0.episodeId == itsEpisode.episodeId }) else { continue }
-            files.append(.init(seasonId: itsSeason.seasonId, episodeId: itsEpisode.episodeId, url: item.fileURL, quality: its.quality))
+            files.append(.init(its, url: item.fileURL))
             episodes[itsSeason.seasonId, default: []].append(itsEpisode)
             if !seasons.contains(where: { $0.seasonId == itsSeason.seasonId }) { seasons.append(itsSeason) }
         }

@@ -1,6 +1,8 @@
 import Foundation
 
 extension URL {
+    var isFileOnDisk: Bool { FileManager.default.fileExists(atPath: path(percentEncoded: false)) }
+
     var hls: URL? {
         URL(string: "\(absoluteString):hls:manifest.m3u8")
     }

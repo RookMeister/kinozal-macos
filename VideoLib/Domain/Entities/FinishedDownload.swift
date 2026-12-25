@@ -31,7 +31,7 @@ struct FinishedDownload: Codable, Hashable, Identifiable, Defaults.Serializable 
         self.data = data.forPlayback
     }
 
-    var isOnDisk: Bool { FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) }
+    var isOnDisk: Bool { fileURL.isFileOnDisk }
 }
 
 extension Defaults.Keys {

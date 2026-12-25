@@ -18,6 +18,9 @@ struct WatchOptionsView: View {
 
     @Default(.isUserPremium) private var isUserPremium
     @Default(.finishedDownloads) private var finishedDownloads
+    /// The episodes on this Mac in the chosen voice-over (`Viewing.itemKey`), looked up on the disk when something
+    /// changes and not on every redraw.
+    @State private var downloaded: Set<String> = []
     @Environment(\.kpMetrics) private var metrics
 
     private var ready: Bool { store.details != nil }
@@ -94,7 +97,6 @@ struct WatchOptionsView: View {
                     let slots = season.episodes.map(EpisodeSlot.released) + schedule.announced(after: season).map(EpisodeSlot.announced)
                     // Opens at the episode you're on (one before it shows too), not at the season's first.
                     let currentIndex = slots.firstIndex { if case let .released(episode) = $0 { episode == store.selectedEpisode } else { false } }
-                    let downloaded = store.selectedActing.flatMap { OfflineTitle.onDisk(titleId: store.details?.movieId.id, acting: $0, among: finishedDownloads) }
                     KPRow(title: "", items: slots, itemWidth: metrics.episodeTile.width, spacing: 12, captioned: false, eager: true, startAt: currentIndex.map { slots[max(0, $0 - 1)].id }) { slot in
                         switch slot {
                         case let .released(episode):
@@ -104,7 +106,7 @@ struct WatchOptionsView: View {
                                 current: episode == store.selectedEpisode,
                                 loading: episode == store.selectedEpisode && store.movie == nil,
                                 watched: store.state.isWatched(season, episode),
-                                downloaded: downloaded?.file(season, episode) != nil,
+                                downloaded: downloaded.contains(Viewing.itemKey(season.seasonId, episode.episodeId)),
                                 progress: store.state.progress(season, episode)
                             ) {
                                 play(episode)
@@ -142,6 +144,15 @@ struct WatchOptionsView: View {
                 }
             }
         }
+        .onChange(of: store.selectedActing, initial: true) { findDownloaded() }
+        .onChange(of: finishedDownloads) { findDownloaded() }
+        // A file may have been deleted in Finder meanwhile.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in findDownloaded() }
+    }
+
+    private func findDownloaded() {
+        let title = store.selectedActing.flatMap { OfflineTitle.downloaded(titleId: store.details?.movieId.id, acting: $0, among: finishedDownloads) }
+        downloaded = Set((title?.files ?? []).filter(\.isOnDisk).map { Viewing.itemKey($0.seasonId, $0.episodeId) })
     }
 }
 

@@ -139,7 +139,7 @@ extension PlayerFeature {
         state.loadingTrack = .init(season: season, episode: episode)
 
         // Downloaded: from the file. The rest from the site, unless there's nothing but the files.
-        let file = state.offline?.file(season, episode).flatMap { state.offline?.isOnlyFiles == true || $0.isThere ? $0 : nil }
+        let file = state.offline?.file(season, episode)
         state.quality = file?.quality ?? state.streamQuality
 
         if file != nil || state.offline?.isOnlyFiles == true {

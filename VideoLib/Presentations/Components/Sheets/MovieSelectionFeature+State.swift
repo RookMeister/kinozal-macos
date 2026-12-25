@@ -25,7 +25,7 @@ extension MovieSelectionFeature.State {
         guard let details, let selectedActing else { return nil }
         if details.series != nil, selectedEpisode == nil { return nil }
 
-        let downloaded = OfflineTitle.onDisk(titleId: details.movieId.id, acting: selectedActing)
+        let downloaded = OfflineTitle.downloaded(titleId: details.movieId.id, acting: selectedActing)
         let file = downloaded?.file(selectedSeason, selectedEpisode)
         let quality = selectedQuality ?? file.map { file in details.movieId.id.flatMap { Defaults[.titleQualities][$0] } ?? file.quality }
 
@@ -97,22 +97,25 @@ extension MovieSelectionFeature.State {
         return isWatched(season, episode)
     }
 
-    /// КиноЗал: the banner's watched button — the title's tick on the site where it has one, else this Mac's mark
-    /// on the film (or, for a series, on the chosen episode).
+    /// КиноЗал: the banner's watched button — the title's tick on the site where it has one, else what's watched here:
+    /// the film, or a series' chosen episode.
     var isTitleWatched: Bool {
-        // A series in the site's list: the whole of it. The chosen episode may well be watched while the season goes on
-        // (the last one out in this voice-over); its own card says so.
-        if details?.series != nil, let siteWatched { return siteWatched || watchedPlace != nil }
-        // Played here: this Mac decides, as for the ticks.
-        if details?.series != nil, watchedHere.knows(selectedActing?.voiceId), let season = selectedSeason, let episode = selectedEpisode {
-            return isWatched(season, episode)
-        }
-        if details?.series == nil, siteWatched == nil, let id = selectedActing?.voiceId, watchedHere.films.contains(id) { return true }
-        if details?.series == nil, siteWatched != true, let position = positions[Self.positionKey(nil, nil)] { return isFinished(position) }
-        if let siteWatched { return siteWatched }
-        if let season = selectedSeason, let episode = selectedEpisode { return isWatched(season, episode) }
-        guard details?.series == nil, let position = positions[Self.positionKey(nil, nil)] else { return false }
-        return isFinished(position)
+        details?.series != nil ? isSeriesWatched : isFilmWatched
+    }
+
+    /// In the site's list: the whole of it. The chosen episode may well be watched while the season goes on (the last
+    /// one out in this voice-over); its own card says so.
+    private var isSeriesWatched: Bool {
+        if let siteWatched { return siteWatched || watchedPlace != nil }
+        guard let selectedSeason, let selectedEpisode else { return false }
+        return isWatched(selectedSeason, selectedEpisode)
+    }
+
+    /// Unticked on the site, it's still watched when the player has it played to its end.
+    private var isFilmWatched: Bool {
+        if siteWatched == true { return true }
+        if siteWatched == nil, let id = selectedActing?.voiceId, watchedHere.films.contains(id) { return true }
+        return positions[Self.positionKey(nil, nil)].map(isFinished) ?? false
     }
 
     /// How far into an episode you got (0…1): against its real length where the player saved it, else the site's
