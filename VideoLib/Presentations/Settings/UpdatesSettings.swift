@@ -52,9 +52,9 @@ struct UpdatesSettings: View {
         }
 
         SettingsGroup(title: "Автоматически", footer: footnote) {
-            SettingsToggle(title: "Проверять обновления", subtitle: "В фоне, без лишних окон: о новой версии скажет уведомление", isOn: $automaticallyChecks)
+            SettingsToggle(title: "Проверять обновления", subtitle: "При каждом запуске и пока приложение открыто: о новой версии скажет уведомление", isOn: $automaticallyChecks)
 
-            SettingsRow(title: "Как часто") {
+            SettingsRow(title: "Как часто", subtitle: "Пока приложение открыто") {
                 Picker(selection: $interval) {
                     ForEach(UpdateInterval.allCases) { interval in
                         Text(interval.localizedKey)
