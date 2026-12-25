@@ -38,6 +38,8 @@ enum ViewingRule {
         }
         guard let last else { return .start }
         if last.isFromSite, calendar.isDate(last.endedAt, inSameDayAs: now) { return .replace }
+        // Another day's stands: what's watched here is a viewing of its own.
+        if last.isFromSite { return .start }
         guard last.finished else {
             // Closed after a long pause: nothing more was watched, so it ended when it was paused.
             return finished || abs(position - last.position) >= 2 ? .resume : .ignore

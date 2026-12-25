@@ -59,7 +59,7 @@ struct PlayerSettingsMenu: View {
                 .pickerStyle(.menu)
             }
 
-            if store.offline == nil, !store.movie.getAvailableQualities().isEmpty {
+            if !store.playsFile, !store.movie.getAvailableQualities().isEmpty {
                 Picker("Качество", systemImage: "4k.tv", selection: Binding {
                     store.quality
                 } set: {

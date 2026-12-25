@@ -138,9 +138,12 @@ extension PlayerFeature {
         state.wantsPlay = true
         state.loadingTrack = .init(season: season, episode: episode)
 
-        if let offline = state.offline {
-            let result: Result<MovieVideo, any Error> = offline.file(season, episode).map { .success($0.movie) } ?? .failure(CocoaError(.fileNoSuchFile))
-            if let quality = offline.file(season, episode)?.quality { state.quality = quality }
+        // Downloaded: from the file. The rest from the site, unless there's nothing but the files.
+        let file = state.offline?.file(season, episode).flatMap { state.offline?.isOnlyFiles == true || $0.isThere ? $0 : nil }
+        state.quality = file?.quality ?? state.streamQuality
+
+        if file != nil || state.offline?.isOnlyFiles == true {
+            let result: Result<MovieVideo, any Error> = file.map { .success($0.movie) } ?? .failure(CocoaError(.fileNoSuchFile))
 
             return .merge(report, dropVoice, .cancel(id: CancelID.engine), .run { [engine] send in
                 await engine.reset()

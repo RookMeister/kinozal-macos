@@ -17,15 +17,12 @@ struct SeriesUpdatesFeature {
         var onlyMine = Defaults[.seriesUpdatesOnlyMine]
         /// The series in «Досмотреть» (by their number on the site), for «Мои».
         var watchingIds: Set<String> = []
-        /// Where the site's list has you in each series (see `SiteStop`): the ticks of series never played here.
-        var sitePlaces: [String: SiteStop] = [:]
         /// Watched on this Mac (see `LocalWatched`).
         var watchedHere = LocalWatched()
 
         /// Ticked and dimmed: this very release (the episode in this voice-over) is watched, by the one rule.
         func isWatched(_ item: SeriesUpdateItem) -> Bool {
-            let id = item.seriesId.id
-            return watchedHere.isWatched(id, item.place, voice: .name(item.chosenVoiceActing), site: id.flatMap { sitePlaces[$0] })
+            watchedHere.isWatched(item.seriesId.id, item.place, voice: .name(item.chosenVoiceActing))
         }
 
         func isMine(_ item: SeriesUpdateItem) -> Bool {

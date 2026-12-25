@@ -58,7 +58,7 @@ extension PlayerFeature {
                             .execute(db)
                     }
                 },
-                .run { [engine, subtitles = state.subtitles, file = state.offline?.file(state.season, state.episode)?.url] send in
+                .run { [engine, subtitles = state.subtitles, file = state.playsFile ? state.movie.videos.first?.urls.first : nil] send in
                     if let file {
                         await send(.subtitleFilesFound(SubtitleFile.beside(file)), animation: .easeInOut(duration: 0.15))
                         return

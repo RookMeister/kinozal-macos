@@ -6,13 +6,8 @@ struct WatchSheetView: View {
     @Bindable var store: StoreOf<MovieSelectionFeature>
 
     private var details: MovieDetailed? { store.details }
-    private var seasons: [MovieSeason]? { store.seasons }
-    private var movie: MovieVideo? { store.movie }
     private var error: (any Error)? { store.error?.base }
 
-    private var selectedActing: MovieVoiceActing? { store.selectedActing }
-    private var selectedSeason: MovieSeason? { store.selectedSeason }
-    private var selectedEpisode: MovieEpisode? { store.selectedEpisode }
     private var selectedQuality: String? { store.selectedQuality }
 
     @Environment(\.dismiss) private var dismiss
@@ -124,14 +119,10 @@ struct WatchSheetView: View {
     }
 
     private func startWatching() {
-        guard let details, let selectedActing, let selectedQuality, let movie else { return }
+        guard let data = store.state.playerData else { return }
 
         dismissWindow(id: Windows.player.id)
-
-        openWindow(
-            id: Windows.player.id,
-            value: PlayerData(details: details, selectedActing: selectedActing, seasons: seasons, selectedSeason: selectedSeason, selectedEpisode: selectedEpisode, selectedQuality: selectedQuality, movie: movie)
-        )
+        openWindow(id: Windows.player.id, value: data)
 
         dismiss()
     }

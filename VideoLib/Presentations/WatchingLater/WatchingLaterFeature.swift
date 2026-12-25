@@ -409,13 +409,13 @@ struct WatchingLaterFeature {
         .cancellable(id: CancelID.load, cancelInFlight: true)
     }
 
-    /// The series in the list (not marked watched on the site) with an episode out not watched yet, by the one rule
-    /// (`LocalWatched.isWatched`, any voice-over). Matched by the series' number.
+    /// The series in the list (not marked watched on the site) with an episode out not watched yet
+    /// (`LocalWatched.isWatched`, any voice-over) nor reached by the site. Matched by the series' number.
     static func seriesWithNewEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater], watchedHere: LocalWatched = .init()) -> Set<String> {
         let stops = SiteStop.all(in: watchList)
         return Set(groups.flatMap(\.releasedEpisodes).compactMap { item in
             guard let id = item.seriesId.id, stops[id] != nil, item.place != nil,
-                  !watchedHere.isWatched(id, item.place, site: stops[id])
+                  !watchedHere.isWatched(id, item.place), stops[id]?.reaches(item.place) != true
             else { return nil }
             return id
         })

@@ -1,7 +1,8 @@
+import Defaults
 import Foundation
 
-/// What the player needs to play downloaded files of one title in one voice-over, with no connection: its episodes on
-/// this Mac and their files. It moves between those only.
+/// The downloaded files of one title in one voice-over, for the player: with no connection it moves between those only;
+/// opened from the title's page (`streamsRest`), what isn't downloaded comes from the site.
 struct OfflineTitle: Codable, Hashable, Sendable {
     struct File: Codable, Hashable, Sendable {
         /// nil for a film.
@@ -10,6 +11,9 @@ struct OfflineTitle: Codable, Hashable, Sendable {
         let url: URL
         let quality: String
 
+        /// Not deleted since.
+        var isThere: Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
+
         /// What the player plays: the file as the only stream.
         var movie: MovieVideo {
             MovieVideo(videos: [.init(quality: quality, urls: [url], needAccount: false, needPremium: false)], subtitles: [], needPremium: false, thumbnails: nil)
@@ -17,9 +21,33 @@ struct OfflineTitle: Codable, Hashable, Sendable {
     }
 
     let files: [File]
+    /// nil in a player window restored from before this was kept.
+    var streamsRest: Bool?
+
+    /// It has nothing but the files.
+    var isOnlyFiles: Bool { streamsRest != true }
 
     func file(_ season: MovieSeason?, _ episode: MovieEpisode?) -> File? {
         files.first { $0.seasonId == season?.seasonId && $0.episodeId == episode?.episodeId }
+    }
+
+    /// What's on this Mac of the title in this voice-over, the latest download of each first; nil when there's nothing.
+    static func onDisk(titleId: String?, acting: MovieVoiceActing, among downloads: [FinishedDownload] = Defaults[.finishedDownloads]) -> OfflineTitle? {
+        guard let titleId else { return nil }
+        let files = downloads.compactMap { item -> File? in
+            guard item.movie.movieId.id == titleId else { return nil }
+            let file: File
+            if let data = item.data {
+                guard data.acting.translatorId == acting.translatorId else { return nil }
+                file = File(seasonId: data.season?.seasonId, episodeId: data.episode?.episodeId, url: item.fileURL, quality: data.quality)
+            } else {
+                // From before the history kept whose file it is: by its line there.
+                guard let line = DownloadLine(item.detail), LocalWatched.voiceKey(line.acting) == LocalWatched.voiceKey(acting.name) else { return nil }
+                file = File(seasonId: line.season, episodeId: line.episode, url: item.fileURL, quality: line.quality)
+            }
+            return item.isOnDisk ? file : nil
+        }
+        return files.isEmpty ? nil : OfflineTitle(files: files, streamsRest: true)
     }
 }
 

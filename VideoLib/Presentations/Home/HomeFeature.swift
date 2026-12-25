@@ -373,7 +373,7 @@ struct HomeFeature {
     }
 
     /// The TV's pick: the newest release per series, for series in the continue list or ones the account follows, not
-    /// watched yet (the one rule, `LocalWatched.isWatched`, in any voice-over); twenty at most.
+    /// watched yet (`LocalWatched.isWatched`, in any voice-over, nor reached by the site); twenty at most.
     static func newEpisodes(groups: [SeriesUpdateGroup], watchList: [MovieWatchLater], watchedHere: LocalWatched = .init()) -> [NewEpisode] {
         let places = MovieWatchLater.places(in: watchList)
         let stops = SiteStop.all(in: watchList)
@@ -390,7 +390,7 @@ struct HomeFeature {
                 guard picks.count < 20, let id = item.seriesId.id, !seen.contains(id) else { continue }
                 guard places[id] != nil || item.tracked else { continue }
 
-                if watchedHere.isWatched(id, item.place, site: stops[id]) { continue }
+                if watchedHere.isWatched(id, item.place) || stops[id]?.reaches(item.place) == true { continue }
 
                 seen.insert(id)
                 picks.append(NewEpisode(

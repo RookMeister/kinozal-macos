@@ -144,7 +144,6 @@ struct AppFeature {
             // Planned afresh at launch even when nothing is coming: what the last launch planned may be out of date.
             case let .watchingLater(.moviesLoaded(.success(movies))), let .watchingLater(.libraryChanged(movies)):
                 state.seriesUpdates.watchingIds = Set(movies.compactMap(\.watchLaterId.id))
-                state.seriesUpdates.sitePlaces = SiteStop.all(in: movies)
 
                 return .send(.upcoming(.planAiringDays(state.watchingLater.releases)))
 

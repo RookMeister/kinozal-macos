@@ -17,6 +17,7 @@ struct WatchOptionsView: View {
     let play: (MovieEpisode?) -> Void
 
     @Default(.isUserPremium) private var isUserPremium
+    @Default(.finishedDownloads) private var finishedDownloads
     @Environment(\.kpMetrics) private var metrics
 
     private var ready: Bool { store.details != nil }
@@ -93,6 +94,7 @@ struct WatchOptionsView: View {
                     let slots = season.episodes.map(EpisodeSlot.released) + schedule.announced(after: season).map(EpisodeSlot.announced)
                     // Opens at the episode you're on (one before it shows too), not at the season's first.
                     let currentIndex = slots.firstIndex { if case let .released(episode) = $0 { episode == store.selectedEpisode } else { false } }
+                    let downloaded = store.selectedActing.flatMap { OfflineTitle.onDisk(titleId: store.details?.movieId.id, acting: $0, among: finishedDownloads) }
                     KPRow(title: "", items: slots, itemWidth: metrics.episodeTile.width, spacing: 12, captioned: false, eager: true, startAt: currentIndex.map { slots[max(0, $0 - 1)].id }) { slot in
                         switch slot {
                         case let .released(episode):
@@ -102,6 +104,7 @@ struct WatchOptionsView: View {
                                 current: episode == store.selectedEpisode,
                                 loading: episode == store.selectedEpisode && store.movie == nil,
                                 watched: store.state.isWatched(season, episode),
+                                downloaded: downloaded?.file(season, episode) != nil,
                                 progress: store.state.progress(season, episode)
                             ) {
                                 play(episode)
@@ -171,13 +174,15 @@ extension WatchOptionsView {
 }
 
 /// An episode: its number large, its name from the schedule (or «серия») under it; the chosen one (where you are)
-/// lit, the watched ones dimmed with a tick, a thin bar for how far you got, a play mark under the pointer.
+/// lit, the watched ones dimmed with a tick, the downloaded ones with an arrow, a thin bar for how far you got, a play mark under the pointer.
 private struct EpisodeTile: View {
     let episode: MovieEpisode
     let entry: EpisodeSchedule.Entry?
     let current: Bool
     let loading: Bool
     let watched: Bool
+    /// On this Mac, in the chosen voice-over.
+    let downloaded: Bool
     let progress: Double?
     let action: () -> Void
 
@@ -192,6 +197,7 @@ private struct EpisodeTile: View {
         if let name = entry?.name { parts.append("«\(name)»") }
         if let date = entry?.date, !date.isEmpty { parts.append(EpisodeSchedule.withoutYear(date)) }
         if watched { parts.append("просмотрена") }
+        if downloaded { parts.append("загружена") }
         return parts.joined(separator: " · ")
     }
 
@@ -231,12 +237,15 @@ private struct EpisodeTile: View {
                 }
                 .padding(inset)
 
-                if watched {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(KP.fg55)
-                        .padding(inset)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                if watched || downloaded {
+                    HStack(spacing: 5) {
+                        if downloaded { Image(systemName: "arrow.down.circle.fill") }
+                        if watched { Image(systemName: "checkmark.circle.fill") }
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(KP.fg55)
+                    .padding(inset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
 
                 Group {

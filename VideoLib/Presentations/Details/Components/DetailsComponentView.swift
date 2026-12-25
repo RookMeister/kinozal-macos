@@ -319,7 +319,10 @@ struct DetailsComponentView: View {
 
     @ViewBuilder
     private func actions(_ details: MovieDetailed) -> some View {
-        if details.available {
+        if details.available, store.selection?.hasNothingToPlay == true {
+            // The last episode out is watched: until the next one its cards are enough.
+            EmptyView()
+        } else if details.available {
             Button {
                 play()
             } label: {

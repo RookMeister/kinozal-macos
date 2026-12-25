@@ -19,11 +19,18 @@ extension MovieSelectionFeature.State {
     /// Everything the player needs, once a voice-over, an episode (for a series) and a quality are ready.
     var playerData: PlayerData? { playerData() }
 
-    /// The same, «С начала» (`startOver`): the player then ignores where it was left.
+    /// The same, «С начала» (`startOver`): the player then ignores where it was left. What's downloaded in this voice-over
+    /// plays from the file, without waiting for the site's stream; the rest streams.
     func playerData(startOver: Bool = false) -> PlayerData? {
-        guard let details, let selectedActing, let selectedQuality, let movie, !movie.needPremium else { return nil }
+        guard let details, let selectedActing else { return nil }
         if details.series != nil, selectedEpisode == nil { return nil }
-        return PlayerData(details: details, selectedActing: selectedActing, seasons: seasons, selectedSeason: selectedSeason, selectedEpisode: selectedEpisode, selectedQuality: selectedQuality, movie: movie, startOver: startOver)
+
+        let downloaded = OfflineTitle.onDisk(titleId: details.movieId.id, acting: selectedActing)
+        let file = downloaded?.file(selectedSeason, selectedEpisode)
+        let quality = selectedQuality ?? file.map { file in details.movieId.id.flatMap { Defaults[.titleQualities][$0] } ?? file.quality }
+
+        guard let quality, let movie = file?.movie ?? movie, !movie.needPremium else { return nil }
+        return PlayerData(details: details, selectedActing: selectedActing, seasons: seasons, selectedSeason: selectedSeason, selectedEpisode: selectedEpisode, selectedQuality: quality, movie: movie, startOver: startOver, offline: downloaded)
     }
 
     static func positionKey(_ season: MovieSeason?, _ episode: MovieEpisode?) -> String {
@@ -74,12 +81,20 @@ extension MovieSelectionFeature.State {
         stop ?? details?.series.map(Stop.init)
     }
 
-    /// Ticked and dimmed: by the one rule (`LocalWatched.isWatched`), in any voice-over for what this Mac played, in
-    /// the chosen one for where the site has you; or played to its end here just now.
+    /// Ticked and dimmed: by the one rule (`LocalWatched.isWatched`), in any voice-over; or played to its end here just
+    /// now. Never by the site alone.
     func isWatched(_ season: MovieSeason, _ episode: MovieEpisode) -> Bool {
         if positions[Self.positionKey(season, episode)].map(isFinished) == true { return true }
-        let site = SiteStop(details?.series, titleId: details?.movieId.id).flatMap { $0.acting == selectedActing?.translatorId ? $0 : nil }
-        return watchedHere.isWatched(selectedActing?.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId), site: site)
+        return watchedHere.isWatched(selectedActing?.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId))
+    }
+
+    /// A series whose last episode out in this voice-over is watched, with nothing left partway: «Смотреть» has nothing
+    /// to offer.
+    var hasNothingToPlay: Bool {
+        guard details?.series != nil, resumePosition == nil,
+              let season = seasons?.last(where: { !$0.episodes.isEmpty }), let episode = season.episodes.last
+        else { return false }
+        return isWatched(season, episode)
     }
 
     /// КиноЗал: the banner's watched button — the title's tick on the site where it has one, else this Mac's mark

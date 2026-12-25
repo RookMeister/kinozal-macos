@@ -105,7 +105,7 @@ enum ViewingLog {
     static func mark(_ item: Item, watched: Bool, duration: Double, now: Date = .now) async {
         try? await database.write { db in
             if watched {
-                if var last = try last(item, db), last.finished {
+                if var last = try last(item, db), last.finished, last.source != .site {
                     // Looked back into since: it starts over again next time.
                     last.position = last.duration
                     return try save(last, db)

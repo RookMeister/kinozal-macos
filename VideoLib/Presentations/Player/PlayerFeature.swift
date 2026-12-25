@@ -21,8 +21,6 @@ struct PlayerFeature {
         let synopsis: String?
         let facts: [String]
         let schedule: EpisodeSchedule
-        /// Where the site says you stopped (logged in): the episodes before it count as watched.
-        let siteSeries: Series?
         let hideMainWindow = Defaults[.hideMainWindow]
         let times: [Int]
         /// The title as MyShows' scrobble describes it (names, year, IMDb); the episode is filled in per report.
@@ -35,8 +33,12 @@ struct PlayerFeature {
         var episode: MovieEpisode?
         var movie: MovieVideo
         var quality: String
-        /// Plays downloaded files (see `OfflineTitle`): only between them, in the voice-over they're in.
-        let offline: OfflineTitle?
+        /// The quality for the site's streams: a downloaded file has its own.
+        var streamQuality: String
+        /// The downloaded files in this voice-over (see `OfflineTitle`).
+        var offline: OfflineTitle?
+        /// What's on is a downloaded file.
+        var playsFile: Bool { movie.videos.first?.urls.first?.isFileURL == true }
         /// The subtitles beside the file, and the ones on (the player draws them itself).
         var subtitleFiles: [SubtitleFile] = []
         var subtitleCues: SubtitleCues?
@@ -129,8 +131,6 @@ struct PlayerFeature {
             synopsis = Self.synopsis(details.description)
             facts = Self.facts(details, isFilm: data.selectedEpisode == nil)
             schedule = EpisodeSchedule(details.schedule)
-            // Where the site has you, when the title is in your list there (see `SiteStop`).
-            siteSeries = SiteStop(details.series, titleId: details.movieId.id) != nil ? details.series : nil
             myShowsTitle = MyShowsItem(details: details, season: nil, episode: nil, acting: nil)
             startsOver = data.startOver
             voiceActing = data.selectedActing
@@ -138,7 +138,8 @@ struct PlayerFeature {
             season = data.selectedSeason
             episode = data.selectedEpisode
             movie = data.movie
-            quality = data.selectedQuality
+            streamQuality = data.selectedQuality
+            quality = data.offline?.file(data.selectedSeason, data.selectedEpisode)?.quality ?? data.selectedQuality
             offline = data.offline
 
             times = data.seasons != nil && data.selectedSeason != nil && data.selectedEpisode != nil ? [900, 1800, 2700, 3600, -1] : [900, 1800, 2700, 3600]
@@ -193,13 +194,12 @@ struct PlayerFeature {
         }
 
         /// Ticked in «Серии» («season-episode»): played to the end now, and by the one rule (`LocalWatched.isWatched`)
-        /// — in any voice-over for what this Mac played, in this one for where the site has you.
+        /// in any voice-over.
         var watchedEpisodes: Set<String> {
-            let site = siteSeries.flatMap { $0.acting == voiceActing.translatorId ? SiteStop($0, titleId: movieId) : nil }
             var watched = finishedEpisodes
             for season in seasons ?? [] {
                 for episode in season.episodes
-                    where watchedHere.isWatched(voiceActing.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId), site: site)
+                    where watchedHere.isWatched(voiceActing.voiceId, EpisodePlace(season: season.seasonId, episode: episode.episodeId))
                 {
                     watched.insert(Self.episodeKey(season, episode))
                 }
@@ -238,7 +238,7 @@ struct PlayerFeature {
 
         /// Downloaded files may skip an episode: 7 isn't next after 5 (it can still be picked in «Серии»).
         private func follows(_ nextSeason: MovieSeason, _ next: MovieEpisode) -> Bool {
-            guard offline != nil, let season = shown?.season, let episode = shown?.episode else { return true }
+            guard offline?.isOnlyFiles == true, let season = shown?.season, let episode = shown?.episode else { return true }
             guard let from = EpisodePlace(season: season.seasonId, episode: episode.episodeId),
                   let to = EpisodePlace(season: nextSeason.seasonId, episode: next.episodeId)
             else { return false }
@@ -632,6 +632,7 @@ struct PlayerFeature {
 
             case let .qualitySelected(quality):
                 state.quality = quality
+                state.streamQuality = quality
                 Defaults[.titleQualities][state.movieId] = quality
 
                 // The episode being fetched starts in it.
@@ -642,7 +643,7 @@ struct PlayerFeature {
             case let .subtitlesSelected(language):
                 state.subtitles = language
 
-                let isOffline = state.offline != nil
+                let isOffline = state.playsFile
 
                 return .merge(noteActivity(&state), isOffline ? readSubtitles(state) : .none, perform { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] engine in
                     if !isOffline {
@@ -793,10 +794,14 @@ struct PlayerFeature {
                     state.season = season
                     state.episode = episode
                 }
-                state.movie = movie
-                if !qualities.isEmpty, !qualities.contains(state.quality), let best = qualities.last {
-                    state.quality = best
+                if !qualities.isEmpty, !qualities.contains(state.streamQuality), let best = qualities.last {
+                    state.streamQuality = best
                 }
+                // Downloaded in this voice-over too: from the file.
+                state.offline = OfflineTitle.onDisk(titleId: state.movieId, acting: acting)
+                let file = state.offline?.file(state.season, state.episode)
+                state.movie = file?.movie ?? movie
+                state.quality = file?.quality ?? state.streamQuality
                 state.hud = .notice(icon: "waveform", text: "Озвучка: \(acting.name)")
 
                 return .merge(report, hudTimer(seconds: 2.2), reload(&state))
