@@ -66,93 +66,82 @@ struct SignInSheetView: View {
                             .multilineTextAlignment(.center)
                     }
 
-                    VStack(alignment: .trailing, spacing: 8) {
-                        VStack(spacing: 2.5) {
-                            HStack(alignment: .center, spacing: 8) {
-                                Text("key.username")
+                    VStack(spacing: 2.5) {
+                        HStack(alignment: .center, spacing: 8) {
+                            Text("key.username")
 
-                                TextField("key.username", text: $store.username, prompt: Text(String(localized: "key.username.full").lowercased()))
+                            TextField("key.username", text: $store.username, prompt: Text(String(localized: "key.username.full").lowercased()))
+                                .textFieldStyle(.plain)
+                                .multilineTextAlignment(.trailing)
+                                .focused($focusedField, equals: .username)
+                                .onSubmit {
+                                    focusedField = .password
+                                }
+                        }
+                        .padding(.vertical, 10)
+
+                        Divider()
+
+                        HStack(alignment: .center, spacing: 8) {
+                            Text("key.password")
+
+                            if showPassword {
+                                TextField("key.password", text: $store.password, prompt: Text(String(localized: "key.password").lowercased()))
                                     .textFieldStyle(.plain)
                                     .multilineTextAlignment(.trailing)
-                                    .focused($focusedField, equals: .username)
+                                    .focused($focusedField, equals: .password)
+                                    .onChange(of: store.password) {
+                                        withAnimation(.easeInOut(duration: 0.15)) {
+                                            passwordIsEmpty = store.password.isEmpty
+                                        }
+                                    }
                                     .onSubmit {
-                                        focusedField = .password
+                                        if !store.username.isEmpty, !store.password.isEmpty {
+                                            store.send(.submit)
+                                        }
+                                    }
+                            } else {
+                                SecureField("key.password", text: $store.password, prompt: Text(String(localized: "key.password").lowercased()))
+                                    .textFieldStyle(.plain)
+                                    .multilineTextAlignment(.trailing)
+                                    .focused($focusedField, equals: .password)
+                                    .onChange(of: store.password) {
+                                        withAnimation(.easeInOut(duration: 0.15)) {
+                                            passwordIsEmpty = store.password.isEmpty
+                                        }
+                                    }
+                                    .onSubmit {
+                                        if !store.username.isEmpty, !store.password.isEmpty {
+                                            store.send(.submit)
+                                        }
                                     }
                             }
-                            .padding(.vertical, 10)
 
-                            Divider()
-
-                            HStack(alignment: .center, spacing: 8) {
-                                Text("key.password")
-
-                                if showPassword {
-                                    TextField("key.password", text: $store.password, prompt: Text(String(localized: "key.password").lowercased()))
-                                        .textFieldStyle(.plain)
-                                        .multilineTextAlignment(.trailing)
-                                        .focused($focusedField, equals: .password)
-                                        .onChange(of: store.password) {
-                                            withAnimation(.easeInOut(duration: 0.15)) {
-                                                passwordIsEmpty = store.password.isEmpty
-                                            }
-                                        }
-                                        .onSubmit {
-                                            if !store.username.isEmpty, !store.password.isEmpty {
-                                                store.send(.submit)
-                                            }
-                                        }
-                                } else {
-                                    SecureField("key.password", text: $store.password, prompt: Text(String(localized: "key.password").lowercased()))
-                                        .textFieldStyle(.plain)
-                                        .multilineTextAlignment(.trailing)
-                                        .focused($focusedField, equals: .password)
-                                        .onChange(of: store.password) {
-                                            withAnimation(.easeInOut(duration: 0.15)) {
-                                                passwordIsEmpty = store.password.isEmpty
-                                            }
-                                        }
-                                        .onSubmit {
-                                            if !store.username.isEmpty, !store.password.isEmpty {
-                                                store.send(.submit)
-                                            }
-                                        }
-                                }
-
-                                if !passwordIsEmpty {
-                                    Image(systemName: "eye")
-                                        .foregroundStyle(Color.accentColor.opacity(showPassword ? 0.5 : 1))
-                                        .simultaneousGesture(
-                                            DragGesture(minimumDistance: 0)
-                                                .onChanged { _ in
-                                                    withAnimation(.easeInOut(duration: 0.15)) {
-                                                        showPassword = true
-                                                    }
+                            if !passwordIsEmpty {
+                                Image(systemName: "eye")
+                                    .foregroundStyle(Color.accentColor.opacity(showPassword ? 0.5 : 1))
+                                    .simultaneousGesture(
+                                        DragGesture(minimumDistance: 0)
+                                            .onChanged { _ in
+                                                withAnimation(.easeInOut(duration: 0.15)) {
+                                                    showPassword = true
                                                 }
-                                                .onEnded { _ in
-                                                    withAnimation(.easeInOut(duration: 0.15)) {
-                                                        showPassword = false
-                                                    } completion: {
-                                                        focusedField = .password
-                                                    }
-                                                },
-                                        )
-                                }
+                                            }
+                                            .onEnded { _ in
+                                                withAnimation(.easeInOut(duration: 0.15)) {
+                                                    showPassword = false
+                                                } completion: {
+                                                    focusedField = .password
+                                                }
+                                            },
+                                    )
                             }
-                            .padding(.vertical, 10)
                         }
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 5)
-                        .kpField()
-
-                        Button {
-                            store.send(.restoreTapped)
-                        } label: {
-                            Text("key.password.lost")
-                                .font(KP.font(12, .medium))
-                                .foregroundStyle(KP.sun)
-                        }
-                        .buttonStyle(.plain)
+                        .padding(.vertical, 10)
                     }
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 5)
+                    .kpField()
 
                     VStack(alignment: .center, spacing: 10) {
                         Button {
@@ -170,19 +159,6 @@ struct SignInSheetView: View {
                             Text("key.cancel")
                         }
                         .buttonStyle(KPSheetButtonStyle())
-                    }
-
-                    HStack(alignment: .center, spacing: 8) {
-                        Text("key.sign_in.sign_up.q").font(KP.font(12, .medium))
-
-                        Button {
-                            store.send(.signUpTapped)
-                        } label: {
-                            Text(verbatim: "\(String(localized: "key.register"))!")
-                                .font(KP.font(12, .medium))
-                                .foregroundStyle(KP.sun)
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
                 .onAppear {

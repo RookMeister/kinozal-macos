@@ -14,8 +14,6 @@ struct AppFeature {
     @Reducer
     enum Destination {
         case signIn(SignInFeature)
-        case signUp(SignUpFeature)
-        case restore(RestoreFeature)
     }
 
     @ObservableState
@@ -373,22 +371,6 @@ struct AppFeature {
             case let .premiumChecked(.failure(error)):
                 state.isCheckingPremium = false
                 state.premiumError = error.kpMessage
-
-                return .none
-
-            case .destination(.presented(.signIn(.delegate(.showRestore)))):
-                state.destination = .restore(RestoreFeature.State())
-
-                return .none
-
-            case .destination(.presented(.signIn(.delegate(.showSignUp)))):
-                state.destination = .signUp(SignUpFeature.State())
-
-                return .none
-
-            case .destination(.presented(.signUp(.delegate(.showSignIn)))),
-                 .destination(.presented(.restore(.delegate(.showSignIn)))):
-                state.destination = .signIn(SignInFeature.State())
 
                 return .none
 

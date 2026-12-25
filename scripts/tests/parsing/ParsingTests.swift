@@ -712,10 +712,6 @@ enum ParsingTests {
         expect(try profile("https://example.invalid/i/ava555.jpg"), SiteProfile(nickname: "zritel", avatar: "https://example.invalid/i/ava555.jpg"), "account: nickname and avatar")
         expect(try profile("https://example.invalid/i/noavatar.png").avatar, nil, "account: the stand-in picture is no avatar")
 
-        let accepted = "<div class=\"b-info__title\">Запрос успешно принят</div><div class=\"b-info__message\">Письмо отправлено на <b>n***@example.invalid</b></div>"
-        expect(try AccountParser.checkRestore(from: accepted), "n***@example.invalid", "restore: where the letter went")
-        expect(try AccountParser.checkRestore(from: "<div class=\"b-info__title\">Ошибка</div>"), nil, "restore: refused")
-
         let bookmarks = try AccountParser.parseBookmarks(from: page("""
         <div class="b-favorites_content__cats_list_item" data-cat_id="11"><a><span class="name">Посмотреть</span> <span class="num-holder">(<b class="fb-1">3</b>)</span></a></div>
         """))

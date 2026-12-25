@@ -20,14 +20,6 @@ struct SignInFeature {
         case cancelRequest
         case retry
         case signedIn(Result<Void, any Error>)
-        case restoreTapped
-        case signUpTapped
-        case delegate(Delegate)
-
-        enum Delegate {
-            case showRestore
-            case showSignUp
-        }
     }
 
     private enum CancelID { case request }
@@ -66,15 +58,6 @@ struct SignInFeature {
             case let .signedIn(.failure(error)):
                 state.status = .error(error)
 
-                return .none
-
-            case .restoreTapped:
-                return .send(.delegate(.showRestore))
-
-            case .signUpTapped:
-                return .send(.delegate(.showSignUp))
-
-            case .delegate:
                 return .none
             }
         }

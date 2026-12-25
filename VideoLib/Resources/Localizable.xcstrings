@@ -1,28 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "ket.verify.code-%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attention! A verification code will be sent to your email address: %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Внимание! На вашу почту %@ будет отправлено письмо с проверочным кодом"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Увага! На вашу електронну адресу %@ буде надіслано лист із кодом підтвердження"
-          }
-        }
-      }
-    },
     "key.2k" : {
       "localizations" : {
         "en" : {
@@ -1189,28 +1167,6 @@
         }
       }
     },
-    "key.continue" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Продолжить"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Продовжити"
-          }
-        }
-      }
-    },
     "key.create" : {
       "localizations" : {
         "en" : {
@@ -1713,28 +1669,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ваші завантаження зʼявляться тут"
-          }
-        }
-      }
-    },
-    "key.email" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Email"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Email"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Email"
           }
         }
       }
@@ -2927,72 +2861,6 @@
         }
       }
     },
-    "key.password.confirm" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirm password"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подтвердите пароль"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Підтвердьте пароль"
-          }
-        }
-      }
-    },
-    "key.password.confirm.error" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passwords don't match"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пароли не совпадают"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Паролі не збігаються"
-          }
-        }
-      }
-    },
-    "key.password.lost" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lost your password?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Забыли пароль?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Забули пароль?"
-          }
-        }
-      }
-    },
     "key.player" : {
       "localizations" : {
         "en" : {
@@ -3125,28 +2993,6 @@
         }
       }
     },
-    "key.register" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Register"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зарегистрируйтесь"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зареєструйтесь"
-          }
-        }
-      }
-    },
     "key.rename" : {
       "localizations" : {
         "en" : {
@@ -3209,116 +3055,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зазвичай це займає не більше кількох секунд"
-          }
-        }
-      }
-    },
-    "key.restore" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restore"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Восстановить"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відновити"
-          }
-        }
-      }
-    },
-    "key.restore.enter" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restoring..."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Восстановление..."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відновлення..."
-          }
-        }
-      }
-    },
-    "key.restore.label" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password recovery"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Восстановление пароля"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відновлення пароля"
-          }
-        }
-      }
-    },
-    "key.restore.success" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Request successfully accepted"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Запрос успешно принят"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Запит успішно прийнятий"
-          }
-        }
-      }
-    },
-    "key.restore.success.message-%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The letter will be sent to the address %@ specified during registration. It will contain a link that you should click to create a new password.\n\nIf the email does not arrive within 10 minutes, write to the site's support from your email to recover your password."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Письмо будет отправлено на адрес %@, указанный при регистрации. В нём будет ссылка, по которой нужно перейти, чтобы создать новый пароль.\n\nЕсли письмо не придёт в течение 10 минут, напишите в поддержку сайта со своей электронной почты, чтобы восстановить пароль."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Лист буде надіслано на адресу %@, вказану при реєстрації. Він міститиме посилання, за яким потрібно перейти, щоб створити новий пароль.\n\nЯкщо лист не прийде протягом 10 хвилин, напишіть у підтримку сайту зі своєї електронної пошти, щоб відновити пароль."
           }
         }
       }
@@ -3653,28 +3389,6 @@
         }
       }
     },
-    "key.sign_in.sign_up.q" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Are you not with us yet?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вы еще не с нами?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ви ще не з нами?"
-          }
-        }
-      }
-    },
     "key.sign_out.label" : {
       "localizations" : {
         "en" : {
@@ -3715,160 +3429,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ви впевнені?"
-          }
-        }
-      }
-    },
-    "key.sign_up" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign up"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зарегистрироваться"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зареєструватись"
-          }
-        }
-      }
-    },
-    "key.sign_up.description" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign up to sync saved watching state and to track releasing of new episodes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зарегистрируйтесь, чтобы синхронизировать сохраненное состояние просмотра и отслеживать выпуск новых серий"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зареєструйтесь, щоб синхронізувати збережений стан перегляду та відстежувати випуск нових серій"
-          }
-        }
-      }
-    },
-    "key.sign_up.enter" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let's enter..."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Регистрируем…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Реєструємо…"
-          }
-        }
-      }
-    },
-    "key.sign_up.label" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign up"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Регистрация"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Реєстрація"
-          }
-        }
-      }
-    },
-    "key.sign_up.premium" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Creating a Premium account"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Создание Premium аккаунта"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Створення Premium акаунту"
-          }
-        }
-      }
-    },
-    "key.sign_up.premium.description" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Currently, registration only allows you to create premium accounts"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В настоящее время регистрация позволяет создавать только Premium-аккаунты"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В даний час реєстрація дозволяє створювати лише преміум акаунти"
-          }
-        }
-      }
-    },
-    "key.sign_up.sign_in.q" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Already have an account?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "У вас уже есть аккаунт?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "У вас вже є обліковий запис?"
           }
         }
       }
@@ -4005,28 +3565,6 @@
         }
       }
     },
-    "key.username.email.error" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The entered username or email is incorrect"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Введенное имя пользователя или email неверно"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Введене ім'я користувача або email неправильне"
-          }
-        }
-      }
-    },
     "key.username.full" : {
       "localizations" : {
         "en" : {
@@ -4045,28 +3583,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ім'я користувача або email"
-          }
-        }
-      }
-    },
-    "key.verify.code" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verification code"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Проверочный код"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Код підтвердження"
           }
         }
       }

@@ -196,12 +196,6 @@ struct ContentView: View {
         .sheet(item: $store.scope(state: \.destination?.signIn, action: \.destination.signIn)) { store in
             SignInSheetView(store: store)
         }
-        .sheet(item: $store.scope(state: \.destination?.signUp, action: \.destination.signUp)) { store in
-            SignUpSheetView(store: store)
-        }
-        .sheet(item: $store.scope(state: \.destination?.restore, action: \.destination.restore)) { store in
-            RestoreSheetView(store: store)
-        }
         .confirmationDialog("key.sign_out.label", isPresented: $store.isSignOutPresented) {
             Button(role: .destructive) {
                 store.send(.signOutConfirmed)
