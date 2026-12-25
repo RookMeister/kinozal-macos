@@ -80,7 +80,7 @@ struct HomeView: View {
                         Text(verbatim: "Не удалось загрузить следующий ряд")
                             .font(KP.font(metrics.body, .medium))
                             .foregroundStyle(KP.fg55)
-                        Button("Повторить") { store.send(.loadMore(reset: true)) }
+                        Button("Повторить") { Task { if await SiteAccess.retry() { store.send(.loadMore(reset: true)) } } }
                             .buttonStyle(KPSecondaryButtonStyle(size: 13))
                     }
                     .padding(.horizontal, KP.gutter)

@@ -13,7 +13,10 @@ struct KPErrorView: View {
     /// Signed in since the error: trying again is the way on now.
     @Default(.isLoggedIn) private var isLoggedIn
 
-    private var asksToSignIn: Bool { signIn && !isLoggedIn }
+    /// The site refuses everything: one request tells whether it still does, and only then the page tries again.
+    @Default(.siteBan) private var siteBan
+
+    private var asksToSignIn: Bool { signIn && !isLoggedIn && siteBan == nil }
 
     init(message: String, signIn: Bool = false, retry: @escaping () -> Void) {
         self.message = message
@@ -33,7 +36,7 @@ struct KPErrorView: View {
             Image(systemName: asksToSignIn ? "person.crop.circle.badge.exclamationmark" : "wifi.exclamationmark")
                 .font(.system(size: 28, weight: .medium))
                 .foregroundStyle(KP.fg38)
-            Text(verbatim: message)
+            Text(verbatim: siteBan?.text ?? message)
                 .font(KP.font(14, .medium))
                 .foregroundStyle(KP.fg70)
                 .multilineTextAlignment(.center)
@@ -46,11 +49,14 @@ struct KPErrorView: View {
                 }
                 .buttonStyle(KPPrimaryButtonStyle())
             } else {
-                Button("Повторить", action: retry)
+                Button("Повторить") { if siteBan == nil { retry() } else { Task { await SiteAccess.retry() } } }
                     .buttonStyle(KPSecondaryButtonStyle())
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: siteBan == nil) { _, isOpen in
+            if isOpen { retry() }
+        }
     }
 }
 

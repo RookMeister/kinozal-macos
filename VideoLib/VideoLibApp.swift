@@ -258,7 +258,11 @@ struct VideoLibApp: App {
         store.send(.appLaunched)
         _store = State(initialValue: store)
 
-        KingfisherManager.shared.defaultOptions += [.backgroundDecode]
+        KingfisherManager.shared.defaultOptions += [
+            .backgroundDecode,
+            // Pictures too, when they are at the site's own address.
+            .requestModifier(AnyModifier { SiteAccess.refusal(to: $0.url) == nil ? $0 : nil }),
+        ]
 
         // Posters stay in memory for a day (within ~400 MB), not the default 5 minutes: back on Home after an episode,
         // nothing is decoded again while scrolling.

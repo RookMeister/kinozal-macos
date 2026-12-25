@@ -11,6 +11,8 @@ enum VideoLibError: Error {
     case site([String])
     /// The site's address hasn't been entered yet (the built-in default points nowhere).
     case siteNotConfigured
+    /// The site shows «Доступ запрещён» (see `SiteAccess`).
+    case accessClosed(SiteBan)
 }
 
 extension VideoLibError: LocalizedError {
@@ -34,6 +36,8 @@ extension VideoLibError: LocalizedError {
             messages.joined(separator: "\n")
         case .siteNotConfigured:
             String(localized: "key.errors.site_not_configured")
+        case let .accessClosed(ban):
+            ban.text
         }
     }
 }

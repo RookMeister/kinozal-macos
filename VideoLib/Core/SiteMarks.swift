@@ -94,15 +94,15 @@ actor SiteMarks {
 
     private func sendAll() async {
         let account = SiteAccount.signedIn
-        guard !Defaults[.waitingSiteMarks].isEmpty, Defaults[.isLoggedIn], SiteAccount.isCurrent(account), SiteAddress.isConfigured, !Connectivity.shared.isOffline else { return }
+        guard !Defaults[.waitingSiteMarks].isEmpty, Defaults[.isLoggedIn], SiteAccount.isCurrent(account), SiteAddress.isConfigured, SiteAccess.isOpen, !Connectivity.shared.isOffline else { return }
 
         // A title whose mark the site couldn't take now: its later ones wait too, or the older would come out on top.
         var held: Set<String> = []
         // The site's list, asked for once and only for marks that had to wait.
         var siteList: [MovieWatchLater]?
         for mark in Defaults[.waitingSiteMarks] where !held.contains(mark.acting.voiceId) {
-            // Signed in to another account meanwhile: they wait for this one.
-            guard SiteAccount.isCurrent(account) else { return }
+            // Signed in to another account meanwhile: they wait for this one. Refused by the site: they all wait.
+            guard SiteAccount.isCurrent(account), SiteAccess.isOpen else { return }
             // Replaced by a newer one or forgotten meanwhile.
             guard Defaults[.waitingSiteMarks].contains(mark) else { continue }
 
@@ -120,7 +120,7 @@ actor SiteMarks {
                 }
             }
 
-            if mark.date.timeIntervalSinceNow > -Self.lifetime {
+            if mark.date.timeIntervalSinceNow > -Self.lifetime - SiteAccess.closed(since: mark.date) {
                 do {
                     _ = try await SaveWatchingStateUseCase()(voiceActing: mark.acting, season: mark.season, episode: mark.episode, position: mark.position, total: mark.total)
                     guard SiteAccount.isCurrent(account) else { return }
@@ -143,7 +143,7 @@ actor SiteMarks {
         if error is CancellationError { return .unreachable }
         if let error = error as? VideoLibError {
             switch error {
-            case .loginRequired, .mirrorBanned, .siteNotConfigured: return .unreachable
+            case .loginRequired, .mirrorBanned, .siteNotConfigured, .accessClosed: return .unreachable
             // Something other than the site's answer: a provider's or a café's page in its place.
             case .parseJson: return .later
             default: return .refused

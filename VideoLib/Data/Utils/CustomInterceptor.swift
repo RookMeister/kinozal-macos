@@ -8,13 +8,15 @@ final class CustomInterceptor: RequestInterceptor {
     func adapt(_ urlRequest: URLRequest, for _: Session, completion: @escaping (Result<URLRequest, any Error>) -> Void) {
         if SiteAddress.isPlaceholder(host: urlRequest.url?.host()) {
             completion(.failure(VideoLibError.siteNotConfigured))
+        } else if let closed = SiteAccess.refusal(to: urlRequest.url) {
+            completion(.failure(closed))
         } else {
             completion(.success(urlRequest))
         }
     }
 
-    func retry(_ request: Request, for _: Session, dueTo _: any Error, completion: @escaping (RetryResult) -> Void) {
-        if request.retryCount < 1, request.response?.statusCode == 403 {
+    func retry(_ request: Request, for _: Session, dueTo error: any Error, completion: @escaping (RetryResult) -> Void) {
+        if request.retryCount < 1, request.response?.statusCode == 403, VideoLibError.closed(error) == nil {
             Defaults[.useHeaders].toggle()
 
             completion(.retry)

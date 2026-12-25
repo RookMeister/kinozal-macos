@@ -19,6 +19,7 @@ struct ContentView: View {
     @Default(.isUserPremium) private var isUserPremium
     @Default(.premiumGate) private var premiumGate
     @Default(.mirror) private var mirror
+    @Default(.siteBan) private var siteBan
     @Default(.airingDayNotifications) private var airingDayNotifications
 
     @Bindable private var ui = AppUI.shared
@@ -43,6 +44,9 @@ struct ContentView: View {
                 .environment(\.kpPageWidth, windowWidth > 0 && sidebarCover > 0 ? windowWidth - sidebarCover : 0)
                 // The page takes whatever width is left: it never pushes the sidebar out.
                 .frame(minWidth: 0, maxWidth: .infinity)
+                .overlay(alignment: .bottom) {
+                    if let siteBan { SiteClosedBar(ban: siteBan).padding(.leading, sidebarCover) }
+                }
         }
         .onChange(of: columns) { _, now in
             if now != .all { columns = .all }
@@ -240,6 +244,9 @@ struct ContentView: View {
         }
         .onChange(of: airingDayNotifications) {
             store.send(.upcoming(.planAiringDays(store.watchingLater.releases)))
+        }
+        .onChange(of: siteBan == nil) { _, isOpen in
+            if isOpen { store.send(.siteOpened) }
         }
         .onChange(of: mirror) { _, newMirror in
             store.send(.siteAddressChanged)
