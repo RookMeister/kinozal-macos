@@ -52,7 +52,8 @@ struct OfflineTitle: Codable, Hashable, Sendable {
     /// Two titles may share a name (a film and its remake), and the files' names don't tell them apart: what is known to
     /// be another title's isn't taken.
     private static func unlisted(titleId: String, name: String, acting: MovieVoiceActing, seasons: [MovieSeason]?, among downloads: [FinishedDownload]) -> [File] {
-        guard let root = Downloader.folderURL, root.isFileOnDisk else { return [] }
+        // The former folders too: changing the folder leaves the files where they are.
+        let roots = DownloadPlaces.all
 
         func path(_ url: URL) -> String { url.path(percentEncoded: false) }
         /// «Название [Озвучка]» of an episode's file.
@@ -67,9 +68,9 @@ struct OfflineTitle: Codable, Hashable, Sendable {
                 }
             }
             let others = Set(downloads.filter { $0.movie.movieId.id != titleId }.map { titleFolder($0.fileURL) })
-            found = DownloadSearch.episodes(places, title: name, acting: acting.name, in: root).filter { !others.contains(titleFolder($0.url)) }
+            found = roots.flatMap { DownloadSearch.episodes(places, title: name, acting: acting.name, in: $0) }.filter { !others.contains(titleFolder($0.url)) }
         } else {
-            found = DownloadSearch.film(title: name, acting: acting.name, in: root)
+            found = roots.flatMap { DownloadSearch.film(title: name, acting: acting.name, in: $0) }
         }
         return found
             .filter { !known.contains(path($0.url)) }

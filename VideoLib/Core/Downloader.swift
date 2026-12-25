@@ -9,14 +9,12 @@ import UserNotifications
 class Downloader {
     @ObservationIgnored static let shared = Downloader()
 
-    /// The folder in ~/Downloads that downloads go into: the app's name («КиноЗал Тест» for the test build).
-    @ObservationIgnored nonisolated static let folderName = AppInfo.name
-
-    /// ~/Downloads/КиноЗал (Settings → «Загрузки» shows it in Finder).
-    nonisolated static var folderURL: URL? {
-        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
-            .appending(path: folderName, directoryHint: .isDirectory)
-    }
+    /// «Загрузки › КиноЗал», or the folder picked in Settings → «Загрузки».
+    private(set) var folderName = DownloadPlaces.shownName
+    /// Not while the picked folder's disk is out, or the folder deleted.
+    private(set) var isFolderAvailable = true
+    /// ~/Downloads/КиноЗал.
+    private(set) var isFolderStandard = true
 
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
 
@@ -69,6 +67,15 @@ class Downloader {
         #endif
 
         process = Process()
+
+        refreshFolder()
+        // A disk with a downloads folder may come and go.
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshFolder() }
+            }
+        }
+
         guard let aria2URL else {
             unavailableReason = "В приложении нет загрузчика. Переустановите КиноЗал из последнего релиза."
             return
@@ -129,6 +136,62 @@ class Downloader {
         Task { await resumeUnfinished() }
     }
 
+    // MARK: - The folder
+
+    func refreshFolder() {
+        DownloadPlaces.open()
+        folderName = DownloadPlaces.shownName
+        isFolderAvailable = DownloadPlaces.current != nil
+        isFolderStandard = Defaults[.downloadFolders].current == nil
+    }
+
+    /// New downloads go to the picked folder from now on. The ones under way finish where they began, and the files
+    /// already there stay and go on playing.
+    func chooseFolder() async {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = DownloadPlaces.current
+        panel.prompt = "Выбрать"
+        panel.message = "Куда сохранять новые загрузки"
+
+        guard await panel.begin() == .OK, let url = panel.url else { return }
+
+        do {
+            try DownloadPlaces.choose(url)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Не удалось сменить папку"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+        refreshFolder()
+    }
+
+    func resetFolder() {
+        DownloadPlaces.reset()
+        refreshFolder()
+    }
+
+    /// In Finder; the folder it will be in while nothing has been downloaded yet.
+    func showFolder() {
+        refreshFolder()
+        guard let folder = DownloadPlaces.current else { return }
+        NSWorkspace.shared.open(folder.isFileOnDisk ? folder : folder.deletingLastPathComponent())
+    }
+
+    /// Where this one goes: the current folder, or the one it was begun in while that can be reached.
+    private func folder(for data: DownloadData) -> URL? {
+        refreshFolder()
+        guard let begun = Defaults[.unfinishedDownloads].first(where: { $0.data.notificationId == data.notificationId }) else { return DownloadPlaces.current }
+
+        // Begun before the folder was kept: there was only one.
+        guard let folder = begun.folder ?? DownloadPlaces.standard else { return DownloadPlaces.current }
+        let known = [DownloadPlaces.standard].compactMap { $0 } + DownloadPlaces.all
+        return known.first { DownloadPlaces.isSame($0, folder) } ?? DownloadPlaces.current
+    }
+
     // MARK: - Kept between launches
 
     /// Goes on with what the last launch left unfinished, in the same order; the paused ones stay paused.
@@ -150,9 +213,12 @@ class Downloader {
         }
     }
 
-    private func remember(_ data: DownloadData) {
-        guard !Defaults[.unfinishedDownloads].contains(where: { $0.data.notificationId == data.notificationId }) else { return }
-        Defaults[.unfinishedDownloads].append(UnfinishedDownload(data: data))
+    private func remember(_ data: DownloadData, in folder: URL) {
+        if let index = Defaults[.unfinishedDownloads].firstIndex(where: { $0.data.notificationId == data.notificationId }) {
+            Defaults[.unfinishedDownloads][index].folder = folder
+        } else {
+            Defaults[.unfinishedDownloads].append(UnfinishedDownload(data: data, folder: folder))
+        }
     }
 
     private func forget(_ data: DownloadData) {
@@ -334,14 +400,22 @@ class Downloader {
 
         let name = data.details.nameRussian
 
+        if data.episode == nil, let season = data.season, let episode = season.episodes.first {
+            download(data.newEpisede(episode), resuming: resuming)
+
+            return
+        }
+
+        guard let root = folder(for: data) else {
+            notificate(data.notificationId, "Папка загрузок недоступна", "Подключите диск или выберите другую папку в настройках", "retry", ["data": retryData])
+
+            return
+        }
+
+        remember(data, in: root)
+
         if let season = data.season, let episode = data.episode {
             let (seasonName, episodeName) = (season.nameOnDisk, episode.nameOnDisk)
-
-            guard let root = Self.folderURL else {
-                notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)"), "retry", ["data": retryData])
-
-                return
-            }
 
             var path = DownloadPath(title: name, acting: data.acting.name, season: seasonName, episode: episodeName, quality: data.quality)
             // Begun under the former layout (aria2 keeps its «.aria2» beside an unfinished file): it goes on there.
@@ -351,29 +425,15 @@ class Downloader {
             }
             let (movieDestination, movieFile) = (path.directory(in: root), path.file)
 
-            remember(data)
-
             Task {
                 let started = await start(data, retryData: retryData, season: season, episode: episode, destination: movieDestination, file: movieFile, paused: resuming?.isPaused == true)
                 if !started, resuming == nil { forget(data) }
             }
-        } else if let season = data.season, let episode = season.episodes.first {
-            download(data.newEpisede(episode), resuming: resuming)
         } else {
             let file = DownloadPath.film(title: name, acting: data.acting.name, quality: data.quality)
 
-            guard let movieDestination = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
-                .appending(path: Self.folderName, directoryHint: .isDirectory)
-            else {
-                notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)"), "retry", ["data": retryData])
-
-                return
-            }
-
-            remember(data)
-
             Task {
-                let started = await start(data, retryData: retryData, season: nil, episode: nil, destination: movieDestination, file: file, paused: resuming?.isPaused == true)
+                let started = await start(data, retryData: retryData, season: nil, episode: nil, destination: root, file: file, paused: resuming?.isPaused == true)
                 if !started, resuming == nil { forget(data) }
             }
         }
