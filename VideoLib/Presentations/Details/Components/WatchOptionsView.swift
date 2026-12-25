@@ -145,13 +145,19 @@ struct WatchOptionsView: View {
             }
         }
         .onChange(of: store.selectedActing, initial: true) { findDownloaded() }
+        .onChange(of: store.seasons) { findDownloaded() }
         .onChange(of: finishedDownloads) { findDownloaded() }
         // A file may have been deleted in Finder meanwhile.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in findDownloaded() }
     }
 
     private func findDownloaded() {
-        let title = store.selectedActing.flatMap { OfflineTitle.downloaded(titleId: store.details?.movieId.id, acting: $0, among: finishedDownloads) }
+        // Only the episodes' tiles show it.
+        guard let details = store.details, let acting = store.selectedActing, let seasons = store.seasons else {
+            downloaded = []
+            return
+        }
+        let title = OfflineTitle.downloaded(titleId: details.movieId.id, name: details.nameRussian, acting: acting, seasons: seasons, among: finishedDownloads)
         downloaded = Set((title?.files ?? []).filter(\.isOnDisk).map { Viewing.itemKey($0.seasonId, $0.episodeId) })
     }
 }
