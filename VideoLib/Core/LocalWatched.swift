@@ -1,16 +1,9 @@
-import Defaults
 import Foundation
-import SQLiteData
-
-extension Defaults.Keys {
-    /// The voice-overs' names by their number on the site (the same number on every title), as their pages showed them:
-    /// «Новые серии» names a voice-over, this Mac's history numbers it.
-    static let actingNames = Key<[String: String]>("acting_names", default: [:])
-}
 
 /// What was watched in this app: the episodes played to the end (`ViewingRule.watched`) or marked by hand, and for a
 /// series the episode last played, each in its voice-over. The site only says where you are, not that it was watched to
-/// the end: it never ticks an episode.
+/// the end: it never ticks an episode. Free of the database and the settings (see `LocalWatched+Journal.swift`), so
+/// `scripts/tests` can check it.
 struct LocalWatched: Equatable, Sendable {
     struct Mark: Hashable, Sendable {
         let place: EpisodePlace
@@ -31,9 +24,9 @@ struct LocalWatched: Equatable, Sendable {
     /// THE rule for whether an episode is watched, everywhere (a title's page, the player, «Новые серии»): played to the
     /// end or marked here, or one after it played here since, in that voice-over. Where this Mac doesn't know the names
     /// of the voice-overs it played the title in (played before they were kept), a name matches any.
-    func isWatched(_ titleId: String?, _ place: EpisodePlace?, voice: WatchVoice = .any) -> Bool {
+    /// `names`: the voice-overs' names by their number.
+    func isWatched(_ titleId: String?, _ place: EpisodePlace?, voice: WatchVoice, names: [String: String]) -> Bool {
         guard let titleId, let place else { return false }
-        let names = Defaults[.actingNames]
         let nameKey: (Mark) -> String? = { $0.acting.isEmpty ? Self.voiceKey($0.voice) : names[$0.acting].map(Self.voiceKey) }
         let inVoice: (Mark) -> Bool
         switch voice {
@@ -67,27 +60,35 @@ struct LocalWatched: Equatable, Sendable {
         name.withoutBrackets.lowercased()
     }
 
-    /// A title's voice-overs, by number: kept for «Новые серии».
-    static func rememberNames(_ actings: [MovieVoiceActing]) {
-        var names = Defaults[.actingNames]
-        for acting in actings where !acting.translatorId.isEmpty && !acting.name.isEmpty {
-            names[acting.translatorId] = acting.name
-        }
-        if names != Defaults[.actingNames] { Defaults[.actingNames] = names }
+    /// A line of the journal of viewings, as much of it as the rule needs (see `Viewing`).
+    struct Line: Sendable {
+        let titleId: String
+        /// Empty for a film.
+        var season = ""
+        var episode = ""
+        var acting = ""
+        var voice = ""
+        /// Seconds since 1970; 0 when not known.
+        var endedAt: Double
+        var finished: Bool
+        /// From the site's list, not watched here.
+        var isFromSite = false
+        /// Only where it was left (`Viewing.Source.place`).
+        var isOnlyPlace = false
+        /// Not from before the title's places were forgotten (`Viewing.isPlayed`).
+        var isPlayed = true
     }
 
-    /// `titleIds`: only these titles (all, when nil).
-    static func read(_ db: Database, titleIds: Set<String>? = nil) throws -> LocalWatched {
+    /// What the journal's lines (without those deleted) say was watched.
+    static func from(_ lines: [Line]) -> LocalWatched {
         var watched = LocalWatched()
-        let forgotten = Defaults[.placesForgottenAt]
-        let viewings = try Viewing.where { !$0.isDeleted }.fetchAll(db).filter { titleIds?.contains($0.titleId) ?? true }
-        watched.films = Set(viewings.filter { !$0.isSeries && $0.finished && $0.source != .place }.map(\.titleId))
-        for (id, all) in Dictionary(grouping: viewings.filter(\.isSeries), by: \.titleId) {
-            func mark(_ viewing: Viewing) -> Mark? {
-                EpisodePlace(season: viewing.season, episode: viewing.episode).map { Mark(place: $0, acting: viewing.acting, voice: viewing.voice) }
+        watched.films = Set(lines.filter { $0.episode.isEmpty && $0.finished && !$0.isOnlyPlace }.map(\.titleId))
+        for (id, all) in Dictionary(grouping: lines.filter { !$0.episode.isEmpty }, by: \.titleId) {
+            func mark(_ line: Line) -> Mark? {
+                EpisodePlace(season: line.season, episode: line.episode).map { Mark(place: $0, acting: line.acting, voice: line.voice) }
             }
             // The journal's own stay through a title taken off the lists; what's from before it doesn't.
-            let own = all.filter { $0.source == .place ? $0.isPlayed(forgotten) : $0.source != .site }
+            let own = all.filter { $0.isOnlyPlace ? $0.isPlayed : !$0.isFromSite }
             for mark in own.filter(\.finished).compactMap(mark) { watched.episodes[id, default: []].insert(mark) }
             let last = own.filter { $0.endedAt > 0 }.max { $0.endedAt < $1.endedAt }
             watched.lastPlayed[id] = last.flatMap(mark)
@@ -104,35 +105,7 @@ enum WatchVoice: Equatable, Sendable {
     case name(String)
 }
 
-/// Where the site has you in a series: where to go on, and which releases are news. Only for one in your list there: for
-/// any other the site's page picks an episode anyway (often the last), which isn't where you stopped.
-struct SiteStop: Equatable, Sendable {
-    let place: EpisodePlace
-
-    /// The episode a title's page has picked, when the title is in your list on the site.
-    init?(_ series: Series?, titleId: String?) {
-        guard Defaults[.isLoggedIn], let series, let titleId, Defaults[.titleMarks][titleId] != nil,
-              let place = EpisodePlace(season: series.season, episode: series.episode)
-        else { return nil }
-        self.init(place: place)
-    }
-
-    init(place: EpisodePlace) {
-        self.place = place
-    }
-
-    /// Where the site's list has you in each series (not marked watched there), by number: «2 сезон 11 серия (Дубляж)».
-    static func all(in list: [MovieWatchLater]) -> [String: SiteStop] {
-        var stops: [String: SiteStop] = [:]
-        for movie in list where !movie.watched {
-            guard let id = movie.watchLaterId.id, let place = movie.place else { continue }
-            stops[id] = SiteStop(place: place)
-        }
-        return stops
-    }
-
-    /// You got to that episode, on whatever device: its release is no news, though it isn't ticked.
-    func reaches(_ other: EpisodePlace?) -> Bool {
-        other.map { $0 <= place } ?? false
-    }
+extension String {
+    /// «(Дубляж)» → «Дубляж».
+    var withoutBrackets: String { trimmingCharacters(in: CharacterSet(charactersIn: "() ")) }
 }
