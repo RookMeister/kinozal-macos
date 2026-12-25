@@ -21,6 +21,11 @@ class CookiesManager {
                 guard HTTPCookieStorage.shared.cookies(for: Defaults[.mirror]) != nil else { continue }
 
                 if Self.hasAccountCookies(for: Defaults[.mirror]) {
+                    if !Defaults[.isLoggedIn] {
+                        // Closed before it's signed in: the site's sections don't show for a moment before the check.
+                        Defaults[.premiumPaidUntil] = nil
+                        Defaults[.premiumGate] = .unchecked
+                    }
                     Defaults[.isLoggedIn] = true
                 } else {
                     Defaults[.isLoggedIn] = false

@@ -19,6 +19,7 @@ protocol AccountRepository: Sendable {
 
     func getSeriesUpdates() async throws -> [SeriesUpdateGroup]
     func getProfile() async throws -> SiteProfile
+    func getPremium() async throws -> PremiumMark
 
     func getBookmarks() async throws -> [Bookmark]
 

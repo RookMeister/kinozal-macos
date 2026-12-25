@@ -686,6 +686,18 @@ enum ParsingTests {
             if case .unknown = $0 { true } else { false }
         })
 
+        let member = "<input type=\"hidden\" id=\"member_user_id\" value=\"555\">"
+        func premium(_ body: String) throws -> PremiumMark { try AccountParser.parsePremium(from: page(body)) }
+        expect(try premium(member + "<div class=\"b-tophead-premuser\">Осталось <b>30 дней</b></div>"), .days(30), "premium: days left on the account's page")
+        let offer = "<ul><li><a class=\"btn-prem\" href=\"/payments/\">Перейти на Premium</a></li></ul>"
+        expect(try premium(member + offer), .absent, "premium: the account has none")
+        expect(try premium(member + offer + "<div class=\"b-tophead-premuser\">Осталось <b>3 дня</b></div>"), .days(3), "premium: days left beside an offer")
+        let isUnknown: @MainActor (VideoLibError) -> Bool = { if case .unknown = $0 { true } else { false } }
+        expectError("premium: not signed in", { _ = try premium(offer) }, is: isUnknown)
+        expectError("premium: neither days nor an offer", { _ = try premium(member) }, is: isUnknown)
+        expectError("premium: a mark without days", { _ = try premium(member + "<div class=\"b-tophead-premuser\">Скоро</div>") }, is: isUnknown)
+        expectError("premium: the sign-in page", { _ = try premium(signIn) }, is: isLoginRequired)
+
         func profile(_ avatar: String) throws -> SiteProfile {
             try AccountParser.parseProfile(from: page("""
             <div id="avatar-profile"><img src="\(avatar)"></div>

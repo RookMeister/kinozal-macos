@@ -8,7 +8,7 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 # The checks are a script (top-level code): it has to be the file named main.swift.
 cp scripts/tests/LayoutMathTests.swift "$OUT/main.swift"
-swiftc -O VideoLib/Core/LayoutMath.swift VideoLib/Core/EpisodePlace.swift VideoLib/Core/SeasonAiring.swift VideoLib/Core/PlannedFolder.swift VideoLib/Core/SitePage.swift VideoLib/Core/DownloadLine.swift VideoLib/Core/DownloadPath.swift VideoLib/Core/DownloadSearch.swift VideoLib/Core/DownloadFolders.swift VideoLib/Core/ViewingRule.swift VideoLib/Core/LibraryRule.swift VideoLib/Core/LocalWatched.swift VideoLib/Core/SubtitleCues.swift "$OUT/main.swift" -o "$OUT/tests"
+swiftc -O VideoLib/Core/LayoutMath.swift VideoLib/Core/EpisodePlace.swift VideoLib/Core/SeasonAiring.swift VideoLib/Core/PlannedFolder.swift VideoLib/Core/SitePage.swift VideoLib/Core/PremiumRule.swift VideoLib/Core/DownloadLine.swift VideoLib/Core/DownloadPath.swift VideoLib/Core/DownloadSearch.swift VideoLib/Core/DownloadFolders.swift VideoLib/Core/ViewingRule.swift VideoLib/Core/LibraryRule.swift VideoLib/Core/LocalWatched.swift VideoLib/Core/SubtitleCues.swift "$OUT/main.swift" -o "$OUT/tests"
 "$OUT/tests" | tee "$OUT/layout.log"
 
 # The parsers: the app's own files, copied beside the checks.
@@ -19,7 +19,7 @@ mkdir -p "$SOURCES"
 cp scripts/tests/parsing/Package.swift "$WORK/"
 cp scripts/tests/parsing/ParsingTests.swift "$SOURCES/"
 cp VideoLib/Data/Parsing/*.swift VideoLib/Data/Utils/Utils.swift VideoLib/Data/Utils/Decrypt.swift \
-  VideoLib/Core/Errors.swift VideoLib/Core/EpisodePlace.swift VideoLib/Utils/URL.swift VideoLib/Utils/Array.swift "$SOURCES/"
+  VideoLib/Core/Errors.swift VideoLib/Core/EpisodePlace.swift VideoLib/Core/PremiumRule.swift VideoLib/Utils/URL.swift VideoLib/Utils/Array.swift "$SOURCES/"
 ENTITIES=VideoLib/Domain/Entities
 cp "$ENTITIES"/Movie/*.swift "$ENTITIES"/Person/*.swift "$ENTITIES"/Series/*.swift \
   "$ENTITIES"/{Named,Series,Bookmark,Comment,Likes,MoviesCollection,QuickInfo,SiteProfile,WebVTT}.swift "$SOURCES/"

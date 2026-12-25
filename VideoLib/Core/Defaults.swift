@@ -2,6 +2,8 @@ import AVFoundation
 import Defaults
 import SwiftUI
 
+extension PremiumGate: Defaults.Serializable {}
+
 extension Defaults.Keys {
     static let mirror = Key<URL>("mirror", default: Const.mirror)
     static let defaultQuality = Key<DefaultQuality>("default_quality", default: .highest) // ready to play in one press
@@ -24,6 +26,10 @@ extension Defaults.Keys {
     static let siteAppVersion = Key<String>("site_app_version", default: Const.siteAppVersion)
     static let isUserPremium = Key<Int?>("is_user_premium", default: nil)
     static let isLoggedIn = Key<Bool>("is_logged_in", default: false)
+    /// Whether the signed-in account may use the site's sections (see `PremiumRule`).
+    static let premiumGate = Key<PremiumGate>("premium_gate", default: .open)
+    /// Until when its premium is paid, as the site last said.
+    static let premiumPaidUntil = Key<Date?>("premium_paid_until", default: nil)
 
     /// The next episode starts on its own when one ends (the last minute counts down to it).
     static let autoNextEpisode = Key<Bool>("auto_next_episode", default: true)

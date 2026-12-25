@@ -59,6 +59,20 @@ class AccountParser {
         return id
     }
 
+    /// The premium in the page's header: the days left, or, with none, the account menu's offer to buy it. Anything else
+    /// (signed out, a page that has changed) is unclear and throws.
+    static func parsePremium(from: String) throws -> PremiumMark {
+        let document = try SwiftSoup.parseHTML(from, Defaults[.mirror].absoluteString).checker()
+        let id = try document.select("#member_user_id").first()?.attr("value") ?? ""
+        guard !id.isEmpty else { throw VideoLibError.unknown }
+        guard let block = try document.select(".b-tophead-premuser").first() else {
+            guard try !document.select(".btn-prem").isEmpty() else { throw VideoLibError.unknown }
+            return .absent
+        }
+        guard let days = try Int(block.select("b").text().trimmingCharacters(in: .decimalDigits.inverted)) else { throw VideoLibError.unknown }
+        return .days(days)
+    }
+
     /// The account's page: «Никнейм» and the avatar (none when it's the site's stand-in picture).
     static func parseProfile(from: String) throws -> SiteProfile {
         let document = try SwiftSoup.parse(from)

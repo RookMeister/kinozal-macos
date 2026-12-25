@@ -86,6 +86,10 @@ struct AccountRepositoryImpl: AccountRepository {
         return try await session.string(AccountService.getProfile(userId: userId), parse: AccountParser.parseProfile)
     }
 
+    func getPremium() async throws -> PremiumMark {
+        try await session.string(AccountService.getPremium, parse: AccountParser.parsePremium)
+    }
+
     func getSeriesUpdates() async throws -> [SeriesUpdateGroup] {
         try await session.string(AccountService.getSeriesUpdates, parse: AccountParser.parseSeriesUpdates)
     }
