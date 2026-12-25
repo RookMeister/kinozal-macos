@@ -33,8 +33,10 @@ struct OfflineTitle: Codable, Hashable, Sendable {
         files.first { $0.seasonId == season?.seasonId && $0.episodeId == episode?.episodeId && (isOnlyFiles || $0.isOnDisk) }
     }
 
-    /// What was downloaded of the title in this voice-over, the latest download of each first; nil when nothing was.
-    static func downloaded(titleId: String?, acting: MovieVoiceActing, among downloads: [FinishedDownload] = Defaults[.finishedDownloads]) -> OfflineTitle? {
+    /// What was downloaded of the title in this voice-over, the latest download of each first; then the files in the
+    /// downloads folder that nothing is remembered of, by their names. nil when there's nothing.
+    /// `seasons`: nil for a film.
+    static func downloaded(titleId: String?, name: String, acting: MovieVoiceActing, seasons: [MovieSeason]?, among downloads: [FinishedDownload] = Defaults[.finishedDownloads]) -> OfflineTitle? {
         guard let titleId else { return nil }
         let files = downloads.compactMap { item -> File? in
             guard item.movie.movieId.id == titleId else { return nil }
@@ -43,7 +45,35 @@ struct OfflineTitle: Codable, Hashable, Sendable {
             guard let line = DownloadLine(item.detail), LocalWatched.voiceKey(line.acting) == LocalWatched.voiceKey(acting.name) else { return nil }
             return File(seasonId: line.season, episodeId: line.episode, url: item.fileURL, quality: line.quality)
         }
-        return files.isEmpty ? nil : OfflineTitle(files: files, streamsRest: true)
+        let all = files + unlisted(titleId: titleId, name: name, acting: acting, seasons: seasons, among: downloads)
+        return all.isEmpty ? nil : OfflineTitle(files: all, streamsRest: true)
+    }
+
+    /// Two titles may share a name (a film and its remake), and the files' names don't tell them apart: what is known to
+    /// be another title's isn't taken.
+    private static func unlisted(titleId: String, name: String, acting: MovieVoiceActing, seasons: [MovieSeason]?, among downloads: [FinishedDownload]) -> [File] {
+        guard let root = Downloader.folderURL, root.isFileOnDisk else { return [] }
+
+        func path(_ url: URL) -> String { url.path(percentEncoded: false) }
+        /// «Название [Озвучка]» of an episode's file.
+        func titleFolder(_ url: URL) -> String { url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent }
+
+        let known = Set(downloads.map { path($0.fileURL) })
+        let found: [DownloadSearch.Found]
+        if let seasons {
+            let places = seasons.flatMap { season in
+                season.episodes.map {
+                    DownloadSearch.Place(seasonId: season.seasonId, episodeId: $0.episodeId, season: season.nameOnDisk, episode: $0.nameOnDisk)
+                }
+            }
+            let others = Set(downloads.filter { $0.movie.movieId.id != titleId }.map { titleFolder($0.fileURL) })
+            found = DownloadSearch.episodes(places, title: name, acting: acting.name, in: root).filter { !others.contains(titleFolder($0.url)) }
+        } else {
+            found = DownloadSearch.film(title: name, acting: acting.name, in: root)
+        }
+        return found
+            .filter { !known.contains(path($0.url)) }
+            .map { File(seasonId: $0.place?.seasonId, episodeId: $0.place?.episodeId, url: $0.url, quality: $0.quality) }
     }
 }
 
@@ -94,7 +124,15 @@ extension FinishedDownload {
     }
 }
 
+extension MovieEpisode {
+    /// «Серия 5»: its file's name, without the quality.
+    var nameOnDisk: String { String(localized: "key.episode-\(name.contains(/^\d/) ? name : episodeId)") }
+}
+
 extension MovieSeason {
+    /// «Сезон 2»: its folder's name.
+    var nameOnDisk: String { String(localized: "key.season-\(name.contains(/^\d/) ? name : seasonId)") }
+
     func with(episodes: [MovieEpisode]) -> MovieSeason {
         MovieSeason(seasonId: seasonId, name: name, episodes: episodes, isSelected: isSelected, url: url, id: id)
     }

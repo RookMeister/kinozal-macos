@@ -5,7 +5,9 @@ import SwiftUI
 struct DownloadsPage: View {
     @Environment(Downloader.self) private var downloader
     @Environment(\.kpMetrics) private var metrics
-    @Default(.finishedDownloads) private var finished
+    @Default(.finishedDownloads) private var allFinished
+
+    private var finished: [FinishedDownload] { allFinished.shown }
 
     var body: some View {
         ScrollView(.vertical) {
@@ -53,7 +55,7 @@ struct DownloadsPage: View {
             HStack(alignment: .firstTextBaseline) {
                 KPSectionTitle(title: "Загружено", count: finished.count)
                 Spacer()
-                Button("Очистить") { finished = [] }
+                Button("Очистить") { allFinished = allFinished.hiding(Set(finished.map(\.id))) }
                     .buttonStyle(.plain)
                     .font(KP.font(13, .semibold))
                     .foregroundStyle(KP.fg55)
@@ -63,7 +65,7 @@ struct DownloadsPage: View {
             LazyVStack(spacing: 8) {
                 ForEach(finished) { item in
                     FinishedDownloadRow(item: item) {
-                        finished.removeAll { $0.id == item.id }
+                        allFinished = allFinished.hiding([item.id])
                     }
                 }
             }
