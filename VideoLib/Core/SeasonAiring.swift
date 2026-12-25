@@ -79,6 +79,48 @@ struct EpisodeRelease: Hashable, Sendable {
     }
 }
 
+/// КиноЗал: what stands in «Смотреть»'s place once the last episode out in the voice-over is watched: the next episode
+/// and when it comes out.
+struct NextEpisodeNote: Hashable, Sendable {
+    /// «2 сезон, 5 серия выйдет 16 декабря».
+    let text: String
+    /// Under the pointer: more on it, where there is more to say.
+    let hint: String
+
+    /// Days an aired episode is still waited for in a voice-over; past that it isn't coming.
+    private static let arrivalDays = 30
+
+    /// `last`: the last episode out in the voice-over. `schedule`: the site's episodes, a nil day where it gives none.
+    init(after last: EpisodePlace?, schedule: [EpisodePlace: Date?], now: Date, calendar: Calendar = .current) {
+        let next = schedule
+            .filter { place, day in
+                guard let last, place > last else { return false }
+                return day.map { ReleaseDay.daysLeft($0, now: now, calendar: calendar) >= -Self.arrivalDays } ?? true
+            }
+            .min { $0.key < $1.key }
+
+        guard let next else {
+            // The site's page doesn't say whether the series is over, so neither does this.
+            text = "Новых серий пока нет"
+            hint = "Последняя серия в этой озвучке просмотрена"
+            return
+        }
+        let (season, episode) = (next.key.season, next.key.episode)
+        guard let day = next.value else {
+            text = "Ждём \(season) сезон, \(episode) серию"
+            hint = "Дата выхода пока неизвестна"
+            return
+        }
+        if ReleaseDay.daysLeft(day, now: now, calendar: calendar) >= 0 {
+            text = "\(season) сезон, \(episode) серия выйдет \(ReleaseDay.inline(day, now: now, calendar: calendar))"
+            hint = "Последняя серия в этой озвучке просмотрена"
+        } else {
+            text = "Ждём \(season) сезон, \(episode) серию"
+            hint = "Вышла \(ReleaseDay.inline(day, now: now, calendar: calendar)), в этой озвучке ещё нет"
+        }
+    }
+}
+
 /// КиноЗал: a day as «Скоро выйдет» and the notifications say it.
 enum ReleaseDay {
     private static let months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
@@ -116,6 +158,11 @@ enum ReleaseDay {
         }
         let year = calendar.component(.year, from: day)
         return short(day, calendar: calendar) + (year == calendar.component(.year, from: now) ? "" : " \(year)")
+    }
+
+    /// Inside a line, a day gone by or ahead: «вчера», «сегодня», «завтра», «16 декабря», «5 января 2027».
+    static func inline(_ day: Date, now: Date, calendar: Calendar = .current) -> String {
+        daysLeft(day, now: now, calendar: calendar) == 1 ? "завтра" : past(day, now: now, calendar: calendar)
     }
 
     /// «16 декабря».
