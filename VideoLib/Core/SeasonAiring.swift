@@ -165,6 +165,12 @@ enum ReleaseDay {
         "\(short(day, calendar: calendar)) \(calendar.component(.year, from: day))"
     }
 
+    /// «Вторник, 8 декабря 2026».
+    static func long(_ day: Date, calendar: Calendar = .current) -> String {
+        let weekday = weekdays[calendar.component(.weekday, from: day) - 1]
+        return "\(weekday.prefix(1).uppercased())\(weekday.dropFirst()), \(full(day, calendar: calendar))"
+    }
+
     /// Inside a line, a day gone by or ahead: «вчера», «сегодня», «завтра», «16 декабря», «5 января 2027».
     static func inline(_ day: Date, now: Date, calendar: Calendar = .current) -> String {
         daysLeft(day, now: now, calendar: calendar) == 1 ? "завтра" : past(day, now: now, calendar: calendar)

@@ -1537,5 +1537,24 @@ expect(HistoryEdit.date(moment(12, 8, 21, 31), on: moment(12, 1), hasTime: true,
 expect(HistoryEdit.date(moment(12, 8, 21, 31), on: moment(12, 1, 7), hasTime: false, now: moment(12, 9), calendar: moscow), moment(12, 1, 12), "redate a day: noon when it isn't known")
 expect(HistoryEdit.date(moment(12, 8, 21, 31), on: moment(12, 9), hasTime: true, now: moment(12, 9, 10), calendar: moscow), moment(12, 9, 10), "redate a day: not the future")
 
+// The calendar.
+func monthOf(_ year: Int, _ month: Int) -> MonthGrid { MonthGrid(of: moscow.date(from: DateComponents(year: year, month: month, day: 15))!, calendar: moscow) }
+func numbers(_ grid: MonthGrid) -> [Int?] { grid.days.map { $0.map { moscow.component(.day, from: $0) } } }
+expect(numbers(monthOf(2026, 12)).firstIndex(of: 1), 1, "calendar: the 1st of December 2026 is a Tuesday")
+expect(numbers(monthOf(2026, 2)).firstIndex(of: 1), 6, "calendar: a month from a Sunday starts in the last column")
+expect(numbers(monthOf(2027, 2)).firstIndex(of: 1), 0, "calendar: a month from a Monday")
+expect([monthOf(2024, 2), monthOf(2026, 2), monthOf(2026, 12)].map { $0.days.compactMap { $0 }.count }, [29, 28, 31], "calendar: a leap year")
+expect(monthOf(2026, 8).days.count, 42, "calendar: always six weeks")
+expect(monthOf(2026, 12).title(moscow), "Декабрь 2026", "calendar: its name")
+let calendarNow = moment(12, 9, 18)
+expect([moment(12, 9), moment(12, 9, 23), moment(12, 10)].map { MonthGrid.isAvailable($0, now: calendarNow, calendar: moscow) }, [true, true, false], "calendar: not a day ahead")
+expect(MonthGrid.isAvailable(moscow.date(from: DateComponents(year: 2011, month: 12, day: 31))!, now: calendarNow, calendar: moscow), false, "calendar: from 2012")
+expect([monthOf(2026, 12).moved(1, now: calendarNow, calendar: moscow), monthOf(2012, 1).moved(-1, now: calendarNow, calendar: moscow)], [nil, nil], "calendar: no months to go to")
+expect(monthOf(2026, 1).moved(-1, now: calendarNow, calendar: moscow), moscow.date(from: DateComponents(year: 2025, month: 12, day: 1)), "calendar: over the year's border")
+expect(MonthGrid.moved(moment(3, 1, 12), by: -1, now: calendarNow, calendar: moscow), moment(2, 28, 12), "calendar: an arrow over the month's border")
+expect(MonthGrid.moved(moment(12, 7), by: 7, now: calendarNow, calendar: moscow), calendarNow, "calendar: no further than today")
+expect(MonthGrid.moved(calendarNow, by: 1, now: calendarNow, calendar: moscow), calendarNow, "calendar: today is the last")
+expect(ReleaseDay.long(moment(12, 8), calendar: moscow), "Вторник, 8 декабря 2026", "calendar: the day in words")
+
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)

@@ -432,6 +432,8 @@ struct HistoryLine: HistoryItem, Identifiable, Hashable, Sendable {
     var hasTime = false
     /// Its date was changed by hand.
     var isMoved = false
+    /// When it was before that.
+    var original: Date?
 
     /// What an edit of it is kept under.
     var key: String { HistoryEdit.key(titleId, item) }
@@ -531,13 +533,14 @@ struct HistoryContent: Sendable {
         for number in standing {
             guard let end = edits[entries[number].key]?.moved(entries[number].source, entries[number].end) else { continue }
             let pick = edits[entries[number].key]?.pick
+            let original = lines[number].end
             if number < watched.count {
                 movedPlays[watched[number].id] = end
                 var moved = watched[number]
                 moved.endedAt = end.timeIntervalSince1970
                 lines[number] = moved.line
             }
-            (entries[number].end, lines[number].end, lines[number].isMoved) = (end, end, true)
+            (entries[number].end, lines[number].end, lines[number].isMoved, lines[number].original) = (end, end, true, original)
             switch pick {
             case .mine: break
             case .file: (lines[number].facts, lines[number].hasTime) = ("Дата из файла, время неизвестно", false)
