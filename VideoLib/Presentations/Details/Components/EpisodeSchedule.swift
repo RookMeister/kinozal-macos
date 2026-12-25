@@ -71,6 +71,9 @@ struct EpisodeSchedule: Equatable {
         })
     }
 
+    /// Every episode's day, nil where the site gives none.
+    var days: [EpisodePlace: Date?] { entries.mapValues(\.day) }
+
     /// Whether an entry's day has come (it aired; the voice-over may still be on its way).
     static func hasAired(_ entry: Entry, now: Date = .now, calendar: Calendar = .current) -> Bool {
         guard let day = entry.day else { return false }

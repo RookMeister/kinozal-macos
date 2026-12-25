@@ -89,12 +89,13 @@ extension MovieSelectionFeature.State {
     }
 
     /// A series whose last episode out in this voice-over is watched, with nothing left partway: «Смотреть» has nothing
-    /// to offer.
-    var hasNothingToPlay: Bool {
-        guard details?.series != nil, resumePosition == nil,
-              let season = seasons?.last(where: { !$0.episodes.isEmpty }), let episode = season.episodes.last
-        else { return false }
-        return isWatched(season, episode)
+    /// to offer, and the next episode stands in its place. Nil while there is something to play.
+    var nextEpisodeNote: NextEpisodeNote? {
+        guard let details, details.series != nil, resumePosition == nil,
+              let season = seasons?.last(where: { !$0.episodes.isEmpty }), let episode = season.episodes.last,
+              isWatched(season, episode)
+        else { return nil }
+        return NextEpisodeNote(after: EpisodePlace(season: season.seasonId, episode: episode.episodeId), schedule: EpisodeSchedule(details.schedule).days, now: .now)
     }
 
     /// КиноЗал: the banner's watched button — the title's tick on the site where it has one, else what's watched here:

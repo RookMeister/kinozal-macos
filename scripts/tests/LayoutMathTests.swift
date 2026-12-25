@@ -105,6 +105,26 @@ expect([0, 1, 2, 5, 11, 21].map { ReleaseDay.countdown(later($0), now: december,
 expect([0, -1, -2, -400].map { ReleaseDay.past(later($0), now: december, calendar: dates) }, ["сегодня", "вчера", "10 декабря", "7 ноября 2025"], "days gone by")
 expect([1, 3, 11, 22, 112].map { $0.counted("тайтл", "тайтла", "тайтлов") }, ["1 тайтл", "3 тайтла", "11 тайтлов", "22 тайтла", "112 тайтлов"], "how many")
 
+// In «Смотреть»'s place once the last episode out is watched.
+func note(_ season: Int, _ episode: Int, _ schedule: [EpisodePlace: Date?]) -> NextEpisodeNote {
+    NextEpisodeNote(after: EpisodePlace(season: season, episode: episode), schedule: schedule, now: december, calendar: dates)
+}
+let ahead: [EpisodePlace: Date?] = [
+    EpisodePlace(season: 1, episode: 9): later(-300), EpisodePlace(season: 2, episode: 4): later(-3), EpisodePlace(season: 2, episode: 5): later(4),
+    EpisodePlace(season: 2, episode: 6): later(11), EpisodePlace(season: 3, episode: 1): later(24), EpisodePlace(season: 3, episode: 2): nil,
+]
+expect(note(2, 4, ahead).text, "2 сезон, 5 серия выйдет 16 декабря", "next: the nearest one with its day")
+expect(note(2, 6, ahead).text, "3 сезон, 1 серия выйдет 5 января 2027", "next: a new season, another year")
+expect(note(2, 3, ahead).text, "Ждём 2 сезон, 4 серию", "next: aired, not in this voice-over yet")
+expect(note(2, 3, ahead).hint, "Вышла 9 декабря, в этой озвучке ещё нет", "next: when it aired")
+expect(note(3, 1, ahead).text, "Ждём 3 сезон, 2 серию", "next: announced without a day")
+expect(note(3, 1, ahead).hint, "Дата выхода пока неизвестна", "next: no day to give")
+expect(note(3, 2, ahead).text, "Новых серий пока нет", "next: nothing past the last one")
+expect(note(1, 8, [EpisodePlace(season: 1, episode: 9): later(-31)]).text, "Новых серий пока нет", "next: aired long ago, never came")
+expect(note(1, 8, [EpisodePlace(season: 1, episode: 9): later(-30)]).text, "Ждём 1 сезон, 9 серию", "next: a month's wait at most")
+expect([0, 1].map { note(1, 8, [EpisodePlace(season: 1, episode: 9): later($0)]).text }, ["1 сезон, 9 серия выйдет сегодня", "1 сезон, 9 серия выйдет завтра"], "next: today and tomorrow")
+expect(NextEpisodeNote(after: nil, schedule: ahead, now: december, calendar: dates).text, "Новых серий пока нет", "next: an episode without a number")
+
 // The card beside a poster.
 let room = CGSize(width: 1000, height: 700), about = CGSize(width: 330, height: 300)
 expect(LayoutMath.hoverCardOrigin(card: about, beside: CGRect(x: 100, y: 200, width: 150, height: 280), in: room), CGPoint(x: 264, y: 200), "right of it")
