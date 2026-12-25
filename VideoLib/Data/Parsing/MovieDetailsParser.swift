@@ -23,7 +23,7 @@ class MovieDetailsParser {
             nil
         }
         let series: Series? = if isAvailable, !isComingSoon, let acting = voiceActing?.first(where: { $0.isSelected }), let seasons = try site.getSeasons(), let season = seasons.first(where: { $0.isSelected }), let episode = season.episodes.first(where: { $0.isSelected }) {
-            Series(acting: acting.translatorId, season: season.seasonId, episode: episode.episodeId)
+            Series(acting: acting.translatorId, season: season.seasonId, episode: episode.episodeId, seasons: seasons)
         } else {
             nil
         }

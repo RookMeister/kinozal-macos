@@ -37,6 +37,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         KeyboardFocusOnTab.install()
         Connectivity.shared.start()
+        // After the pages the launch asks for.
+        Task {
+            try? await Task.sleep(for: .seconds(15))
+            await ImportSync.shared.resume()
+        }
         Defaults[.appTheme].apply()
 
         #if DEBUG
@@ -104,6 +109,17 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                     NSApp.activate()
                     Windows.videolib.window?.makeKeyAndOrderFront(nil)
                     appRouter.present(.title(movie))
+                }
+            }
+        } else if response.notification.request.identifier == ImportSync.notification {
+            if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                Task { @MainActor in
+                    @Dependency(\.appRouter) var appRouter
+
+                    NSApp.activate()
+                    Windows.videolib.window?.makeKeyAndOrderFront(nil)
+                    appRouter.present(.history)
+                    ImportSync.shared.isReady = true
                 }
             }
         } else {
@@ -338,6 +354,18 @@ struct VideoLibApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
+        .windowBackgroundDragBehavior(.enabled)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+        .commands(content: customCommands)
+        .commands(content: removed)
+
+        Window(Text(verbatim: "Что добавить из файла"), id: Windows.importChoice.id) {
+            ImportChoiceView()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 820, height: 720)
+        .windowResizability(.contentMinSize)
         .windowBackgroundDragBehavior(.enabled)
         .defaultPosition(.center)
         .restorationBehavior(.disabled)
@@ -597,6 +625,11 @@ struct VideoLibApp: App {
         // A history for each of the site's accounts (see `AccountShelf`).
         migrator.registerMigration("accounts") { db in
             try db.execute(sql: AccountShelf.schema)
+        }
+
+        // What was imported from MyShows, apart from the journal, and its shelf.
+        migrator.registerMigration("imports") { db in
+            try db.execute(sql: AccountShelf.importSchema)
         }
 
         try migrator.migrate(database)

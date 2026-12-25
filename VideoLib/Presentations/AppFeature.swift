@@ -280,6 +280,12 @@ struct AppFeature {
             case let .routeReceived(.title(movie)):
                 return .send(.pushRoute(.details(movie)))
 
+            case .routeReceived(.history):
+                state.path.removeAll()
+                state.selectedTab = .history
+
+                return .none
+
             case .routeReceived(.premium):
                 state.isPremiumPresented = true
 
@@ -338,7 +344,9 @@ struct AppFeature {
                 return .merge(
                     .concatenate(.cancel(id: CancelID.premium), .send(.checkPremium)),
                     .send(.home(.reload)),
-                    .send(.upcoming(.planAiringDays([])))
+                    .send(.upcoming(.planAiringDays([]))),
+                    // What this account agreed to and didn't see through.
+                    .run { _ in await ImportSync.shared.resume() }
                 )
 
             // Signed in again over an account already signed in: it may be another one.

@@ -178,9 +178,11 @@ enum WatchLibrary {
     static func sendTicks() async {
         let account = SiteAccount.signedIn
         guard !Defaults[.waitingTicks].isEmpty, Defaults[.isLoggedIn], SiteAccount.isCurrent(account), SiteAddress.isConfigured, SiteAccess.isOpen, !Connectivity.shared.isOffline else { return }
+        let ticks = Defaults[.waitingTicks].filter { !ImportSync.holds($0.key) }
+        guard !ticks.isEmpty else { return }
         @Dependency(\.accountRepository) var repository
         guard let list = try? await repository.getWatchingLaterMovies() else { return }
-        for (id, watched) in Defaults[.waitingTicks] {
+        for (id, watched) in ticks {
             // Signed in to another meanwhile: they wait for this one.
             guard SiteAccount.isCurrent(account) else { return }
             guard let line = list.first(where: { $0.watchLaterId.id == id }) else {

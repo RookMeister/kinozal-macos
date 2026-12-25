@@ -21,9 +21,10 @@ struct JSONObject {
 extension Session {
     @concurrent
     func string<T>(_ convertible: URLRequestConvertible, parse: (String) throws -> T) async throws -> T {
-        try await handlingErrors {
+        try await handlingErrorsPaced {
             let string = try await request(convertible)
                 .tellingBan()
+                .tellingRefusals(ImportPacer.current != nil)
                 .validate(statusCode: 200 ..< 400)
                 .serializingString()
                 .value
@@ -34,9 +35,10 @@ extension Session {
 
     @concurrent
     func json<T>(_ convertible: URLRequestConvertible, function: String, parse: (JSONObject) throws -> T) async throws -> T {
-        try await handlingErrors {
+        try await handlingErrorsPaced {
             let data = try await request(convertible)
                 .tellingBan()
+                .tellingRefusals(ImportPacer.current != nil)
                 .validate(statusCode: 200 ..< 400)
                 .serializingData()
                 .value
@@ -65,6 +67,24 @@ extension Session {
             return true
         }
     }
+}
+
+private extension DataRequest {
+    func tellingRefusals(_ isOn: Bool) -> Self {
+        guard isOn else { return self }
+        return validate { _, response, data in
+            let isRefused = SiteRefusal.codes.contains(response.statusCode)
+            let isStub = !isRefused && 200 ..< 400 ~= response.statusCode && data.map { SiteRefusal.isStub(String(decoding: $0, as: UTF8.self)) } ?? false
+            guard isRefused || isStub else { return .success(()) }
+            return .failure(SiteRefusal(code: isStub ? nil : response.statusCode, retryAfter: ImportPace.retryAfter(response.value(forHTTPHeaderField: "Retry-After"), now: .now)))
+        }
+    }
+}
+
+/// The import's own requests wait for their turn first.
+private func handlingErrorsPaced<T>(_ operation: () async throws -> T) async throws -> T {
+    guard let pacer = ImportPacer.current else { return try await handlingErrors(operation) }
+    return try await pacer.paced { try await handlingErrors(operation) }
 }
 
 func handlingErrors<T>(_ operation: () async throws -> T) async throws -> T {

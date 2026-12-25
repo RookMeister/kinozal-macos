@@ -15,6 +15,8 @@ func handleError(_ error: Error) -> Error {
         return closed
     } else if let notConfigured = error.asAFError?.underlyingError as? VideoLibError, case .siteNotConfigured = notConfigured {
         return notConfigured
+    } else if let refusal = error.asAFError?.underlyingError as? SiteRefusal {
+        return refusal
     } else if let avError = error as? AVError {
         logError(avError)
 

@@ -6,6 +6,7 @@ enum Windows: String, CaseIterable, Identifiable {
     case imageViewer
     case licenses
     case about
+    case importChoice
 
     var id: String {
         rawValue

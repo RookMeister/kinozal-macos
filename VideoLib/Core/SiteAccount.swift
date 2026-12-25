@@ -17,12 +17,13 @@ enum SiteAccount {
     /// What goes with the history. The rest (the downloaded files, how the app is set up) is this Mac's.
     private static let kept: [Defaults.Keys] = [
         .siteList, .siteListAt, .waitingTicks, .tickTries, .sentMarks, .untickedFilms, .removedTitles,
-        .placesForgottenAt, .viewingsClearedAt, .waitingSiteMarks, .waitingMyShowsMarks, .watchingOverrides,
-        .releaseReminders, .recentSearches,
+        .placesForgottenAt, .viewingsClearedAt, .historyEdits, .lateMarks, .importLinks, .importParts, .waitingSiteMarks, .waitingMyShowsMarks, .watchingOverrides,
+        .releaseReminders, .recentSearches, .importCheckRuns, .importSyncRuns, .syncedImports, .sentImports, .addedImports, .importSeriesRenewed, .importRefusalsRenewed, .importAnswers,
     ]
     /// Those of them that are about the site's own list: of no use to another account.
     private static let ofSiteList: [Defaults.Keys] = [
         .siteList, .siteListAt, .waitingTicks, .tickTries, .sentMarks, .untickedFilms, .waitingSiteMarks,
+        .importCheckRuns, .importSyncRuns, .syncedImports, .sentImports, .addedImports, .importSeriesRenewed, .importRefusalsRenewed, .importAnswers,
     ]
     /// Asked for or worked out again.
     private static let passing: [Defaults.Keys] = [.titleMarks, .seenReleases, .siteProfile, .siteProfileCheckedAt, .isUserPremium]

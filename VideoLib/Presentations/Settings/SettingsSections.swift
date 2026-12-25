@@ -272,7 +272,12 @@ struct DataSettings: View {
     @Dependency(\.defaultDatabase) private var database
     @FetchOne(SelectPosition.count(), animation: .easeInOut) private var selectPositionsCount: Int = 0
 
-    @FetchOne(Viewing.where { !$0.isDeleted }.count(), animation: .easeInOut) private var viewingsCount: Int = 0
+    @FetchOne(Viewing.where { !$0.isDeleted }.count(), animation: .easeInOut) private var journalCount: Int = 0
+    @FetchOne(ImportedEpisode.count(), animation: .easeInOut) private var importedEpisodesCount: Int = 0
+    /// Not the episodes that are films on the site (see `ImportPart.id`): those are counted above.
+    @FetchOne(ImportedTitle.where { !$0.isSeries && !$0.id.hasPrefix("part|") }.count(), animation: .easeInOut) private var importedFilmsCount: Int = 0
+
+    private var viewingsCount: Int { journalCount + importedEpisodesCount + importedFilmsCount }
 
     @State private var unclaimedTitles = 0
     @State private var diskCacheSize: UInt?
@@ -334,7 +339,7 @@ struct DataSettings: View {
                     .opacity(viewingsCount == 0 ? 0.45 : 1)
                 }
 
-                HistoryCopySettings(count: viewingsCount)
+                HistoryCopySettings(count: journalCount)
 
                 if unclaimedTitles > 0 {
                     SettingsRow(title: "История без аккаунта", subtitle: "С прежней версии приложения: \(unclaimedTitles.counted("тайтл", "тайтла", "тайтлов")). По списку на сайте не видно, чья она. Если ваша, заберите её в этот аккаунт") {
@@ -372,7 +377,7 @@ struct DataSettings: View {
                     Text(verbatim: "Очистить")
                 }
             } message: {
-                Text(verbatim: "Пропадут «Продолжить просмотр», полоски прогресса и все записи «Истории». Отменить это нельзя.")
+                Text(verbatim: "Пропадут «Продолжить просмотр», полоски прогресса и все записи «Истории», вместе с импортированными из файла. Отменить это нельзя.")
             }
             .confirmationDialog(Text(verbatim: "Забыть выбранные озвучки и серии?"), isPresented: $confirmClearSelections) {
                 Button(role: .destructive) {

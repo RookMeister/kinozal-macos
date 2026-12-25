@@ -8,6 +8,8 @@ enum AppRoute: Equatable, Sendable {
     case premium
     /// A title's page, from a notification.
     case title(MovieSimple)
+    /// «История», from a notification.
+    case history
 }
 
 struct AppRouter: Sendable {

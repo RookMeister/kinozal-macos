@@ -160,6 +160,11 @@ enum ReleaseDay {
         return short(day, calendar: calendar) + (year == calendar.component(.year, from: now) ? "" : " \(year)")
     }
 
+    /// «17 мая 2024», whatever the year: among days to compare.
+    static func full(_ day: Date, calendar: Calendar = .current) -> String {
+        "\(short(day, calendar: calendar)) \(calendar.component(.year, from: day))"
+    }
+
     /// Inside a line, a day gone by or ahead: «вчера», «сегодня», «завтра», «16 декабря», «5 января 2027».
     static func inline(_ day: Date, now: Date, calendar: Calendar = .current) -> String {
         daysLeft(day, now: now, calendar: calendar) == 1 ? "завтра" : past(day, now: now, calendar: calendar)
@@ -187,6 +192,13 @@ extension Int {
     func counted(_ one: String, _ few: String, _ many: String) -> String {
         let (ten, hundred) = (self % 10, self % 100)
         let word = ten == 1 && hundred != 11 ? one : (2 ... 4).contains(ten) && !(12 ... 14).contains(hundred) ? few : many
-        return "\(self) \(word)"
+        return "\(grouped) \(word)"
+    }
+
+    /// «14 254»; the space doesn't break.
+    var grouped: String {
+        let digits = String(magnitude)
+        let groups = stride(from: digits.count, to: 0, by: -3).map { end in digits.prefix(end).suffix(end > 3 ? 3 : end) }.reversed()
+        return (self < 0 ? "-" : "") + groups.joined(separator: "\u{A0}")
     }
 }

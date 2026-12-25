@@ -10,7 +10,14 @@ extension Defaults.Keys {
     /// that doesn't count, though the journal keeps the viewings.
     static let placesForgottenAt = Key<[String: Double]>("places_forgotten_at", default: [:])
     static let viewingsClearedAt = Key<Date?>("viewings_cleared_at", default: nil)
+    /// By title number: which day the episodes ticked late in MyShows go by (see `LateMarks`).
+    static let lateMarks = Key<[String: [LateMarks.Rule]]>("late_marks", default: [:])
+    /// What was put right in «История» by hand, by `HistoryEdit.key`.
+    static let historyEdits = Key<[String: HistoryEdit]>("history_edits", default: [:])
 }
+
+extension HistoryEdit: Defaults.Serializable {}
+extension LateMarks.Rule: Defaults.Serializable {}
 
 /// Writes the journal of viewings (see `Viewing`).
 enum ViewingLog {
@@ -160,6 +167,7 @@ enum ViewingLog {
     static func adopt(_ list: [MovieWatchLater], of account: String?, now: Date = .now) async {
         let cleared = Defaults[.viewingsClearedAt]
         let names = Defaults[.actingNames]
+        let synced = Defaults[.syncedImports]
         try? await database.write { db in
             guard try SiteAccount.active(db) == account else { return }
             var known: Set<[String]> = []
@@ -190,7 +198,8 @@ enum ViewingLog {
                 // A film only started there says nothing of how far.
                 guard place != nil || (movie.watched && !movie.isSeries), let day = movie.day(now: now), cleared.map({ day > $0 }) ?? true else { continue }
                 let (season, episode) = (place.map { "\($0.season)" } ?? "", place.map { "\($0.episode)" } ?? "")
-                guard known.insert([titleId, season, episode]).inserted else { continue }
+                // Sent there from an import: watched long ago, not on the site's day.
+                guard !synced.contains(ImportSync.key(titleId, season, episode)), known.insert([titleId, season, episode]).inserted else { continue }
                 // Watched elsewhere later the same day: after what was watched here.
                 let after = lastHere[titleId].flatMap { $0 > day && Calendar.current.isDate($0, inSameDayAs: day) && !WatchLibrary.isAhead(titleId) ? $0 : nil }
                 try save(Viewing(
@@ -209,6 +218,13 @@ enum ViewingLog {
         try db.execute(sql: "DELETE FROM player_positions; DELETE FROM watch_history")
         Defaults[.viewingsClearedAt] = .now
         Defaults[.placesForgottenAt] = [:]
+        Defaults[.historyEdits] = [:]
+        Defaults[.lateMarks] = [:]
+        try ImportedHistory.clear(db)
+        // Known of the site's titles, whoever watched them: other accounts' stay.
+        let others = try Set(String.fetchAll(db, sql: AccountShelf.othersTitles))
+        Defaults[.titleGenres] = Defaults[.titleGenres].filter { others.contains($0.key) }
+        Defaults[.originalNames] = Defaults[.originalNames].filter { others.contains($0.key) }
     }
 
     // MARK: A copy in a file
@@ -216,24 +232,31 @@ enum ViewingLog {
     private struct Copy: Codable {
         var version = 1
         let viewings: [Viewing]
+        /// Not in the copies of 1.3.0 and before.
+        var edits: [String: HistoryEdit]?
+        var lateMarks: [String: [LateMarks.Rule]]?
     }
 
     static func copy() async throws -> Data {
         let viewings = try await database.read { db in try Viewing.fetchAll(db) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(Copy(viewings: viewings))
+        return try encoder.encode(Copy(viewings: viewings, edits: Defaults[.historyEdits], lateMarks: Defaults[.lateMarks]))
     }
 
     /// Adds what the journal doesn't have; nothing in it is changed. How many were added.
     static func restore(_ data: Data) async throws -> Int {
-        let viewings = try JSONDecoder().decode(Copy.self, from: data).viewings
-        return try await database.write { db in
+        let copy = try JSONDecoder().decode(Copy.self, from: data)
+        let viewings = copy.viewings
+        let added = try await database.write { db in
             let here = Set(try Viewing.fetchAll(db).map(\.id))
             let new = viewings.filter { !here.contains($0.id) }
             for viewing in new { try save(viewing, db) }
             return new.count { !$0.isDeleted && $0.source != .place }
         }
+        Defaults[.historyEdits].merge(copy.edits ?? [:]) { here, _ in here }
+        Defaults[.lateMarks].merge(copy.lateMarks ?? [:]) { here, _ in here }
+        return added
     }
 
     // MARK: Rows

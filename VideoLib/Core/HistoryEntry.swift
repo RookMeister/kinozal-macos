@@ -43,6 +43,8 @@ struct HistoryEntry<Item: HistoryItem>: Identifiable {
     }
 }
 
+extension HistoryEntry: Sendable where Item: Sendable {}
+
 enum HistoryText {
     /// Runs of episodes named in a line; what's more is left to its list.
     static let mostRuns = 6

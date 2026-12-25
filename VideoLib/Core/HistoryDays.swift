@@ -47,3 +47,5 @@ struct HistoryFolds: Equatable {
     /// Another filter, or none.
     mutating func narrow(_ isNarrowed: Bool) { (self.isNarrowed, foldedHere) = (isNarrowed, []) }
 }
+
+extension HistoryDay: Sendable where Item: Sendable {}

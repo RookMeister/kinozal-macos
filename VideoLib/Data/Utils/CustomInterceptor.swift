@@ -16,7 +16,7 @@ final class CustomInterceptor: RequestInterceptor {
     }
 
     func retry(_ request: Request, for _: Session, dueTo error: any Error, completion: @escaping (RetryResult) -> Void) {
-        if request.retryCount < 1, request.response?.statusCode == 403, VideoLibError.closed(error) == nil {
+        if request.retryCount < 1, request.response?.statusCode == 403, VideoLibError.closed(error) == nil, !(error.asAFError?.underlyingError is SiteRefusal) {
             Defaults[.useHeaders].toggle()
 
             completion(.retry)

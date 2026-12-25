@@ -50,8 +50,9 @@ actor SiteMarks {
     private var running: Task<Void, Never>?
     private var again = false
 
-    func report(_ mark: SiteMark) async {
-        guard Defaults[.isLoggedIn] else { return }
+    /// `account`: whose it is, when it was decided a while ago; another's list doesn't get it.
+    func report(_ mark: SiteMark, of account: String? = nil) async {
+        guard Defaults[.isLoggedIn], account == nil || SiteAccount.isCurrent(account) else { return }
 
         var mark = mark
         var waiting = Defaults[.waitingSiteMarks]
@@ -105,6 +106,7 @@ actor SiteMarks {
             guard SiteAccount.isCurrent(account), SiteAccess.isOpen else { return }
             // Replaced by a newer one or forgotten meanwhile.
             guard Defaults[.waitingSiteMarks].contains(mark) else { continue }
+            if ImportSync.holds(mark.acting.voiceId) { held.insert(mark.acting.voiceId); continue }
 
             if mark.date.timeIntervalSinceNow < -Self.live {
                 if siteList == nil { siteList = try? await repository.getWatchingLaterMovies() }
@@ -115,6 +117,7 @@ actor SiteMarks {
                    LibraryRule.isOutdated(mark.date, place: EpisodePlace(season: mark.season?.seasonId ?? "", episode: mark.episode?.episodeId ?? ""), site: card.day(now: .now), sitePlace: card.place)
                 {
                     Defaults[.waitingSiteMarks].removeAll { $0 == mark }
+                    ImportSync.settle(mark, .refused, "на сайте уже дальше")
                     SiteList.forget()
                     continue
                 }
@@ -125,13 +128,16 @@ actor SiteMarks {
                     _ = try await SaveWatchingStateUseCase()(voiceActing: mark.acting, season: mark.season, episode: mark.episode, position: mark.position, total: mark.total)
                     guard SiteAccount.isCurrent(account) else { return }
                     Defaults[.sentMarks][mark.acting.voiceId] = Date.now.timeIntervalSince1970
+                    ImportSync.settle(mark, .sent)
                 } catch {
                     switch Self.verdict(error) {
                     case .unreachable: return
                     case .later: held.insert(mark.acting.voiceId); continue
-                    case .refused: break
+                    case .refused: ImportSync.settle(mark, .refused)
                     }
                 }
+            } else {
+                ImportSync.settle(mark, .refused, "сайт слишком долго не отвечал")
             }
             Defaults[.waitingSiteMarks].removeAll { $0 == mark }
         }
@@ -140,7 +146,7 @@ actor SiteMarks {
     private enum Verdict { case unreachable, later, refused }
 
     private static func verdict(_ error: any Error) -> Verdict {
-        if error is CancellationError { return .unreachable }
+        if error is CancellationError || error is SiteRefusal || error is ImportPace.Stop { return .unreachable }
         if let error = error as? VideoLibError {
             switch error {
             case .loginRequired, .mirrorBanned, .siteNotConfigured, .accessClosed: return .unreachable

@@ -1,6 +1,7 @@
 // Checks LayoutMath (VideoLib/Core/LayoutMath.swift) on its own: `scripts/tests/run.sh`.
 
 import CoreGraphics
+import Compression
 import Foundation
 import SQLite3
 
@@ -452,7 +453,7 @@ let wholeRow = "SELECT quote(id) || '|' || quote(titleId) || '|' || quote(path) 
 // As VideoLibApp's migrations leave them.
 _ = sql("CREATE TABLE viewings (id TEXT NOT NULL PRIMARY KEY, titleId TEXT NOT NULL, path TEXT NOT NULL, name TEXT NOT NULL, poster TEXT NOT NULL, acting TEXT NOT NULL, voice TEXT NOT NULL, season TEXT NOT NULL, episode TEXT NOT NULL, startedAt REAL, endedAt REAL NOT NULL, position REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL, source TEXT NOT NULL, isDeleted INTEGER NOT NULL) STRICT")
 _ = sql("CREATE TABLE select_positions (id TEXT NOT NULL PRIMARY KEY, acting TEXT NOT NULL, season TEXT, episode TEXT, subtitles TEXT) STRICT")
-sqlite3_exec(shelfDb, AccountShelf.schema, nil, nil, nil)
+sqlite3_exec(shelfDb, AccountShelf.schema + AccountShelf.importSchema, nil, nil, nil)
 expect(watch("a", "10") + watch("b", "20"), [], "accounts: watched before there were accounts")
 let firstHistory = sql(wholeRow)
 expect(firstHistory.count, 2, "accounts: its lines")
@@ -625,6 +626,916 @@ expect(siteLock.allows(isSite: true, isBanned: true), false, "ban: an unused pas
 expect([("site.example", true), ("WWW.site.example", true), ("img.site.example", false), ("localhost", false)].map { SiteLock.isSite($0.0, mirror: "site.example") == $0.1 }, [true, true, true, true], "ban: which address is the site's")
 func closedFor(_ closures: [[Double]], since: Double) -> Double { SiteLock.closed(closures, since: Date(timeIntervalSince1970: since), now: Date(timeIntervalSince1970: 1000)) }
 expect([closedFor([[100, 200], [300, 350]], since: 0), closedFor([[100, 200]], since: 150), closedFor([[100, 200]], since: 500), closedFor([[900, 5000], [1]], since: 0)], [150, 50, 0, 100], "ban: a mark doesn't grow old meanwhile")
+
+// «Итоги».
+utc.firstWeekday = 2
+func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) -> Date {
+    utc.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+}
+func play(_ title: String, _ end: Date, _ minutes: Double, item: String = "", voice: String = "") -> Recap.Play {
+    .init(titleId: title, isSeries: !item.isEmpty, item: item, voice: voice, end: end, seconds: minutes * 60)
+}
+
+expect(Recap.seconds(position: 600, duration: 1400, finished: false), 600, "recap: left partway")
+expect(Recap.seconds(position: 100, duration: 1400, finished: true), 1400, "recap: watched, then looked back into")
+expect(Recap.seconds(position: 600, duration: 0, finished: false), 600, "recap: the length isn't known")
+expect(Recap.seconds(position: 1500, duration: 1400, finished: false), 1400, "recap: no longer than it is")
+
+let plays = [
+    play("film", date(2026, 12, 5, 20), 120, voice: "Дубляж"),
+    play("show", date(2026, 12, 5, 22), 40, item: "1|1", voice: "LostFilm"),
+    play("show", date(2026, 12, 6, 1), 40, item: "1|2", voice: "LostFilm"),
+    play("show", date(2026, 12, 7, 1), 20, item: "1|2"),
+    play("film", date(2026, 12, 20, 20), 120, voice: "Дубляж"),
+]
+let recap = Recap(plays, calendar: utc, bar: .day)
+expect(recap.seconds, 340 * 60, "recap: all the time")
+expect([recap.films, recap.series, recap.episodes], [1, 1, 2], "recap: watched twice, counted once")
+expect(recap.titles.map(\.name), ["film", "show"], "recap: the longest first")
+expect(recap.voices, [.init(name: "Дубляж", seconds: 14400), .init(name: "LostFilm", seconds: 4800)], "recap: no unknown voice-over")
+expect(recap.bars.map(\.date), [date(2026, 12, 5), date(2026, 12, 6), date(2026, 12, 7), date(2026, 12, 20)], "recap: by day")
+expect(recap.bars.first?.seconds, 160 * 60, "recap: a day's bar")
+expect(Recap(plays, calendar: utc, bar: .month).bars, [.init(date: date(2026, 12, 1), seconds: 20400)], "recap: by month")
+expect(Recap([], calendar: utc, bar: .day).bars.isEmpty, true, "recap: nothing watched")
+expect(Recap.genres(recap.titles, of: ["film": ["Драмы", "Зарубежные"], "show": ["Драмы", "Комедии"]]),
+       [.init(name: "Драмы", seconds: 20400), .init(name: "Комедии", seconds: 6000)], "recap: genres, not where it was made")
+
+func mark(_ title: String, _ end: Date, _ minutes: Double) -> Recap.Play {
+    .init(titleId: title, isSeries: false, item: "", voice: "", end: end, seconds: minutes * 60, isMark: true)
+}
+expect(Recap.withoutOverlaps([mark("film", date(2026, 12, 6), 120), play("film", date(2026, 12, 5), 30)]).map(\.seconds), [1800, 5400], "recap: a mark adds what wasn't played")
+expect(Recap.withoutOverlaps([play("film", date(2026, 12, 5), 120), mark("film", date(2026, 12, 6), 100)]).map(\.seconds), [7200, 0], "recap: played whole, then marked")
+expect(Recap.withoutOverlaps([mark("film", date(2026, 12, 6), 120), play("other", date(2026, 12, 5), 30)]).map(\.seconds), [1800, 7200], "recap: a mark on its own is the whole film")
+expect(Recap.withoutOverlaps([play("film", date(2026, 12, 5), 120), play("film", date(2026, 12, 9), 120)]).map(\.seconds), [7200, 7200], "recap: watched twice")
+expect(
+    Recap.joined(journal: [mark("film", date(2026, 12, 23), 100), play("film", date(2026, 12, 20), 30)], imported: [play("film", date(2025, 7, 1), 100)]).map(\.seconds),
+    [6000, 1800, 4200], "recap: a mark long after an imported viewing counts, less what was played here"
+)
+
+let (firstPlay, christmas) = (date(2026, 11, 14, 12), date(2026, 12, 25, 12))
+expect(Recap.period(.month, around: christmas, first: firstPlay, now: christmas, calendar: utc), DateInterval(start: date(2026, 12, 1), end: date(2027, 1, 1)), "recap: a month")
+expect(Recap.period(.all, around: christmas, first: firstPlay, now: christmas, calendar: utc), DateInterval(start: date(2026, 11, 1), end: date(2027, 1, 1)), "recap: all the time")
+expect(Recap.step(.month, from: christmas, by: -1, first: firstPlay, now: christmas, calendar: utc), date(2026, 11, 25, 12), "recap: a month back")
+expect(Recap.step(.year, from: date(2027, 2, 1), by: -1, first: firstPlay, now: date(2027, 2, 1), calendar: utc), firstPlay, "recap: not before the first viewing")
+expect(Recap.step(.month, from: christmas, by: 1, first: firstPlay, now: christmas, calendar: utc), christmas, "recap: not past today")
+
+expect(Recap.longestRun([date(2026, 12, 30), date(2026, 12, 31), date(2027, 1, 1), date(2027, 1, 3)], calendar: utc), 3, "recap: days in a row over the new year")
+expect(Recap.longestRun([], calendar: utc), 0, "recap: no days")
+let weeks = Recap.weeks(DateInterval(start: date(2026, 12, 1), end: date(2027, 1, 1)), calendar: utc)
+expect(weeks.count, 5, "recap: December's weeks")
+expect(weeks.first?.first, .some(nil), "recap: 1 December is a Tuesday")
+expect(weeks.joined().compactMap { $0 }.count, 31, "recap: every day once")
+
+expect([0, 2100, 7200, 45600].map(Recap.time), ["0 мин", "35 мин", "2 ч", "12 ч 40 мин"], "recap: time in words")
+
+// MARK: A file of MyShows
+
+/// The app only reads these files; the checks make their own.
+extension Spreadsheet {
+    init(sheets: [Sheet]) { self.sheets = sheets }
+
+    func data() -> Data {
+        var (strings, places): ([String], [String: Int]) = ([], [:])
+        let names = Self.columns(sheets)
+        let pages = sheets.map { sheet in
+            var xml = Self.head + "<worksheet xmlns=\"\(Self.main)\"><sheetData>"
+            for (index, row) in sheet.rows.enumerated() {
+                xml += "<row r=\"\(index + 1)\">"
+                for (column, cell) in row.enumerated() {
+                    switch cell {
+                    case .empty: continue
+                    case let .number(number): xml += "<c r=\"\(names[column])\(index + 1)\"><v>\(Self.written(number))</v></c>"
+                    case let .text(text):
+                        let place = places[text] ?? strings.count
+                        if place == strings.count { places[text] = place; strings.append(text) }
+                        xml += "<c r=\"\(names[column])\(index + 1)\" t=\"s\"><v>\(place)</v></c>"
+                    }
+                }
+                xml += "</row>"
+            }
+            return xml + "</sheetData></worksheet>"
+        }
+
+        let numbers = 1 ... max(sheets.count, 1)
+        let types = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+        var files: [(String, String)] = [
+            ("[Content_Types].xml", Self.head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"\(types).sheet.main+xml\"/>"
+                + "<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"\(types).sharedStrings+xml\"/>"
+                + numbers.map { "<Override PartName=\"/xl/worksheets/sheet\($0).xml\" ContentType=\"\(types).worksheet+xml\"/>" }.joined() + "</Types>"),
+            ("_rels/.rels", Self.head + "<Relationships xmlns=\"\(Self.package)\"><Relationship Id=\"rId1\" Type=\"\(Self.office)/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"),
+            ("xl/workbook.xml", Self.head + "<workbook xmlns=\"\(Self.main)\" xmlns:r=\"\(Self.office)\"><sheets>"
+                + sheets.enumerated().map { "<sheet name=\"\(Self.escaped($1.name))\" sheetId=\"\($0 + 1)\" r:id=\"rId\($0 + 1)\"/>" }.joined() + "</sheets></workbook>"),
+            ("xl/_rels/workbook.xml.rels", Self.head + "<Relationships xmlns=\"\(Self.package)\">"
+                + numbers.map { "<Relationship Id=\"rId\($0)\" Type=\"\(Self.office)/worksheet\" Target=\"worksheets/sheet\($0).xml\"/>" }.joined()
+                + "<Relationship Id=\"rId\(sheets.count + 1)\" Type=\"\(Self.office)/sharedStrings\" Target=\"sharedStrings.xml\"/></Relationships>"),
+            ("xl/sharedStrings.xml", Self.head + "<sst xmlns=\"\(Self.main)\">"
+                + strings.map { "<si><t xml:space=\"preserve\">\(Self.escaped($0))</t></si>" }.joined() + "</sst>"),
+        ]
+        for (index, page) in pages.enumerated() { files.append(("xl/worksheets/sheet\(index + 1).xml", page)) }
+        return Self.zip(files.map { ($0.0, Data($0.1.utf8)) })
+    }
+
+    private static let head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+    private static let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    private static let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    private static let package = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+    private static func columns(_ sheets: [Sheet]) -> [String] {
+        (0 ..< (sheets.flatMap(\.rows).map(\.count).max() ?? 0)).map(letters)
+    }
+
+    private static func escaped(_ text: String) -> String {
+        var escaped = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "&": escaped += "&amp;"
+            case "<": escaped += "&lt;"
+            case ">": escaped += "&gt;"
+            case "\"": escaped += "&quot;"
+            case "\t", "\n": escaped.unicodeScalars.append(scalar)
+            // XML has no way to write the rest of these.
+            case _ where scalar.value < 32 || scalar.value == 0xFFFE || scalar.value == 0xFFFF: continue
+            default: escaped.unicodeScalars.append(scalar)
+            }
+        }
+        return escaped
+    }
+
+    private static func letters(_ column: Int) -> String {
+        var (left, letters) = (column + 1, "")
+        while left > 0 {
+            letters = String(UnicodeScalar(UInt8(65 + (left - 1) % 26))) + letters
+            left = (left - 1) / 26
+        }
+        return letters
+    }
+
+    private static func zip(_ files: [(name: String, data: Data)]) -> Data {
+        var (archive, list) = (Data(), Data())
+        func put(_ number: Int, _ count: Int, _ data: inout Data) {
+            for index in 0 ..< count { data.append(UInt8(truncatingIfNeeded: number >> (8 * index))) }
+        }
+        for file in files {
+            let (source, name) = ([UInt8](file.data), Data(file.name.utf8))
+            var packed = [UInt8](repeating: 0, count: source.count + 64)
+            let count = source.isEmpty ? 0 : compression_encode_buffer(&packed, packed.count, source, source.count, nil, COMPRESSION_ZLIB)
+            // 0: it didn't get smaller.
+            let body = count > 0 ? Data(packed.prefix(count)) : file.data
+            let start = archive.count
+            func describe(_ data: inout Data) {
+                put(20, 2, &data)
+                put(0x0800, 2, &data)
+                put(count > 0 ? 8 : 0, 2, &data)
+                // 1 January 1980: the format has no «no date».
+                put(0, 2, &data)
+                put(0x21, 2, &data)
+                put(Int(checksum(source)), 4, &data)
+                put(body.count, 4, &data)
+                put(source.count, 4, &data)
+                put(name.count, 2, &data)
+                put(0, 2, &data)
+            }
+            put(0x0403_4B50, 4, &archive)
+            describe(&archive)
+            archive += name + body
+            put(0x0201_4B50, 4, &list)
+            put(20, 2, &list)
+            describe(&list)
+            put(0, 10, &list)
+            put(start, 4, &list)
+            list += name
+        }
+        let start = archive.count
+        archive += list
+        put(0x0605_4B50, 4, &archive)
+        put(0, 4, &archive)
+        put(files.count, 2, &archive)
+        put(files.count, 2, &archive)
+        put(list.count, 4, &archive)
+        put(start, 4, &archive)
+        put(0, 2, &archive)
+        return archive
+    }
+
+    private static let checksums: [UInt32] = (0 ..< 256).map { index in
+        (0 ..< 8).reduce(UInt32(index)) { value, _ in value & 1 == 1 ? 0xEDB8_8320 ^ (value >> 1) : value >> 1 }
+    }
+
+    private static func checksum(_ bytes: [UInt8]) -> UInt32 {
+        ~bytes.reduce(~UInt32(0)) { checksums[Int(UInt8(truncatingIfNeeded: $0) ^ $1)] ^ ($0 >> 8) }
+    }
+}
+
+func cells(_ texts: String...) -> [Spreadsheet.Cell] { texts.map { $0.isEmpty ? .empty : Double($0).map(Spreadsheet.Cell.number) ?? .text($0) } }
+let book = Spreadsheet(sheets: [
+    .init(name: "Сериалы", rows: [
+        cells("Название", "Статус", "Оценка", "Длительность серии, мин.", "Просмотрено эпизодов", "Осталось эпизодов", "Потрачено часов", "Осталось часов"),
+        cells("Маяк", "Смотрю", "4.5", "50", "2", "3", "1", "2"),
+        cells("Twins", "Смотрю", "", "30", "2", "0", "1", "0"),
+        cells("Twins", "Полностью посмотрел", "5", "20", "3", "0", "1", "0"),
+        cells("Later & <co>", "Буду смотреть", "", "40", "0", "8", "0", "5"),
+    ]),
+    .init(name: "Эпизоды", rows: [
+        cells("Сериал", "Сезон", "Эпизод", "Название", "Дата просмотра", "Оценка"),
+        cells("Маяк", "1", "2", "Туман \"и\" дождь", "2026-03-02", "5"),
+        cells("Маяк", "1", "", "Special", "2026-03-02", ""),
+        cells("Маяк", "1", "", "Other special", "2026-03-02", ""),
+        cells("Маяк", "1", "1", "Огонь", "2026-03-01", ""),
+        cells("Twins", "1", "2", "", "2026-05-02", ""),
+        cells("Twins", "1", "1", "", "2026-05-01", ""),
+        cells("Twins", "1", "3", "", "2015-05-03", ""),
+        cells("Twins", "1", "2", "", "2015-05-02", ""),
+        cells("Twins", "1", "1", "", "2015-05-01", ""),
+    ]),
+    .init(name: "Фильмы", rows: [
+        cells("Название", "Статус", "Длительность фильма, мин.", "Дата просмотра", "Оценка"),
+        cells("Remake", "Полностью посмотрел", "110", "2026-05-21", ""),
+        cells("Remake", "Полностью посмотрел", "101", "2026-05-21", "3"),
+        cells("Someday", "Буду смотреть", "", "", ""),
+    ]),
+])
+let packed = book.data()
+// A row's empty cells at the end aren't written.
+func trimmed(_ book: Spreadsheet?) -> [[[Spreadsheet.Cell]]] {
+    (book?.sheets ?? []).map { $0.rows.map { row in Array(row.prefix((row.lastIndex { $0 != .empty } ?? -1) + 1)) } }
+}
+expect(trimmed(try? Spreadsheet(packed)), trimmed(book), "xlsx: read")
+let shows = try! MyShowsFile(packed)
+expect(shows.titles.map(\.key), ["series|Маяк", "series|Twins", "series|Twins#2", "series|Later & <co>", "film|Remake", "film|Remake#2", "film|Someday"], "myshows: every title, namesakes apart")
+expect(shows.titles.map(\.minutes), [50, 20, 30, 40, 101, 110, 0], "myshows: namesakes by when they were watched, then by length")
+expect(Dictionary(grouping: shows.episodes, by: \.titleKey).mapValues(\.count), ["series|Маяк": 4, "series|Twins": 3, "series|Twins#2": 2], "myshows: whose episodes")
+expect(Set(shows.episodes.map(\.key)).count, 9, "myshows: specials without a number aren't lost")
+expect(shows.titles.map(\.status), ["Смотрю", "Полностью посмотрел", "Смотрю", "Буду смотреть", "Полностью посмотрел", "Полностью посмотрел", "Буду смотреть"], "myshows: statuses")
+expect(shows.titles.map(\.rating), [4.5, 5, nil, nil, 3, nil, nil], "myshows: ratings")
+expect(shows.titles.map(\.left), [3, 0, 0, 8, nil, nil, nil], "myshows: episodes left")
+expect(shows.titles.map(\.day), ["", "", "", "", "2026-05-21", "2026-05-21", ""], "myshows: when the films were watched")
+expect(shows.episodes.first { $0.key == "series|Маяк|1|2" }.map { [$0.name, $0.day, $0.rating.map { "\($0)" } ?? ""] }, ["Туман \"и\" дождь", "2026-03-02", "5.0"], "myshows: an episode")
+var shuffled = book
+shuffled.sheets[0].rows.swapAt(2, 3)
+expect(Set(try! MyShowsFile(shuffled).episodes.map { "\($0.key) \($0.day)" }), Set(shows.episodes.map { "\($0.key) \($0.day)" }), "myshows: the same lines when a namesake's status moved it")
+
+func failure(_ data: Data, most: Int = 1_000_000) -> String {
+    do { _ = try MyShowsFile(Spreadsheet(data, most: most)); return "read" } catch { return "\(error)" }
+}
+expect(failure(Data("hello, this is no archive".utf8)), "notSpreadsheet", "xlsx: some other file")
+expect(failure(packed.prefix(packed.count / 2)), "damaged", "xlsx: cut short")
+expect(failure(packed, most: 3000), "tooBig", "xlsx: unpacks to too much")
+expect(failure(Spreadsheet(sheets: [.init(name: "Лист1", rows: [cells("a", "b")])]).data()), "notMyShows", "xlsx: some other table")
+expect(MyShowsFile.date("2026-03-02", calendar: utc), date(2026, 3, 2, 12), "myshows: noon of the day")
+
+// MARK: How much there is in «История»
+
+func line(_ title: String, _ item: String? = nil) -> HistoryCounts.Line { .init(titleId: title, isSeries: item != nil, item: item ?? "") }
+expect([0, 7, 999, 1000, 14254, 1_000_000, -1500].map(\.grouped), ["0", "7", "999", "1\u{A0}000", "14\u{A0}254", "1\u{A0}000\u{A0}000", "-1\u{A0}500"], "numbers: thousands apart")
+let counts = HistoryCounts([line("a", "1|1"), line("a", "1|2"), line("a", "1|2"), line("b", "1|1"), line("f"), line("f"), line("g")])
+expect([counts.viewings, counts.series, counts.episodes, counts.films, counts.titles], [7, 2, 3, 2, 4], "history: a title counts once, so does an episode watched twice")
+expect([counts.text, counts.seriesText, counts.filmsText], ["7 просмотров · 2 сериала · 2 фильма", "2 сериала · 3 серии", "2 фильма"], "history: how much of what")
+expect([HistoryCounts().text, HistoryCounts([line("f")]).text, HistoryCounts([line("a", "1|1")]).filmsText], [nil, "1 просмотр · 1 фильм", nil], "history: nothing said of what there's none of")
+let many = HistoryCounts((0 ..< 338).flatMap { title in (0 ..< 42).map { line("s\(title)", "1|\($0)") } })
+expect([many.seriesText], ["338 сериалов · 14\u{A0}196 серий"], "history: thousands of episodes are still so many series")
+
+// MARK: What to synchronize
+
+func item(_ id: String, _ isSeries: Bool, _ name: String, _ day: String, _ section: ImportChoice.Section = .add) -> ImportChoice.Item {
+    .init(id: id, isSeries: isSeries, name: name, detail: "", status: "", day: day, section: section)
+}
+let offered = [item("1", true, "Alpha", "2024-01-05"), item("2", false, "Ёлка", "2025-02-01"), item("3", true, "Beta", "2025-03-01"), item("4", false, "Alphabet", ""),
+               item("5", true, "Alpha Two", "2025-01-01", .behind), item("6", false, "Alpha Three", "", .skipped), item("7", false, "Alpha Four", "", .already)]
+var kinds = ImportChoice(offered)
+expect(kinds.filters, [.all, .series, .films], "choice: both kinds")
+expect(kinds.groups.map { $0.items.map(\.id) }, [["3", "1"], ["2", "4"]], "choice: series apart from films")
+kinds.filter = .films
+kinds.setShown(true)
+expect(kinds.chosen, ["2", "4"], "choice: all of the films only")
+kinds.section = .behind
+expect(kinds.filters, [.all, .series, .films], "choice: the one that's on stays, with nothing in it")
+expect(kinds.shown.isEmpty && kinds.groups.isEmpty, true, "choice: it's on in every section")
+kinds.filter = .all
+expect(kinds.filters, [.all, .series], "choice: a kind with nothing in it isn't offered")
+expect(ImportChoice([offered[1], offered[3]]).filters, [], "choice: only films were imported")
+
+var choice = ImportChoice(offered)
+expect(choice.shown.map(\.id), ["3", "2", "1", "4"], "choice: the latest watched first")
+expect(choice.chosen, [], "choice: nothing to begin with")
+expect(choice.sections, [.add, .behind, .already, .skipped], "choice: all that have something")
+expect(ImportChoice([offered[6]]).section, .already, "choice: opens at what there is")
+choice.query = " елк"
+expect(choice.shown.map(\.id), ["2"], "choice: found by a part of the name")
+choice.query = "ALPHA"
+choice.setShown(true)
+expect(choice.chosen, ["1", "4"], "choice: «Выбрать все» is of what's found, and never of what the site is behind in")
+choice.filter = .films
+choice.setShown(false)
+expect(choice.chosen, ["1"], "choice: «Снять все» leaves what isn't shown")
+(choice.query, choice.filter) = ("", .films)
+choice.setShown(true)
+for id in ["none", "6"] { choice.set(id, true) }
+expect([choice.chosenSeries, choice.chosenFilms], [1, 2], "choice: only what the site can be told of")
+(choice.section, choice.filter) = (.already, .all)
+choice.setShown(true)
+expect([choice.chosen.count, choice.chosenForSite], [4, 3], "choice: what's there already is added here only")
+choice.setShown(false)
+choice.section = .behind
+choice.setShown(true)
+expect([choice.chosen, choice.keepChosen(), choice.chosen], [["1", "2", "4", "5"], ["5"], ["1", "2", "4"]], "choice: «Оставить как есть»")
+expect(choice.section == .add && choice.sections == [.add, .already, .skipped], true, "choice: an empty section goes away")
+expect(ImportChoice(offered, chosen: ["1", "5", "6", "gone"]).chosen, ["1", "5"], "choice: what was chosen before and hasn't gone")
+
+var open = ImportChoice(offered)
+(open.section, open.query) = (.behind, "alpha")
+open.set("5", true)
+open.set("1", true)
+let later = open.updated(ImportChoice([item("1", true, "Alpha", "2024-01-05", .sent), offered[4], item("8", false, "Gamma", "2025-05-05")], chosen: ["8"], sending: ["8"]))
+expect([later.chosen, later.sending], [["5"], ["8"]], "choice: new answers don't touch the ticks, what's sent can't be ticked")
+expect(later.section == .behind && later.query == "alpha" && later.chosen(.behind) == 1 && later.chosen(.add) == 0, true, "choice: new answers don't move what's shown")
+
+func sentItem(_ id: String, _ isSeries: Bool, _ outcome: SentImport.Outcome, _ at: Double, day: String = "") -> ImportChoice.Item {
+    .init(id: id, isSeries: isSeries, name: "Title \(id)", detail: "", status: "", day: day, section: .sent, outcome: outcome, at: at)
+}
+var sentOnes = ImportChoice([sentItem("1", true, .sent, 100), sentItem("2", false, .sent, 300), sentItem("3", true, .waiting, 200), sentItem("4", false, .refused, 50), sentItem("5", true, .sent, 0, day: "2020-01-01"), sentItem("6", true, .sent, 0, day: "2021-01-01")])
+expect(sentOnes.section, .sent, "sent: opens at them when there's nothing else")
+expect(sentOnes.groups.map(\.title), ["Ждёт отправки на сайт", "На сайт не отправлено", "Отправлено на сайт"], "sent: by how it ended")
+expect(sentOnes.groups.map { $0.items.map(\.id) }, [["3"], ["4"], ["2", "1", "6", "5"]], "sent: the latest first, those of unknown time last")
+sentOnes.setShown(true)
+sentOnes.set("1", true)
+expect(sentOnes.chosen, [], "sent: nothing to tick")
+sentOnes.filter = .films
+expect(sentOnes.shown.map(\.id).sorted(), ["2", "4"], "sent: only films")
+sentOnes.query = "title 2"
+expect(sentOnes.shown.map(\.id), ["2"], "sent: found by name")
+
+func ended(_ state: ImportSyncRule.State, _ outcome: SentImport.Outcome?, queued: Bool = false, tick: Bool = false, added: Bool = false) -> SentImport.Outcome? {
+    SentImport.outcome(state, record: outcome.map { SentImport(titleId: "1", at: 1, outcome: $0) }, isQueued: queued, isTickQueued: tick, isAdded: added)?.outcome
+}
+let endings: [SentImport.Outcome?] = [
+    ended(.sent, .sent), ended(.sent, nil), ended(.sent, .waiting, queued: true), ended(.sent, .sent, tick: true),
+    ended(.sent, .refused), ended(.sent, .waiting), ended(.refused, nil),
+]
+let expected: [SentImport.Outcome?] = [.sent, .sent, .waiting, .waiting, .refused, .refused, .refused]
+expect(endings, expected, "sent: how it ended")
+expect(ImportSyncRule.State.allCases.filter { ended($0, nil) != nil }, [.sent, .refused], "sent: nothing else is among them")
+typealias Tab = ImportChoice.Section
+expect(ImportSyncRule.State.allCases.filter { Tab($0, lacks: 0, isAdded: true) == .sent && ended($0, nil, added: true) == nil }, [], "sent: how it ended is said of each")
+expect(ImportSyncRule.State.allCases.filter { Tab($0, lacks: 1) == .sent }, [.sent], "sent: by an earlier build")
+expect([Tab(.left, lacks: 0), Tab(.left, lacks: 5), Tab(.declined, lacks: 5, isKept: true), Tab(.declined, lacks: 5)], [.settled, .already, .settled, .skipped], "tabs: offered only when a tick adds something")
+expect([Tab(.add, lacks: 0), Tab(.behind, lacks: 0)], [.add, .behind], "tabs: all of it is here, but the site lacks it")
+expect([Tab(.missing, lacks: 1), Tab(.unsure, lacks: 1), Tab(.refused, lacks: 1)], [.missing, .skipped, .skipped], "tabs: not on the site, apart from the rest")
+expect([Tab(.agreed, lacks: 1), Tab(.agreed, lacks: 0, isAdded: true), Tab(.refused, lacks: 0, isAdded: true)], [.add, .sent, .sent], "tabs: once chosen it isn't offered again")
+expect(Tab.allCases.filter(\.isOffered), [.add, .behind, .already], "tabs: where there are ticks")
+expect(Tab.allCases.filter(\.goesToSite), [.add, .behind], "tabs: the site hears nothing of what it has")
+
+func isIn(_ state: ImportSyncRule.State, until: String? = nil, day: String = "2025-05-05") -> Bool { SentImport.isAdded(day: day, until: until, state: state) }
+expect(ImportSyncRule.State.allCases.filter { isIn($0) }, [.sent], "added: a file adds nothing by itself; what an earlier build sent is in")
+expect(ImportSyncRule.State.allCases.filter { !isIn($0, until: "2025-05-05") }, [], "added: chosen, whatever the site says")
+expect([isIn(.waiting, until: "2025-05-05"), isIn(.waiting, until: "2025-05-05", day: "2025-06-01")], [true, false], "added: another file takes nothing away, and its new episodes wait to be chosen")
+expect(SentImport.detail(place: "1 сезон, 5 серия", outcome: .sent, reason: nil, day: "25 декабря", time: "23:40"), "1 сезон, 5 серия · 25 декабря, 23:40", "sent: what and when")
+expect(SentImport.detail(place: nil, outcome: .sent, reason: nil, day: nil, time: nil), "Просмотрен", "sent: by an earlier build, no time")
+expect(SentImport.detail(place: nil, outcome: .refused, reason: "сайт не принял отметку", day: "25 декабря", time: "23:40"), "Просмотрен · сайт не принял отметку", "sent: why it wasn't taken")
+
+typealias SyncState = ImportSyncRule.State
+func goes(checks: Bool, sends: Bool) -> [SyncState] { SyncState.allCases.filter { SyncState.goes($0.rawValue, checks: checks, sends: sends) } }
+expect(goes(checks: false, sends: true), [.agreed, .chosen], "sync: only what was chosen goes, also when an earlier version said «go on»")
+expect(goes(checks: true, sends: false), [.waiting], "sync: asking sends nothing")
+expect(goes(checks: false, sends: false), [], "sync: stopped")
+expect(SyncState.goes("something newer", checks: true, sends: true), false, "sync: a state of a later version")
+expect([SyncState.add, .agreed, .behind, .chosen, .sent, .left, .waiting].map { $0.picked(true) }, [.agreed, .agreed, .chosen, .chosen, .sent, .left, .waiting], "sync: chosen")
+expect([SyncState.add, .agreed, .behind, .chosen, .sent, .left, .waiting].map { $0.picked(false) }, [.add, .add, .behind, .behind, .sent, .left, .waiting], "sync: taken off")
+expect(SyncState.allCases.filter { ImportChoice.Section($0, lacks: 1) == nil }, [.waiting], "sync: every answer is shown somewhere")
+expect(SyncState.allCases.filter { [.skipped, .missing].contains(ImportChoice.Section($0, lacks: 1)) && $0.reason.isEmpty }, [], "sync: why it's skipped is said")
+let (was, isNow) = (EpisodePlace(season: 1, episode: 2), EpisodePlace(season: 1, episode: 4))
+expect([.add, .behind, .already, .declined].map { ImportSyncRule.confirms(.agreed, $0, seen: nil, now: nil) }, [true, false, false, false], "sync: sent only while the site still lacks it")
+expect([ImportSyncRule.confirms(.chosen, .behind, seen: was, now: was), ImportSyncRule.confirms(.chosen, .behind, seen: was, now: isNow), ImportSyncRule.confirms(.chosen, .already, seen: was, now: isNow), ImportSyncRule.confirms(.chosen, .add, seen: was, now: nil)], [true, false, false, false], "sync: moved only from the place that was shown")
+expect(ImportSyncRule.confirms(.add, .add, seen: nil, now: nil), false, "sync: what wasn't chosen is never confirmed")
+expect([ImportSyncRule.instead(.agreed, .already), ImportSyncRule.instead(.agreed, .behind), ImportSyncRule.instead(.chosen, .add), ImportSyncRule.instead(.chosen, .behind)], [.left, .behind, .declined, .behind], "sync: what it is instead")
+expect([ImportSyncRule.mayBe("Name (2011)", details: "2011, США, Драмы"), ImportSyncRule.mayBe("Name (2011)", details: "2005, США"), ImportSyncRule.mayBe("Name (2011)", details: nil), ImportSyncRule.mayBe("Name", details: "2005, США")], [true, false, true, true], "sync: a card of another year isn't opened")
+
+// MARK: What's said of an import
+
+expect([(1, 0), (0, 2), (14, 5), (0, 0)].map { ImportText.watched(episodes: $0.0, films: $0.1) }, ["1 серия", "2 фильма", "14 серий, 5 фильмов", nil], "import text: what was watched")
+let abouts = [(true, true), (true, false), (false, true)].map { ImportText.about(.add, hasSeries: $0.0, hasFilms: $0.1) }
+expect(abouts.map { $0.contains("фильм") }, [true, false, true], "import text: films only where there are any")
+expect(abouts.map { $0.contains("сериал") }, [true, true, false], "import text: series only where there are any")
+expect(ImportText.effect(toSite: 1).contains("сегодняшняя") && ImportText.effect(toSite: 1).contains("отменить всё разом нельзя"), true, "import text: what can't be undone is said")
+expect([0, 1].map { ImportText.effect(toSite: $0).contains("«Истории» и «Итогах»") }, [true, true], "import text: what's added here is said")
+expect(ImportText.effect(toSite: 0).hasSuffix("На сайте ничего не изменится."), true, "import text: only here")
+expect([ImportText.adds(95, of: 100, isSeries: true), ImportText.adds(1, of: 1, isSeries: true), ImportText.adds(1, of: 1, isSeries: false)], ["Добавит 95 серий из 100", "Добавит 1 серию", "В КиноЗале ещё нет"], "import text: how much is added")
+expect(ImportText.check(series: 0, films: 0, minutes: 1), nil, "import text: nothing to ask about")
+expect([1, 2, 5].map { ImportText.check(series: 0, films: $0, minutes: 1)?.contains("ериал") }, [false, false, false], "import text: only films, no word of series")
+expect([1, 2, 5].map { ImportText.check(series: $0, films: 0, minutes: 1)?.contains("фильм") }, [false, false, false], "import text: only series, no word of films")
+expect(ImportText.check(series: 338, films: 288, minutes: 144)?.hasPrefix("КиноЗал поищет на сайте 338 сериалов и 288 фильмов"), true, "import text: how many are asked about")
+expect([ImportText.ready(add: 0, behind: 0), ImportText.ready(add: 4, behind: 0), ImportText.ready(add: 4, behind: 1)], ["Нового для сайта нет", "Можно добавить: 4", "Можно добавить: 4 · Сайт отстаёт: 1"], "import text: the answers are here")
+expect(ImportText.chosen(series: 12, films: 3, toSite: 10, minutes: 8), "Выбрано: 12 сериалов и 3 фильма · на сайт уйдёт 10, примерно 8 мин", "import text: how many are chosen")
+expect(ImportText.chosen(series: 0, films: 2, toSite: 0, minutes: 1), "Выбрано: 2 фильма", "import text: nothing for the site, no zero")
+expect(ImportText.chosen(series: 0, films: 0, toSite: 0, minutes: 1), "Ничего не выбрано", "import text: none chosen")
+func status(added: Int = 0, sent: Int = 0, checked: Int, chosen: Int = 0, changed: Int = 0) -> String { ImportText.status(added: added, sent: sent, checked: checked, total: 626, chosen: chosen, changed: changed) }
+expect([status(checked: 0), status(checked: 120), status(checked: 626)], ["С сайтом ещё не сверено", "Сверено 120 из 626", "Сверено с сайтом"], "import text: how far the asking is")
+expect(status(added: 5, sent: 2, checked: 626, chosen: 1, changed: 3), "Добавлено: 5 · Отправлено на сайт: 2 · Ждёт отправки: 1 · Не отправлено, на сайте уже иначе: 3", "import text: how the sending went")
+expect([0, 1].map { ImportText.removal(sent: $0).contains("отправленные") }, [false, true], "import text: deleting")
+
+// MARK: The imported and the site
+
+expect(ImportSyncRule.last([("1", "9"), ("2", "1"), ("2", ""), ("1", "12")]), at(2, 1), "sync: the furthest episode")
+expect(ImportSyncRule.series(last: at(3, 1), site: nil, isOnSite: false), .add, "sync: the site doesn't have it")
+expect(ImportSyncRule.series(last: at(3, 1), site: at(2, 4), isOnSite: true), .behind, "sync: the site is seasons behind")
+expect(ImportSyncRule.series(last: at(3, 5), site: at(3, 4), isOnSite: true), .behind, "sync: the site is an episode behind")
+expect(ImportSyncRule.series(last: at(3, 1), site: at(3, 1), isOnSite: true), .already, "sync: the same place")
+expect(ImportSyncRule.series(last: at(3, 1), site: at(4, 1), isOnSite: true), .already, "sync: the site is further")
+expect(ImportSyncRule.series(last: at(3, 1), site: nil, isOnSite: true), .already, "sync: where the site is isn't known")
+expect(ImportSyncRule.series(last: nil, site: nil, isOnSite: false), .already, "sync: only specials")
+expect(ImportSyncRule.series(last: at(3, 1), site: nil, isOnSite: false, here: at(3, 2)), .already, "sync: further here")
+expect(ImportSyncRule.series(last: at(3, 1), site: at(1, 1), isOnSite: true, isNewerHere: true), .already, "sync: watched here since")
+expect(ImportSyncRule.series(last: at(3, 1), site: nil, isOnSite: false, isTakenOff: true), .declined, "sync: taken off by hand")
+expect(ImportSyncRule.series(last: at(3, 1), site: at(2, 4), isOnSite: true, kept: at(3, 1)), .declined, "sync: left as it is")
+expect(ImportSyncRule.series(last: at(3, 2), site: at(2, 4), isOnSite: true, kept: at(3, 1)), .behind, "sync: a new import went further than what was left")
+expect(ImportSyncRule.isOffered(at(3, 1), among: [at(1, 1), at(2, 1)]), false, "sync: the seasons are numbered otherwise")
+expect(ImportSyncRule.isOffered(at(2, 1), among: [at(1, 1), at(2, 1)]), true, "sync: the page has the episode")
+expect(ImportSyncRule.film(isOnSite: false), .add, "sync: a film the site doesn't have")
+expect(ImportSyncRule.film(isOnSite: true), .already, "sync: a film in its list")
+expect(ImportSyncRule.film(isOnSite: false, isTakenOff: true), .declined, "sync: a film's mark taken back")
+expect(ImportSyncRule.goesOn(.stopped, isAsked: true, isSameAccount: true), true, "sync: asked for right after a stop")
+expect(ImportSyncRule.goesOn(.stopped, isAsked: false, isSameAccount: true), false, "sync: stopped")
+expect(ImportSyncRule.goesOn(.through, isAsked: true, isSameAccount: true), true, "sync: asked for at the very end")
+expect(ImportSyncRule.goesOn(.failed, isAsked: true, isSameAccount: true), false, "sync: not tried again after a failure")
+expect(ImportSyncRule.goesOn(.failed, isAsked: true, isSameAccount: false), true, "sync: another account asks")
+expect([0, 3599, 3600, -1].map { ImportSyncRule.isRecent(Date(timeIntervalSince1970: 1000), now: Date(timeIntervalSince1970: 1000 + $0)) }, [true, true, false, false], "sync: an hour for the list, while only asking")
+
+var pace = ImportPace()
+expect((1 ... 3).map { _ in pace.hitched() }, [300, 300, nil], "pace: no answer three times in a row, and it stops")
+pace = ImportPace()
+_ = pace.hitched()
+pace.answered()
+expect((1 ... 3).map { _ in pace.hitched() }, [300, 300, nil], "pace: an answer in between")
+expect([ImportPace.between, ImportPace.betweenByHand], [20 ... 40, 5 ... 10], "pace: between two requests")
+expect([ImportPace.batch, Int(ImportPace.rest), ImportPace.voices], [20, 300, 5], "pace: a break after twenty, five voice-overs by a press")
+let noon = ISO8601DateFormatter().date(from: "2026-12-25T12:00:00Z")!
+expect(["120", " 0 ", "", "soon", "-5", "Fri, 25 Dec 2026 12:10:00 GMT"].map { ImportPace.retryAfter($0, now: noon) }, [120, 0, nil, nil, nil, 600], "pace: Retry-After")
+expect(ImportPace.retryAfter(nil, now: noon), nil, "pace: no Retry-After")
+var gmt = Calendar(identifier: .gregorian)
+gmt.timeZone = TimeZone(identifier: "GMT")!
+expect(ImportPace.requests(series: 2, films: 3), 13, "pace: requests a title takes")
+expect([1, 60, 600].map { ImportPace.minutes(requests: $0) }, [1, 46, 460], "pace: how long, with the pauses and the breaks")
+
+/// A request goes at `$0` seconds after noon, answered at once.
+func goes(_ turns: inout ImportTurns, _ seconds: Double) { let at = noon.addingTimeInterval(seconds); turns.asked(now: at); turns.answered(now: at) }
+func turn(_ turns: ImportTurns, _ seconds: Double, gap: Double = 30, isPressed: Bool = false) -> ImportTurns.Turn { turns.turn(gap: gap, isPressed: isPressed, now: noon.addingTimeInterval(seconds)) }
+func at(_ seconds: Double) -> Date { noon.addingTimeInterval(seconds) }
+var turns = ImportTurns()
+expect(turn(turns, 0), .go, "turns: the first at once")
+goes(&turns, 0)
+expect([turn(turns, 29), turn(turns, 30)], [.wait(until: at(30), reason: nil), .go], "turns: a pause between two")
+expect(turn(turns, 6, gap: 5), .go, "turns: shorter by hand, by the same count")
+expect(turn(turns, -100), .go, "turns: the clock was set back")
+for number in 1 ..< 20 { goes(&turns, Double(number) * 30) }
+expect([turn(turns, 600), turn(turns, 575, gap: 5), turn(turns, 870)], [.wait(until: at(870), reason: .rest), .wait(until: at(870), reason: .rest), .go], "turns: a break after twenty, for the windows too")
+goes(&turns, 870)
+expect(turn(turns, 900), .go, "turns: twenty more after it")
+turns = ImportTurns()
+for number in 0 ..< 19 { goes(&turns, Double(number) * 30) }
+goes(&turns, 2000)
+expect(turn(turns, 2030), .go, "turns: a long pause was a break already")
+turns = ImportTurns()
+for number in 0 ..< 1000 { goes(&turns, Double(number) * 400) }
+expect(turn(turns, 400_000), .go, "turns: no limit for a day")
+
+turns = ImportTurns()
+turns.asked(now: noon)
+turns.refused(retryAfter: nil, now: noon)
+expect([turn(turns, 60), turn(turns, 86399, isPressed: true), turn(turns, 900_000)], [.closed(until: at(86400)), .closed(until: at(86400)), .closed(until: at(86400))], "turns: the first refusal closes it: not by itself, not by a press before a day is over")
+expect(turn(turns, 86400, isPressed: true), .go, "turns: a day later, by a press")
+expect(try JSONDecoder().decode(ImportTurns.self, from: JSONEncoder().encode(turns)), turns, "turns: the same after a restart")
+turns.refused(retryAfter: nil, now: at(86400))
+expect(turns.opens, at(3 * 86400), "turns: refused again, twice as long")
+turns.answered(now: at(3 * 86400))
+expect([turns.isClosed, turn(turns, 3 * 86400 + 60) == .go], [false, true], "turns: an answer opens it")
+turns.refused(retryAfter: nil, now: at(3 * 86400 + 90))
+expect(turns.opens, at(7 * 86400 + 90), "turns: one answer doesn't make up for it")
+for number in 0 ..< 150 { turns.answered(now: at(8 * 86400 + Double(number))) }
+turns.refused(retryAfter: 60, now: at(9 * 86400))
+expect(turns.opens, at(10 * 86400), "turns: long without a refusal, anew; never less than ours")
+turns = ImportTurns()
+turns.refused(retryAfter: 200_000, now: noon)
+expect(turns.opens, at(200_000), "turns: longer when the site asks for it")
+expect([401, 403, 429, 451, 503, 404, 500, 200].map { SiteRefusal.codes.contains($0) }, [true, true, true, true, true, false, false, false], "turns: which answers are a refusal")
+expect(["<!DOCTYPE html><html>Проверка браузера</html>", banPage, signIn, "<html><div id=\"wrapper\"></div></html>", "<li class=\"b-simple_episode__item\">", "{\"seasons\": \"\"}"].map(SiteRefusal.isStub), [true, true, false, false, false, false], "turns: another page in place of an answer is one too")
+
+func paused(_ reason: ImportPace.Reason, _ seconds: Double) -> String { ImportText.pause(reason, until: at(seconds), now: noon, calendar: gmt) }
+expect([paused(.rest, 300), paused(.silent, 43740)], ["Перерыв, чтобы не перегружать сайт, до 12:05", "Сайт не отвечает, до 26 декабря, 0:09"], "import text: a pause, and why")
+expect(ImportText.later(.rest, until: at(300), now: noon, calendar: gmt), "Перерыв, чтобы не перегружать сайт. Попробуйте после 12:05.", "import text: the same in a window")
+expect([ImportText.closed(until: at(86400), now: noon, calendar: gmt), ImportText.closed(until: noon, now: noon, calendar: gmt)], ["Сайт отказал в доступе. Сверка остановлена, проверенное сохранено. Продолжить можно с 26 декабря, 12:00", "Сайт отказал в доступе. Сверка остановлена, проверенное сохранено"], "import text: refused")
+expect([ImportText.banned(101), ImportText.banned(nil)], ["Сайт закрыл доступ (ошибка 101). Проверенное сохранено. Продолжайте, когда сайт снова откроется у вас в браузере", "Сайт закрыл доступ. Проверенное сохранено. Продолжайте, когда сайт снова откроется у вас в браузере"], "import text: «Доступ запрещён»")
+expect([ImportSyncRule.lacking(seen: 1, isWhole: false), ImportSyncRule.lacking(seen: 6, isWhole: false), ImportSyncRule.lacking(seen: 20, isWhole: true)], ["серия не найдена в одной озвучке", "серия не найдена в 6 озвучках, есть и другие", "на сайте нет такой серии"], "voices: how far it was looked for")
+expect(ImportText.stopped(.listless), "Остановилось. Не удаётся получить с сайта списки серий. Можно продолжить позже", "import text: why it stopped")
+expect(ImportText.checked(78, of: 616, minutes: 290), "Сверено 78 из 616 · осталось примерно 5 ч", "import text: how long the rest takes")
+
+func found(_ id: String, _ name: String, isSeries: Bool = false, _ minutes: Double?) -> ImportSyncRule.Candidate {
+    .init(id: id, names: [name, "Имя"], isSeries: isSeries, minutes: minutes)
+}
+func match(_ name: String, isSeries: Bool = false, _ minutes: Double, twins: Bool = false, _ found: ImportSyncRule.Candidate...) -> ImportSyncRule.Match {
+    ImportSyncRule.match(name: name, isSeries: isSeries, minutes: minutes, hasNamesakes: twins, among: found)
+}
+expect(match("Amélie & Co.", 100, found("1", "Amelie and co", 101)), .found("1"), "match: case, accents, punctuation")
+expect(match("Second", 100, found("1", "First / Second", 100)), .found("1"), "match: one of several names")
+expect(match("Show", 100, found("1", "Show", isSeries: true, 100)), .missing, "match: a series isn't a film")
+expect(match("Show", 100, found("1", "Showdown", 100)), .missing, "match: only a part of the name")
+expect(match("Remake", 101, found("1", "Remake", 110), found("2", "Remake", 102)), .found("2"), "match: a remake by the length")
+expect(match("Remake", 101, found("1", "Remake", 130)), .unsure, "match: a film of another length")
+expect(match("Remake", 101, found("1", "Remake", 100), found("2", "Remake", 102)), .unsure, "match: two alike")
+expect(match("Show", isSeries: true, 50, found("1", "Show", isSeries: true, 42)), .found("1"), "match: a series' length is an average")
+expect(match("Show", isSeries: true, 50, twins: true, found("1", "Show", isSeries: true, 42)), .unsure, "match: a namesake of another length")
+
+let fourYears = DateInterval(start: date(2023, 1, 1), end: date(2027, 1, 1))
+expect(Recap.bar(.all, fourYears, calendar: utc), .year, "recap: many years are shown by year")
+expect(Recap.bar(.all, DateInterval(start: date(2025, 1, 1), end: date(2027, 1, 1)), calendar: utc), .month, "recap: two years by month")
+expect(Recap.longestDay([date(2026, 1, 1): 90000, date(2026, 1, 2): 7200, date(2026, 1, 3): 3600])?.day, date(2026, 1, 2), "recap: marked in one go is no long day")
+
+// «Name (US)», «Name (2011)».
+expect(MyShowsFile.Name("Маяк (US)"), MyShowsFile.Name("Маяк (US) "), "names: the country in brackets")
+expect([MyShowsFile.Name("Tidewater (US)").base, MyShowsFile.Name("Tidewater (US)").country], ["Tidewater", "США"], "names: the country apart")
+expect(MyShowsFile.Name("Tidewater (2011)").year, 2011, "names: the year apart")
+expect(["Tidewater (OVA)", "Tidewater (ZZ)", "(US)", "Tidewater (Part 2)"].map { MyShowsFile.Name($0).base }, ["Tidewater (OVA)", "Tidewater (ZZ)", "(US)", "Tidewater (Part 2)"], "names: anything else is the name")
+func made(_ id: String, _ year: Int?, _ countries: String...) -> ImportSyncRule.Candidate {
+    .init(id: id, names: ["Tidewater"], isSeries: true, minutes: 40, year: year, countries: countries)
+}
+expect(match("Tidewater (US)", isSeries: true, 50, twins: true, made("1", 2005, "Великобритания"), made("2", 2011, "США", "Канада")), .found("2"), "match: the country tells namesakes")
+expect(match("Tidewater (2011)", isSeries: true, 50, twins: true, made("1", 2005), made("2", 2012)), .found("2"), "match: the year tells namesakes")
+expect(match("Tidewater (US)", isSeries: true, 50, made("1", 2005, "Великобритания")), .unsure, "match: only another country's")
+expect(match("Tidewater (2011)", isSeries: true, 50, made("1", 1980)), .unsure, "match: only another year's")
+expect(match("Tidewater (US)", isSeries: true, 50, made("1", nil)), .found("1"), "match: the page doesn't say, and there's one")
+expect(match("Tidewater (US)", isSeries: true, 50, made("1", nil), made("2", nil)), .unsure, "match: the pages don't say, and there are two")
+func settled(_ name: String, isSeries: Bool = false, _ minutes: Double, twins: Bool = false, _ found: ImportSyncRule.Candidate...) -> Bool {
+    ImportSyncRule.isSettled(name: name, isSeries: isSeries, minutes: minutes, hasNamesakes: twins, among: found)
+}
+expect(settled("Alpha", 100, found("1", "Alpha", 101)), true, "sync: a film of this name and length: the rest isn't opened")
+expect(settled("Alpha", 100, found("1", "Alpha", 130)), false, "sync: another length, looked further")
+expect(settled("Alpha", 0, found("1", "Alpha", 101)), false, "sync: the length isn't known, looked further")
+expect(settled("Alpha", 100, twins: true, found("1", "Alpha", 101)), false, "sync: two of this name in the file, looked further")
+expect(settled("Alpha", isSeries: true, 45, found("1", "Alpha", isSeries: true, 45)), false, "sync: a series may have a namesake")
+expect([settled("Tidewater (US)", isSeries: true, 40, made("1", 2011, "США")), settled("Tidewater (2011)", isSeries: true, 40, made("1", 2011)), settled("Tidewater (US)", isSeries: true, 40, made("1", nil))], [true, true, false], "sync: a series the file tells from its namesakes")
+expect(ImportSyncRule.isOffered(at(20, 812), among: (1 ... 40).map { at(20, $0) }), false, "sync: episodes numbered through all the seasons")
+
+// MARK: One viewing, in the journal and in the file
+
+expect(MyShowsFile.number("1970-01-01"), 0, "days: the first")
+expect(MyShowsFile.number("2026-03-01")! - MyShowsFile.number("2026-02-28")!, 1, "days: no leap year")
+expect(MyShowsFile.number("2024-03-01")! - MyShowsFile.number("2024-02-28")!, 2, "days: a leap year")
+func seen(_ id: String, _ name: String, _ original: String? = nil, series: Bool = true, siteId: String = "", minutes: Double = 0, on lines: (Int, Int)...) -> SameViewing.Title {
+    .init(id: id, isSeries: series, name: name, original: original, siteId: siteId, minutes: minutes, lines: Set(lines.map { .init(item: series ? "1|\($0.0)" : "|", day: $0.1) }))
+}
+expect(SameViewing.titles(journal: [seen("7", "Маяк", "Tidewater", on: (1, 100))], imported: [seen("a", "Tidewater", on: (1, 100))]), ["a": "7"], "same: by the original name")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", "Tidewater", on: (1, 900))], imported: [seen("a", "Tidewater", on: (1, 100))]), ["a": "7"], "same: the title, watched once more later")
+expect([SameViewing.isNear(100, 101), SameViewing.isNear(100, 99), SameViewing.isNear(100, 102)], [true, true, false], "same: a day either way")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", on: (1, 100))], imported: [seen("a", "Whatever", siteId: "7")]), ["a": "7"], "same: by the number on the site")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", on: (1, 100), (2, 101), (3, 102))], imported: [seen("a", "Tidewater", on: (1, 100), (2, 101), (3, 103), (4, 110))]), ["a": "7"], "same: by three episodes on their days")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", on: (1, 100), (2, 101))], imported: [seen("a", "Tidewater", on: (1, 100), (2, 101))]), [:], "same: two episodes aren't enough")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", on: (1, 100), (2, 101), (3, 102))], imported: [seen("a", "Tidewater", on: (1, 100), (2, 101), (3, 102)), seen("b", "Harbour", on: (1, 100), (2, 101))]), [:], "same: two series could be it")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", on: (1, 100), (2, 101), (3, 102)), seen("8", "Порт", on: (1, 100), (2, 101), (3, 102))], imported: [seen("a", "Tidewater", on: (1, 100), (2, 101), (3, 102))]), [:], "same: it could be either of two here")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", "Harbour", on: (1, 100), (2, 101), (3, 102))], imported: [seen("a", "Tidewater", on: (1, 100), (2, 101), (3, 102))]), [:], "same: the original name is another")
+var whole = seen("a", "Tidewater")
+whole.lines = Set((1 ... 60).map { .init(item: "1|\($0)", day: 100) })
+expect(SameViewing.titles(journal: [seen("7", "Маяк", on: (1, 100), (2, 100), (3, 100))], imported: [whole]), [:], "same: seasons marked in one go fit anything")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", minutes: 20, on: (1, 100), (2, 101), (3, 102))], imported: [seen("a", "Tidewater", minutes: 50, on: (1, 100), (2, 101), (3, 102))]), [:], "same: episodes of another length")
+expect(SameViewing.titles(journal: [seen("7", "Кит", "Whale", series: false, minutes: 101, on: (1, 100))], imported: [seen("a", "Whale", series: false, minutes: 100, on: (1, 100))]), ["a": "7"], "same: a film")
+expect(SameViewing.titles(journal: [seen("7", "Кит", "Whale", series: false, minutes: 130, on: (1, 100))], imported: [seen("a", "Whale", series: false, minutes: 100, on: (1, 100))]), [:], "same: a film and its remake")
+expect(SameViewing.titles(journal: [seen("7", "Кит", series: false, minutes: 100, on: (1, 100))], imported: [seen("a", "Whale", series: false, minutes: 100, on: (1, 100))]), [:], "same: a film isn't told by its day and length")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", "Tidewater", on: (1, 100))], imported: [seen("a", "Tidewater", on: (1, 100)), seen("b", "Tidewater (US)", on: (1, 50))]), ["a": "7"], "same: of namesakes, the one watched that day")
+expect(SameViewing.titles(journal: [seen("7", "Маяк", "Tidewater", on: (1, 900))], imported: [seen("a", "Tidewater", on: (1, 100)), seen("b", "Tidewater (US)", on: (1, 50))]), [:], "same: of namesakes, none watched that day")
+
+// Told apart by what the site finds.
+let whaleHere = seen("7", "Кит", series: false, minutes: 100, on: (1, 100))
+let whaleThere = seen("a", "Whale", series: false, minutes: 101, on: (1, 101))
+func entry(_ key: String, _ source: SameViewing.Source, _ day: Int, finished: Bool = true, sent: Bool = false) -> SameViewing.Entry {
+    .init(key: key, source: source, end: Date(timeIntervalSince1970: Double(day) * 86400), finished: finished, isSent: sent)
+}
+expect(SameViewing.once([entry("7|", .site, 100), entry("7|", .file, 109)]), [0], "once: a film nine days apart is one line, the site's")
+expect(SameViewing.once([entry("7|1|2", .file, 109), entry("7|1|2", .site, 100), entry("7|1|3", .file, 109)]), [1, 2], "once: an episode too, the others stay")
+expect(SameViewing.once([entry("7|", .file, 300), entry("7|", .site, 200), entry("7|", .here, 100)]), [2], "once: this app's own first of all")
+expect(SameViewing.once([entry("7|", .file, 100), entry("7|", .file, 300)]), [1], "once: twice in the file, the last")
+expect(SameViewing.once([entry("7|", .here, 100), entry("7|", .here, 300, finished: false)]), [0], "once: watched to the end rather than left later")
+expect(SameViewing.once([entry("7|", .site, 500, sent: true), entry("7|", .file, 100)]), [1], "once: what was sent keeps the file's day")
+expect(SameViewing.once([entry("7|", .site, 500, sent: true)]), [0], "once: sent, and the import deleted since")
+func paged(_ key: String, _ source: SameViewing.Source, _ hasPage: Bool) -> SameViewing.Entry { .init(key: key, source: source, end: .distantPast, hasPage: hasPage) }
+let mixed = [paged("a|", .file, false), paged("7|", .file, true), paged("8|", .site, true), paged("b|1|1", .file, false), paged("9|1|1", .file, true)]
+let shownLines = SameViewing.shown(SameViewing.once(mixed), mixed)
+expect(shownLines, [1, 2, 4], "shown: the imported only with a page")
+expect(HistoryCounts(shownLines.map { .init(titleId: mixed[$0].key, isSeries: $0 == 4, item: "") }).titles, 3, "shown: and counted so")
+let onSite = SameViewing.counted(minutes: 100, stands: entry("7|", .site, 100), plays: [])
+expect([onSite?.end.timeIntervalSince1970, onSite?.seconds], [8_640_000, 6000], "once: in «Итоги» the file's length on the site's day")
+expect(SameViewing.counted(minutes: 100, stands: entry("7|", .here, 100), plays: [(true, 6000)]) == nil, true, "once: watched here, it isn't counted again")
+expect(SameViewing.counted(minutes: 100, stands: entry("7|", .here, 100, finished: false), plays: [(false, 2000)])?.seconds, 4000, "once: the rest of one left half-way")
+
+let fifth = EpisodePlace(season: "1", episode: "5"), sixth = EpisodePlace(season: "1", episode: "6")
+func known(_ isSeries: Bool, _ places: [EpisodePlace?]) -> Bool { ImportSyncRule.isKnownOnSite(isSeries: isSeries, last: isSeries ? sixth : nil, places: places) }
+expect([known(false, []), known(false, [nil])], [false, true], "sync: a film this Mac knows to be on the site")
+expect([known(true, []), known(true, [nil]), known(true, [fifth]), known(true, [fifth, sixth])], [false, false, false, true], "sync: a series, no earlier place")
+let siteNames = [(name: "Ёлка", isSeries: false), (name: "Маяк", isSeries: true)]
+func namesake(_ name: String, _ isSeries: Bool) -> Bool { ImportSyncRule.isNamesake(name, isSeries: isSeries, among: siteNames) }
+expect([namesake("елка", false), namesake("Ёлка", true), namesake("Маяк", true), namesake("Порт", false), namesake("", false)], [true, false, true, false, false], "sync: another version of it is in the list")
+
+// MARK: «История» put right by hand
+
+let edited = Date(timeIntervalSince1970: 1000 * 86400)
+func dayOf(_ number: Int) -> Date { Date(timeIntervalSince1970: Double(number) * 86400) }
+let gone = HistoryEdit.deleted(now: edited)
+expect([gone.hides(.here, dayOf(999)), gone.hides(.site, dayOf(999)), gone.hides(.file, dayOf(999))], [true, true, true], "edit: deleted, no other source shows in its place")
+expect([gone.hides(.site, dayOf(1001)), gone.hides(.file, dayOf(1001))], [true, true], "edit: nor when the site's list or a file comes later")
+expect(gone.hides(.here, dayOf(1001)), false, "edit: watched here once more, it's there")
+expect(gone.moved(.site, dayOf(999)), nil, "edit: deleted has no date")
+let redated = HistoryEdit(madeAt: edited.timeIntervalSince1970, end: dayOf(500).timeIntervalSince1970)
+expect([redated.moved(.here, dayOf(999)), redated.moved(.site, dayOf(1001)), redated.moved(.file, dayOf(999))], [dayOf(500), dayOf(500), dayOf(500)], "edit: the date given, whichever source stands")
+expect(redated.moved(.here, dayOf(1001)), nil, "edit: a later viewing here has its own")
+expect(redated.hides(.here, dayOf(999)), false, "edit: a date hides nothing")
+let again = HistoryEdit.dated(dayOf(600), after: gone, now: dayOf(1002))!
+expect([again.hides(.here, dayOf(999)), again.hides(.file, dayOf(999)), again.hides(.here, dayOf(1001))], [true, true, false], "edit: a later viewing dated, what was deleted stays so")
+expect(again.moved(.here, dayOf(1001)), dayOf(600), "edit: and the later one has the date given")
+expect(HistoryEdit.dated(nil, after: again, now: dayOf(1003))?.hides(.here, dayOf(999)), true, "edit: its date put back, still deleted")
+expect(HistoryEdit.dated(nil, after: redated, now: edited), nil, "edit: the date put back")
+let late = dayOf(1000).addingTimeInterval(20 * 3600)
+expect(HistoryEdit.date(late, hasTime: false, now: dayOf(1100), calendar: gmt), dayOf(1000).addingTimeInterval(12 * 3600), "edit: only the day")
+expect([HistoryEdit.date(late, hasTime: true, now: dayOf(1100)), HistoryEdit.date(dayOf(1200), hasTime: true, now: dayOf(1100))], [late, dayOf(1100)], "edit: the time too, never the future")
+let editsKept = ["7|1|2": redated, "8||": gone]
+expect(try JSONDecoder().decode([String: HistoryEdit].self, from: JSONEncoder().encode(editsKept)), editsKept, "edit: kept in a copy")
+
+// MARK: Two days of one viewing
+
+func twoDays(_ entries: SameViewing.Entry...) -> [DateChoice] { DateChoice.all(entries, calendar: gmt) }
+expect([109, 102, 101, 100, 99, 98].map { twoDays(entry("7|", .site, 100), entry("7|", .file, $0)).count }, [1, 1, 0, 0, 0, 1], "dates: more than a day apart")
+expect(twoDays(entry("7|", .site, 100), entry("7|", .here, 200), entry("7|", .file, 300)), [DateChoice(key: "7|", isHere: true, mine: dayOf(200), file: dayOf(300))], "dates: this app's own first")
+expect(twoDays(entry("7|", .site, 500, sent: true), entry("7|", .file, 100)), [], "dates: the site's day of what was sent says nothing")
+expect(twoDays(entry("7|1|5", .site, 100), entry("7|1|4", .file, 50), entry("7|1|5", .file, 100)), [], "dates: of a series the same episode")
+expect(twoDays(entry("7|", .site, 100)), [], "dates: only one day is known")
+let two = DateChoice(key: "7|", isHere: false, mine: dayOf(100), file: dayOf(109))
+expect(two.state(nil), .open, "dates: nothing decided")
+expect(two.state(gone), nil, "dates: deleted from «История»")
+expect(two.state(redated), .decided(nil), "dates: a date of one's own")
+expect([HistoryEdit.Pick.mine, .file].map { two.state(two.edit($0, now: edited)) }, [.decided(.mine), .decided(.file)], "dates: decided")
+expect([HistoryEdit.Pick.mine, .file].map { two.edit($0, now: edited).moved(.site, dayOf(100)) }, [dayOf(100), dayOf(109)], "dates: «История» goes by what was chosen")
+expect(DateChoice(key: "7|", isHere: false, mine: dayOf(300), file: dayOf(400)).state(two.edit(.file, now: edited)), .decided(.file), "dates: not asked again when a source changes")
+func dated(_ id: String, _ isSeries: Bool, _ name: String, _ state: DateChoice.State) -> ImportChoice.Item {
+    .init(id: "dates|\(id)", isSeries: isSeries, name: name, detail: "", status: "", day: "2025-01-0\(id)", section: .dates, dates: DateChoice(key: id, isHere: false, mine: dayOf(100), file: dayOf(109)), dateState: state)
+}
+var days = ImportChoice([dated("1", true, "Alpha", .open), dated("2", false, "Beta", .open), dated("3", false, "Alphabet", .open), dated("4", false, "Alpha", .decided(.file))])
+expect([days.section == .dates ? 1 : 0, days.count(.dates)], [1, 3], "dates: counted while not decided")
+expect(days.groups.map(\.title), ["Не решено", "Решено"], "dates: the decided stay to be changed")
+expect(days.detail(.dates), "3 · решено 1", "dates: the tab adds up with «Все»")
+expect(ImportChoice([dated("4", false, "Alpha", .decided(.file))]).detail(.dates), "решено 1", "dates: all decided, it says so")
+expect([ReleaseDay.full(dayOf(100), calendar: gmt), ReleaseDay.full(dayOf(0), calendar: gmt)], ["11 апреля 1970", "1 января 1970"], "dates: the year is always there")
+(days.filter, days.query) = (.films, "alpha")
+expect(days.undecided.map(\.key), ["3"], "dates: for all that's shown, and not decided")
+days.setShown(true)
+expect(days.chosen, [], "dates: no ticks")
+expect(ImportChoice([dated("4", false, "Alpha", .decided(.file))]).sections, [.dates], "dates: all decided, the tab stays")
+expect(ImportText.pickAll(3, fromFile: true).hasPrefix("3 записи получат день из файла"), true, "dates: how many change is said")
+
+// MARK: Episodes ticked late
+
+func mark(_ season: Int, _ episode: Int, _ day: Int) -> LateMarks.Mark { .init(place: EpisodePlace(season: season, episode: episode), end: dayOf(day)) }
+func lateGroups(_ file: [LateMarks.Mark], _ site: [LateMarks.Mark], _ rules: [LateMarks.Rule] = []) -> [LateMarks.Group] { LateMarks.groups(file: file, site: site, rules: rules, calendar: gmt) }
+let lateFile = [mark(1, 1, 900), mark(1, 2, 905), mark(2, 3, 910), mark(2, 4, 910)]
+let lateOnes = lateGroups(lateFile, [mark(2, 3, 100)])
+expect(lateOnes, [LateMarks.Group(place: EpisodePlace(season: 2, episode: 3), end: dayOf(100), isAccepted: nil, count: 3, first: dayOf(900), last: dayOf(910))], "late: up to the site's last, itself too, none after")
+expect(lateGroups([mark(1, 1, 99), mark(1, 2, 100), mark(1, 3, 101), mark(1, 4, 102)], [mark(2, 1, 100)]).map(\.count), [1], "late: a day later isn't")
+expect(lateGroups(lateFile, []), [], "late: the site has nothing of it")
+expect([LateMarks.place("1", ""), LateMarks.place("0", "3"), LateMarks.place("1", "·9"), LateMarks.place("2", "3")], [nil, nil, nil, EpisodePlace(season: 2, episode: 3)], "late: specials aren't compared")
+let twoSeasons = lateGroups(lateFile, [mark(2, 9, 905), mark(1, 9, 100)])
+expect(twoSeasons.map(\.count), [2, 2], "late: each by the earliest day it was past by")
+let agreed = LateMarks.decided(lateOnes[0], true, [])
+func lateMove(_ mark: LateMarks.Mark, _ rules: [LateMarks.Rule]) -> Date? { LateMarks.moved(mark.place, mark.end, rules, calendar: gmt) }
+expect(lateFile.map { lateMove($0, agreed) }, [dayOf(100), dayOf(100), dayOf(100), nil], "late: agreed, the site's day")
+expect([lateMove(mark(1, 5, 50), agreed), LateMarks.moved(nil, dayOf(900), agreed)], [nil, nil], "late: one watched before keeps its day, so does a special")
+let refusedLate = LateMarks.decided(lateOnes[0], false, agreed)
+expect([refusedLate.count, lateMove(lateFile[0], refusedLate) == nil ? 1 : 0], [1, 1], "late: another answer replaces the first, the file's days")
+expect(lateGroups(lateFile, [mark(2, 3, 100)], refusedLate).map(\.isAccepted), [false], "late: refused, not asked again")
+expect(lateGroups(lateFile + [mark(1, 7, 950)], [mark(2, 3, 300)], agreed).map(\.isAccepted), [true], "late: imported again, new ones go by the same answer, whatever the site's day is now")
+expect(lateGroups(lateFile + [mark(3, 1, 950)], [mark(3, 1, 400)], agreed).map(\.isAccepted), [true, nil], "late: only what's past the answer is asked about")
+expect(LateMarks.decided(lateOnes[0], nil, agreed), [], "late: taken back")
+expect(try JSONDecoder().decode([LateMarks.Rule].self, from: JSONEncoder().encode(agreed)), agreed, "late: kept")
+let lateTitles = ["7", "8", "9"].map { id in LateTitle(id: id, name: id, path: "", poster: "", file: lateFile.enumerated().map { .init(key: "\(id)|\($0.offset)", mark: $0.element) }, site: [mark(2, 3, 100)]) }
+let allLate = LateTitle.open(lateTitles, [:], [:])
+let oneLate = LateTitle.decided([allLate[0]], true, [:])
+expect(LateTitle.open(lateTitles, oneLate, [:]).map(\.title.id), ["8", "9"], "late: one put right, the rest are still asked about")
+let someLate = LateTitle.decided([allLate[1]], false, oneLate)
+expect(LateTitle.open(lateTitles, someLate, [:]).map(\.title.id), ["9"], "late: one refused, only that one")
+expect(LateTitle.open([lateTitles[0]], [:], ["7|0": redated, "7|1": gone]).map(\.group.count), [1], "late: a date by hand and a deleted line aren't touched")
+let manyLate = (0 ..< 14000).map { mark($0 / 100 + 1, $0 % 100 + 1, 900) }
+let lateStart = Date()
+expect(lateGroups(manyLate, [mark(200, 1, 100)]).map(\.count), [14000], "late: all of a big file")
+expect(manyLate.count { lateMove($0, [.init(season: 200, episode: 1, end: 0, isAccepted: true)]) != nil }, 14000, "late: moved, all of a big file")
+expect(Date().timeIntervalSince(lateStart) < 2, true, "late: 14 000 episodes in no time")
+
+// MARK: Linked by hand
+
+let handLink = ImportLink(titleId: "7", path: "p", poster: "")
+expect(handLink.last(fifth), fifth, "link: the file's episode, while no other is told")
+let renumbered = handLink.with(EpisodePlace(season: 2, episode: 1), for: fifth)
+expect(renumbered.last(fifth), EpisodePlace(season: 2, episode: 1), "link: the site's number of it")
+expect(renumbered.last(EpisodePlace(season: 1, episode: 6)), EpisodePlace(season: 1, episode: 6), "link: a later file went further, it's told anew")
+expect([ImportSyncRule.series(last: renumbered.last(fifth), site: EpisodePlace(season: 2, episode: 3), isOnSite: true), ImportSyncRule.series(last: renumbered.last(fifth), site: fifth, isOnSite: true)], [.already, .behind], "link: never back, by the site's numbers")
+expect(try JSONDecoder().decode(ImportLink.self, from: JSONEncoder().encode(renumbered)), renumbered, "link: kept")
+
+// MARK: What the file has of a title
+
+expect([InFile.ranges([1, 2, 3, 5]), InFile.ranges([4]), InFile.ranges([])], ["1–3, 5", "4", ""], "in file: runs of numbers")
+let mayDay = MyShowsFile.date("2024-05-12"), juneDay = MyShowsFile.date("2024-06-02")
+func seen(_ season: String, _ episode: String, _ day: Date?, _ name: String = "") -> InFile.Episode { .init(season: season, episode: episode, name: name, day: day) }
+let ofSeries = InFile.series([seen("1", "1", mayDay), seen("1", "2", mayDay), seen("2", "1", mayDay), seen("2", "3", juneDay, "Alpha"), seen("1", "", mayDay, "Beta")], minutes: 24)
+expect(ofSeries.summary, "1–2 сезоны, 4 серии, 1 спецвыпуск, по 24 мин · последняя: 2 сезон, 3 серия «Alpha», 2 июня 2024", "in file: a series in short")
+expect(ofSeries.seasons, "1 сезон: 1–2 (2 серии), 12 мая 2024\n2 сезон: 1, 3 (2 серии), 12 мая 2024 – 2 июня 2024\nСпецвыпуски: «Beta»", "in file: season by season, the gaps seen")
+expect(InFile.series([seen("3", "7", nil)], minutes: 0).summary, "3 сезон, 1 серия · последняя: 3 сезон, 7 серия", "in file: a single episode")
+func run(_ season: Int, _ episodes: ClosedRange<Int>) -> [EpisodePlace] { episodes.map { EpisodePlace(season: season, episode: $0) } }
+let ofSite = SiteSeasons(run(1, 1 ... 24))
+expect([ofSite.summary, ofSite.text], ["1 сезон, 24 серии", "1 сезон: 1–24 (24 серии)"], "on site: one season")
+expect(SiteSeasons(run(2, 1 ... 5) + run(1, 1 ... 6)).summary, "1–2 сезоны, 11 серий", "on site: two")
+expect(InFile.sameByOrder(run(1, 1 ... 12) + run(2, 1 ... 12), on: run(1, 1 ... 24)), EpisodePlace(season: 1, episode: 24), "by order: the site numbers them through")
+expect(InFile.sameByOrder(run(1, 1 ... 12) + run(2, 13 ... 20), on: run(1, 1 ... 12) + run(2, 1 ... 12)), EpisodePlace(season: 2, episode: 8), "by order: the file does")
+expect([InFile.sameByOrder(run(1, 2 ... 12), on: run(1, 1 ... 24)), InFile.sameByOrder(run(2, 1 ... 3), on: run(1, 1 ... 24)), InFile.sameByOrder(run(1, 1 ... 12), on: run(1, 1 ... 6)), InFile.sameByOrder([], on: [])], [nil, nil, nil, nil], "by order: gaps, or too few there, no guess")
+expect(try JSONDecoder().decode(SiteSeasons.self, from: JSONEncoder().encode(ofSite)), ofSite, "on site: kept")
+expect(InFile.film(minutes: 102, day: mayDay).summary, "Фильм, 102 мин · просмотрен 12 мая 2024", "in file: a film")
+
+// MARK: Parts of a series
+
+expect(["Имя [ТВ-2]", "Имя [TV 3]", "Имя [тв–1]", "Имя", "Имя [ТВ-3, часть 2]"].map { SeasonCard.read($0).number }, [2, 3, 1, nil, nil], "season card: the mark")
+expect(["Имя [ТВ-2]", "Имя [ТВ-3, часть 2]"].map { SeasonCard.read($0).base }, ["Имя", "Имя"], "season card: the name without it")
+func card(_ id: String, _ name: String) -> SeasonCard.Found { .init(titleId: id, path: "p\(id)", poster: "", name: name, details: "") }
+let seasonCards = [card("1", "Имя"), card("2", "Имя [ТВ-2]"), card("3", "Другое [ТВ-1]"), card("4", "Имя [ТВ-4]"), card("5", "Просто")]
+expect(SeasonCard.groups(seasonCards).map { $0.map(\.titleId) }, [["1", "2", "4"], ["3"]], "season card: of one name, the first may have no mark")
+expect(SeasonCard.groups([card("1", "Имя [ТВ-1]"), card("2", "Имя [ТВ-1]"), card("3", "Имя [ТВ-2]")]).map { $0.map(\.titleId) }, [["3"]], "season card: two of one number, neither")
+expect(SeasonCard.groups([card("1", "Имя"), card("2", "Имя [ТВ-1]")]).map { $0.map(\.titleId) }, [["2"]], "season card: the marked one is surer")
+expect(SeasonCard.of("Alpha", seasonCards, pages: [("2", ["Alpha [TV-2]", "Имя [ТВ-2]"])]).map(\.titleId), ["1", "2", "4"], "season card: known by a page of theirs")
+expect(SeasonCard.of("Alpha", seasonCards, pages: [("5", ["Alpha"])]).count, 0, "season card: another title's page says nothing")
+expect(SeasonCard.pairs(["1", "2", "3"], SeasonCard.groups(seasonCards)[0]).map(\.season), ["1", "2"], "season card: a season without one is left")
+func numbering(_ episodes: ClosedRange<Int>, _ season: Int, _ site: [EpisodePlace]) -> [Int]? { ImportPart.numbering(Array(episodes), season: season, on: site).map { [$0.season, $0.shift] } }
+expect(numbering(1 ... 12, 3, run(1, 1 ... 12)), [1, 0], "part: the card's only season")
+expect(numbering(1 ... 12, 3, run(3, 1 ... 12)), [3, 0], "part: of its own number")
+expect(numbering(13 ... 24, 2, run(1, 1 ... 12)), [1, 12], "part: the file counts through")
+expect(numbering(13 ... 24, 2, run(1, 1 ... 24)), [1, 0], "part: so does the site")
+expect([numbering(1 ... 13, 2, run(1, 1 ... 12)), numbering(1 ... 2, 3, run(1, 1 ... 2) + run(2, 1 ... 2))], [nil, nil], "part: doesn't fit, the person says")
+var secondPart = ImportPart(parent: "s", season: "2", line: nil, name: "Имя [ТВ-2]")
+expect(secondPart.onSite("2", "13").episode, "13", "part: as in the file until the card is read")
+(secondPart.toSeason, secondPart.shift) = (1, 12)
+let partThere = secondPart.onSite("2", "13"), partBack = secondPart.inFile("1", "1"), partSpecial = secondPart.onSite("2", "")
+expect([partThere.season, partThere.episode, partBack.season, partBack.episode, partSpecial.season, partSpecial.episode], ["1", "1", "2", "13", "1", ""], "part: there and back")
+expect(secondPart.numbered(EpisodePlace(season: 1, episode: 12), as: EpisodePlace(season: 1, episode: 10)).shift, 14, "part: numbered anew")
+let filmPart = ImportPart(parent: "s", season: "1", line: "s|1|2", name: "Фильм", minutes: 80)
+expect([ImportPart.of("s|1|2", "s", "1", among: [ImportPart(parent: "s", season: "1", line: nil, name: ""), filmPart])?.isFilm, ImportPart.of("s|2|1", "s", "2", among: [secondPart])?.isFilm, ImportPart.of("s|3|1", "s", "3", among: [secondPart, filmPart])?.isFilm], [true, false, nil], "part: whose an episode is")
+expect([SeasonCard.fits("Имя [ТВ-2]", last: EpisodePlace(season: 1, episode: 12)), SeasonCard.fits("Имя [ТВ-2]", last: EpisodePlace(season: 2, episode: 1)), SeasonCard.fits("Имя [ТВ-1]", last: EpisodePlace(season: 3, episode: 1)), SeasonCard.fits("Имя", last: nil)], [false, true, true, true], "season card: the first season isn't sent to the second's")
+// Two series of the file, one of two seasons on the site.
+let pageOfTwo = run(1, 1 ... 12) + run(2, 1 ... 10)
+let ownFirst = SeasonPick.Season(season: "1", episodes: Array(1 ... 12)), ownSecond = SeasonPick.Season(season: "1", episodes: Array(1 ... 10))
+expect(SeasonPick.initial(ownFirst, on: pageOfTwo, taken: []), 1, "season pick: the same number needn't be asked")
+expect(SeasonPick.initial(ownSecond, on: pageOfTwo, taken: Set(run(1, 1 ... 12))), nil, "season pick: another title has it")
+expect(SeasonPick.likely(ownSecond, on: pageOfTwo, taken: Set(run(1, 1 ... 12))), 2, "season pick: the free one with as many episodes")
+expect(SeasonPick.likely(ownSecond, on: pageOfTwo, taken: Set(run(2, 1 ... 10))), nil, "season pick: no hint at a taken one")
+expect(SeasonPick.initial(.init(season: "2", episodes: Array(1 ... 12)), on: run(1, 1 ... 12), taken: []), 1, "season pick: the only one there")
+expect(SeasonPick.made(["1": 1], [ownFirst], on: pageOfTwo), nil, "season pick: the same, linked as a whole")
+expect(SeasonPick.made(["1": 2], [ownSecond], on: pageOfTwo), [SeasonPick(season: "1", toSeason: 2, shift: 0)], "season pick: another season")
+expect(SeasonPick.made(["1": 1], [ownFirst, .init(season: "3", episodes: [1])], on: pageOfTwo), nil, "season pick: a season the site lacks is no reason to split")
+expect(SeasonPick.made(["1": 1], [ownFirst, .init(season: "2", episodes: [1])], on: pageOfTwo)?.map(\.season), ["1"], "season pick: one left unsaid stays apart")
+expect(SeasonPick.made(["1": 2], [.init(season: "1", episodes: Array(13 ... 22))], on: pageOfTwo), [SeasonPick(season: "1", toSeason: 2, shift: 12)], "season pick: the file counts through")
+expect(SeasonPick.places(Array(1 ... 10), in: 2, on: pageOfTwo).isDisjoint(with: Set(run(1, 1 ... 12))), true, "season pick: two titles don't meet")
+let begun = [(id: "a", name: "Маяк"), (id: "b", name: "Маяк: Буря"), (id: "c", name: "Ток")]
+expect(["Маяк: Буря 2", "Маяк 2", "Маяковский", "Маяк", "Ток 2"].map { SeasonPick.beginning($0, among: begun) }, ["b", "a", nil, nil, nil], "season pick: whose name it goes on from")
+expect(ImportSyncRule.furthest([("a", EpisodePlace(season: 1, episode: 12)), ("b", EpisodePlace(season: 2, episode: 3)), ("c", nil)]), "b", "sync: one page, the furthest goes")
+let firstSeason = EpisodePlace(season: 1, episode: 12), secondSeason = EpisodePlace(season: 2, episode: 3)
+expect([ImportSyncRule.series(last: firstSeason, site: secondSeason, isOnSite: true), ImportSyncRule.series(last: secondSeason, site: firstSeason, isOnSite: true)], [.already, .behind], "sync: an earlier season never moves the page back")
+expect([true, false].map { ImportSyncRule.confirms(.agreed, .behind, seen: nil, now: firstSeason, isOurs: $0) }, [true, false], "sync: on from what was sent of the same page")
+expect([ImportSyncRule.Answer.already, .declined].map { ImportSyncRule.confirms(.agreed, $0, seen: nil, now: firstSeason, isOurs: true) }, [false, false], "sync: but no more than that")
+
+// Each voice-over has its own seasons.
+let voiceNow = Date(timeIntervalSince1970: 1_790_000_000)
+let voiceOffers = ["a", "b", "c", "d"].map { SiteVoices.Offer(key: $0) }
+/// Asks as the app does; `site`: what each has, nil: an error of its own. The keys asked, in order.
+func lookThrough(_ need: SiteVoices.Need, _ offers: [SiteVoices.Offer], _ site: [String: [EpisodePlace]], from start: SiteVoices = SiteVoices(), most: Int = .max) -> (known: SiteVoices, asked: [String]) {
+    var (known, asked, failed): (SiteVoices, [String], Set<String>) = (start, [], [])
+    while asked.count < most, let next = known.next(need, among: offers, failed: failed) {
+        asked.append(next.key)
+        if let places = site[next.key] { known.add(next.key, places, now: voiceNow) } else { failed.insert(next.key) }
+    }
+    return (known, asked)
+}
+let scattered = ["a": run(3, 1 ... 12) + run(4, 1 ... 12), "b": run(2, 1 ... 12), "c": run(1, 1 ... 10), "d": run(1, 1 ... 12)]
+let wanted = EpisodePlace(season: 1, episode: 12)
+let throughAll = lookThrough(.mark(wanted), voiceOffers, scattered)
+expect(throughAll.asked, ["a", "b", "c", "d"], "voices: the episode only in the last one")
+expect(throughAll.known.voice(for: wanted, among: voiceOffers), "d", "voices: the mark goes with the one that has it")
+expect(Set(throughAll.known.places.map(\.season)), [1, 2, 3, 4], "voices: the seasons of all of them")
+expect(lookThrough(.places(Set(run(1, 1 ... 2))), voiceOffers, scattered).asked, ["a", "b", "c"], "voices: no more than needed")
+expect(lookThrough(.season(2), voiceOffers, scattered).asked, ["a", "b"], "voices: until the season is seen")
+expect(lookThrough(.places([]), voiceOffers, scattered).asked, [], "voices: nothing needed, nothing asked")
+let inNone = lookThrough(.mark(EpisodePlace(season: 9, episode: 1)), voiceOffers, scattered)
+expect([inNone.known.isWhole(voiceOffers), inNone.known.voice(for: EpisodePlace(season: 9, episode: 1), among: voiceOffers) == nil], [true, true], "voices: in none of them")
+let cutShort = lookThrough(.mark(wanted), voiceOffers, scattered, most: 2)
+expect([cutShort.known.count(voiceOffers), cutShort.known.isWhole(voiceOffers) ? 1 : 0], [2, 0], "voices: stopped, or refused, in the middle")
+expect(lookThrough(.mark(wanted), voiceOffers, scattered, from: cutShort.known).asked, ["c", "d"], "voices: goes on from there")
+let withError = lookThrough(.mark(wanted), voiceOffers, scattered.filter { $0.key != "b" })
+expect([withError.known.voice(for: wanted, among: voiceOffers) == "d", withError.known.isWhole(voiceOffers)], [true, false], "voices: one gives no answer")
+let closedLast = SiteVoices.ordered([.init(key: "p", isClosed: true), .init(key: "a"), .init(key: "b"), .init(key: "c")], first: ["c", "p"])
+expect(closedLast.map(\.key), ["c", "a", "b", "p"], "voices: the title's own first, the closed last")
+let onlyClosed = lookThrough(.mark(wanted), closedLast, ["p": run(1, 1 ... 12), "a": [], "b": run(1, 1 ... 3), "c": []])
+expect([onlyClosed.known.voice(for: wanted, among: closedLast) == nil, onlyClosed.known.places.contains(wanted)], [true, true], "voices: only in a Premium one: it's there, but can't be marked")
+expect(SiteVoices.ordered(voiceOffers, first: ["c"]).first { throughAll.known.has(EpisodePlace(season: 1, episode: 5), in: $0.key) }?.key, "c", "voices: of those that have it, the title's own")
+expect(throughAll.known.fresh(.season(9), among: voiceOffers, now: voiceNow.addingTimeInterval(90000)), SiteVoices(), "voices: asked anew after a day for what was wanting")
+expect(throughAll.known.fresh(.mark(wanted), among: voiceOffers, now: voiceNow.addingTimeInterval(9_000_000)), throughAll.known, "voices: what was found stays found")
+var gappy = SiteVoices()
+gappy.add("a", run(1, 1 ... 3) + run(1, 5 ... 6), now: voiceNow)
+expect([3, 4, 5, 7].map { gappy.has(EpisodePlace(season: 1, episode: $0), in: "a") }, [true, false, true, false], "voices: a gap stays one")
+expect(try JSONDecoder().decode(SiteVoices.self, from: JSONEncoder().encode(gappy)), gappy, "voices: kept")
+expect([SiteSeasons(run(3, 1 ... 2)).title, SiteSeasons(run(3, 1 ... 2), isWhole: true).title], ["В просмотренных озвучках", "На сайте"], "voices: not all seen is said")
+expect(try JSONDecoder().decode(SiteSeasons.self, from: Data(#"{"seasons":[]}"#.utf8)).isWhole, nil, "voices: what an earlier build kept is read")
+expect([ImportPart.doubt(1, linked: 3, there: [1, 3]) != nil, ImportPart.doubt(1, linked: 3, there: [3, 4]) != nil, ImportPart.doubt(2, linked: 2, there: [1, 2]) != nil], [true, false, false], "voices: a season linked to another number")
+expect(SiteSeasons.out([("1 сезон 2 серия", "26 ноября 2025"), ("2 сезон 1 серия", "1 января 2090"), ("?", "")], now: voiceNow), [1], "voices: the schedule tells what came out")
+
+// Many seasons of the file, one on the site.
+func own(_ season: String, _ episodes: ClosedRange<Int>) -> SeasonPick.Season { .init(season: season, episodes: Array(episodes)) }
+let inOneRun = SeasonPick.run([own("1", 1 ... 32), own("2", 1 ... 21), own("3", 1 ... 18)], on: run(1, 1 ... 71))
+expect(inOneRun?.map(\.shift), [0, -32, -53], "in a row: each season goes on from the last")
+expect(SeasonPick.run([own("1", 1 ... 32), own("2", 33 ... 53)], on: run(1, 1 ... 60))?.map(\.shift), [0, 0], "in a row: the file counts through too")
+expect(SeasonPick.run([own("0", 1 ... 3), own("1", 1 ... 5), own("2", 1 ... 5)], on: run(1, 1 ... 10))?.map(\.season), ["1", "2"], "in a row: specials don't shift it")
+let gapped = SeasonPick.Season(season: "1", episodes: [1, 2, 4])
+expect([SeasonPick.run([own("1", 1 ... 32), own("2", 1 ... 21)], on: run(1, 1 ... 40)), SeasonPick.run([gapped, own("2", 1 ... 2)], on: run(1, 1 ... 9)), SeasonPick.run([own("1", 1 ... 3), own("3", 1 ... 3)], on: run(1, 1 ... 9)),
+        SeasonPick.run([own("1", 1 ... 3), own("2", 1 ... 3)], on: run(1, 1 ... 3) + run(2, 1 ... 3)), SeasonPick.run([own("1", 1 ... 3)], on: run(1, 1 ... 9))].allSatisfy { $0 == nil }, true, "in a row: too many, a gap, a season missing, seasons there, one season: not offered")
+expect(SeasonPick.initial(own("2", 1 ... 21), on: run(1, 1 ... 71), taken: []), nil, "season pick: a later season isn't put on the first episodes by itself")
+expect(numbering(1 ... 21, 2, run(1, 1 ... 71)), nil, "part: nor by the check")
+var rowPart = ImportPart(parent: "s", season: ImportPart.all, line: nil, name: "Имя", toSeason: 1, run: inOneRun)
+expect([rowPart.onSite("2", "1").episode, rowPart.onSite("3", "18").episode, rowPart.onSite("2", "").season], ["33", "71", "1"], "in a row: numbered as on the site")
+expect([rowPart.takes("s|2|1", "2"), rowPart.takes("s|4|1", "4")], [true, false], "in a row: a new season is told anew")
+expect(["s|2|5", "s|2|5#2", "s|1||Имя|два", "t|2|5"].map { ImportPart.origin($0, "s").map { "\($0.season)-\($0.episode)" } }, ["2-5", "2-5", "1-", nil], "in a row: the file's numbers by the key")
+expect(try JSONDecoder().decode(ImportPart.self, from: JSONEncoder().encode(rowPart)), rowPart, "in a row: kept")
+expect(try JSONDecoder().decode(ImportPart.self, from: Data(#"{"parent":"s","season":"2","name":"Имя","toSeason":1,"shift":0}"#.utf8)).run, nil, "in a row: what an earlier build kept is read")
+
+var splitFile = shows
+if let whole = splitFile.titles.first(where: { title in title.isSeries && splitFile.episodes.contains { $0.titleKey == title.key && !$0.episode.isEmpty } }), let one = splitFile.episodes.first(where: { $0.titleKey == whole.key && !$0.episode.isEmpty }) {
+    let before = splitFile
+    let asFilm = ImportPart(parent: whole.key, season: one.season, line: one.key, name: "Фильм", minutes: 80)
+    var asSeason = ImportPart(parent: whole.key, season: one.season, line: nil, name: "Имя [ТВ-9]")
+    asSeason.toSeason = 9
+    splitFile.split([asSeason, asFilm])
+    expect(splitFile.episodes.map(\.key), before.episodes.map(\.key), "split: no line is lost or doubled")
+    expect(splitFile.episodes.filter { $0.titleKey == asFilm.id }.map(\.key), [one.key], "split: the film is that one episode")
+    expect(splitFile.titles.first { $0.key == asFilm.id }.map { "\($0.isSeries) \($0.minutes) \($0.day)" }, "false 80.0 \(one.day)", "split: a film with its own day")
+    expect(splitFile.episodes.contains { $0.titleKey == whole.key && $0.season == one.season }, false, "split: the rest of the season is the season's")
+    expect(splitFile.episodes.filter { $0.titleKey == asSeason.id }.allSatisfy { $0.season == "9" }, true, "split: numbered as on the site")
+    expect(splitFile.episodes.filter { $0.titleKey == whole.key }.count, before.episodes.filter { $0.titleKey == whole.key && $0.season != one.season }.count, "split: other seasons stay")
+    var second = before
+    second.split([asSeason, asFilm])
+    expect(second, splitFile, "split: another import is split the same way")
+} else { expect(false, true, "split: the sample has a series") }
+expect(try JSONDecoder().decode(ImportPart.self, from: JSONEncoder().encode(secondPart)), secondPart, "part: kept")
+
+func compared(_ journal: [SameViewing.Title], _ imported: [SameViewing.Title], _ answers: [String: [String]] = [:]) -> SameViewing.Outcome {
+    SameViewing.compare(journal: journal, imported: imported, answers: answers)
+}
+func ask(_ name: String, series: Bool = false) -> SameViewing.Question { .init(name: name, isSeries: series) }
+let (askWhale, askShark) = (ask("Whale"), ask("Shark"))
+expect(compared([whaleHere], [whaleThere]), .init(same: [:], questions: [askWhale]), "same: two lines until the site answers")
+expect(compared([whaleHere], [whaleThere], [askWhale.key: ["5", "7"]]), .init(same: ["a": "7"]), "same: found by the file's name")
+expect(compared([whaleHere], [whaleThere], [askWhale.key: ["5"]]), .init(), "same: not among the found, and not asked again")
+expect(compared([whaleHere], [whaleThere], [askWhale.key: []]), .init(), "same: nothing found, and not asked again")
+expect(compared([seen("7", "Кит", series: false, minutes: 100, on: (1, 103))], [whaleThere]), .init(), "same: another day isn't asked about")
+expect(compared([seen("7", "Кит", series: false, minutes: 130, on: (1, 100))], [whaleThere]), .init(), "same: another length isn't asked about")
+expect(compared([seen("7", "Кит", series: false, on: (1, 100))], [whaleThere], [askWhale.key: ["7"]]).same, ["a": "7"], "same: a mark without a length")
+expect(compared([seen("7", "Кит", "Orca", series: false, minutes: 100, on: (1, 100))], [whaleThere]), .init(), "same: the original name is known and another")
+expect(compared([seen("7", "Кит", on: (1, 100))], [whaleThere]), .init(), "same: a series isn't a film")
+let sharkThere = seen("b", "Shark", series: false, minutes: 99, on: (1, 100))
+expect(compared([whaleHere], [whaleThere, sharkThere], [askWhale.key: ["7"]]), .init(same: [:], questions: [askShark]), "same: another that day isn't answered yet")
+expect(compared([whaleHere], [whaleThere, sharkThere], [askWhale.key: ["7"], askShark.key: ["8"]]).same, ["a": "7"], "same: the other is something else")
+expect(compared([whaleHere], [whaleThere, sharkThere], [askWhale.key: ["7"], askShark.key: ["7"]]), .init(), "same: both names find it")
+let sharkHere = seen("8", "Акула", series: false, minutes: 100, on: (1, 100))
+expect(compared([whaleHere, sharkHere], [whaleThere], [askWhale.key: ["7", "8"]]), .init(), "same: the name finds two watched that day")
+expect(compared([whaleHere, sharkHere], [whaleThere, sharkThere], [askWhale.key: ["7"], askShark.key: ["8"]]).same, ["a": "7", "b": "8"], "same: two films of a day")
+let wave = [seen("a", "Tidewater (US)", on: (1, 100)), seen("b", "Tidewater", on: (1, 100))]
+expect(compared([seen("7", "Маяк", on: (1, 100))], wave).questions, [ask("Tidewater", series: true)], "same: namesakes are one question")
+expect(compared([seen("7", "Маяк", on: (1, 100))], wave, [ask("Tidewater", series: true).key: ["7"]]), .init(), "same: either of the namesakes")
+expect(compared([seen("7", "Маяк", on: (1, 100))], [wave[0]], [ask("Tidewater", series: true).key: ["7"]]).same, ["a": "7"], "same: a series by one episode")
+expect(SameViewing.answer([.init(id: "1", name: "Кит", isSeries: false), .init(id: "2", name: "Кит", isSeries: true), .init(id: "3", name: "Порт")], isSeries: false), ["1", "3"], "same: the kind asked for, or not said")
+expect(SameViewing.answer([.init(id: "1", name: "Кит", isSeries: false), .init(id: "2", name: "кит", isSeries: false), .init(id: "3", name: "Порт", isSeries: false)], isSeries: false), ["3"], "same: namesakes on the site")
+expect(SameViewing.answer((1 ... 9).map { .init(id: "\($0)", name: "Имя \($0)", isSeries: false) }, isSeries: false), ["1", "2", "3", "4", "5"], "same: the likeliest only")
+
+// The import has a shelf too.
+_ = ["viewings", "select_positions", "shelved_viewings", "shelved_select_positions", "accounts"].map { sql("DELETE FROM \($0)") }
+func bring(_ id: String, _ sync: String) -> [String] {
+    sql("INSERT INTO imported_titles VALUES (?, 1, 'Имя', 'Смотрю', 4.5, 50.0, 3, '', '7', '/a', '/p', ?, '2|4', '3|1')", [id, sync])
+        + sql("INSERT INTO imported_episodes VALUES (?, ?, '3', '1', 'Огонь', '2026-03-01', NULL)", [id + "|3|1", id])
+}
+let importedRow = "SELECT quote(id) || quote(isSeries) || quote(name) || quote(status) || quote(rating) || quote(minutes) || quote(\"left\") || quote(day) || quote(titleId) || quote(path) || quote(poster) || quote(sync) || quote(sitePlace) || quote(keptPlace) FROM imported_titles UNION ALL SELECT quote(id) || quote(title) || quote(season) || quote(episode) || quote(name) || quote(day) || quote(rating) FROM imported_episodes"
+expect(signIn("1") + bring("series|a", "behind"), [], "imports: one account's")
+let firstImport = sql(importedRow)
+expect(firstImport.count, 2, "imports: a title and an episode")
+expect(signIn("2") + sql(importedRow), [], "imports: another account has none of it")
+expect(sql(AccountShelf.othersTitles), ["7"], "imports: what others have isn't forgotten")
+expect(bring("series|a", "left"), [], "imports: the same file for another")
+expect(signIn("1") + sql(importedRow), firstImport, "imports: back, with the answers given")
+expect(signIn("2") + sql("SELECT sync FROM imported_titles"), ["left"], "imports: each its own answers")
+_ = ["imported_titles", "imported_episodes", "shelved_imported_titles", "shelved_imported_episodes", "accounts"].map { sql("DELETE FROM \($0)") }
+expect(bring("series|a", "") + putAway(for: "1") + bring("series|b", "sent") + AccountShelf.claim.flatMap { sql($0.sql, $0.accounts) }, [], "imports: from before accounts, taken")
+expect(sql("SELECT id || sync FROM imported_titles ORDER BY id") + sql("SELECT COUNT(*) FROM shelved_imported_titles"), ["series|a", "series|bsent", "0"], "imports: beside its own")
+
+// Another day for all of a day's episodes.
+expect(HistoryEdit.date(moment(12, 8, 21, 31), on: moment(12, 1), hasTime: true, now: moment(12, 9), calendar: moscow), moment(12, 1, 21, 31), "redate a day: the time stays")
+expect(HistoryEdit.date(moment(12, 8, 21, 31), on: moment(12, 1, 7), hasTime: false, now: moment(12, 9), calendar: moscow), moment(12, 1, 12), "redate a day: noon when it isn't known")
+expect(HistoryEdit.date(moment(12, 8, 21, 31), on: moment(12, 9), hasTime: true, now: moment(12, 9, 10), calendar: moscow), moment(12, 9, 10), "redate a day: not the future")
 
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)
