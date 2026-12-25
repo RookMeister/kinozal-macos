@@ -53,6 +53,12 @@ enum SiteAccount {
         {
             apply(try? database.read { db in try settings(of: owner, db) }, of: owner)
         }
+        // A new database in place of a damaged one is the same account's: else what the site knows wouldn't get into it.
+        if let known = Defaults[.historyAccount] {
+            try? database.write { db in
+                if try active(db) == nil { try run(AccountShelf.activate(known), db) }
+            }
+        }
         guard Defaults[.isLoggedIn], let account = signedIn, account != Defaults[.historyAccount] else { return }
         guard let outcome = try? database.write({ db in try change(to: account, siteList: ids(Defaults[.siteList]), db) }) else { return }
         finish(outcome, account)

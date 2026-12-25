@@ -469,8 +469,8 @@ struct VideoLibApp: App {
     }
 
     /// This Mac's history and places. A file that won't open (damaged, or from a newer version) is put aside as
-    /// «VideoLib-broken-<date>.db» and a fresh one started: only this Mac's places and progress bars are lost, never the
-    /// app. If even that fails (no room on the disk), a temporary one keeps the app going until it quits.
+    /// «VideoLib-broken-<date>.db» and a fresh one started. One that can't be used just now (no room on the disk) stays
+    /// where it is, and a temporary one keeps the app going until it quits. Either way the main window says so.
     private static func openDatabase() -> any DatabaseWriter {
         #if DEBUG
             // A file of its own: eraseDatabaseOnSchemaChange below must never touch the installed app's places (it
@@ -481,18 +481,19 @@ struct VideoLibApp: App {
         #endif
 
         if let path {
-            if let database = try? appDatabase(at: path) { return database }
-
-            if let file = URL(string: path), file.isFileURL {
-                let stamp = Int(Date().timeIntervalSince1970)
-                let aside = file.deletingPathExtension().path + "-broken-\(stamp)"
-                for suffix in ["", "-wal", "-shm"] {
-                    try? FileManager.default.moveItem(at: URL(filePath: file.path + suffix), to: URL(filePath: aside + ".db" + suffix))
+            do {
+                return try appDatabase(at: path)
+            } catch {
+                if HistoryTrouble.needsNew((error as? DatabaseError)?.resultCode.rawValue),
+                   let file = URL(string: path), let aside = HistoryTrouble.putAside(file)
+                {
+                    AppUI.shared.historyTrouble = .replaced(aside)
+                    if let fresh = try? appDatabase(at: path) { return fresh }
                 }
-                if let fresh = try? appDatabase(at: path) { return fresh }
             }
         }
 
+        if AppUI.shared.historyTrouble == nil { AppUI.shared.historyTrouble = .unavailable }
         let temporary = FileManager.default.temporaryDirectory.appending(path: "KinoZal-\(UUID().uuidString).db")
         return try! appDatabase(at: temporary.absoluteString)
     }

@@ -227,6 +227,7 @@ struct ContentView: View {
                 }
             }
         }
+        .modifier(HistoryTroubleAlert())
         .sheet(isPresented: $ui.isDisclaimerPresented) {
             DisclaimerSheetView()
         }

@@ -1,7 +1,7 @@
 import Observation
 
-/// What the menus ask the windows to show: the Settings section to open on
-/// and the disclaimer over the main window (Help → «Отказ от ответственности»).
+/// What the menus ask the windows to show: the Settings section to open on, the disclaimer over the main window
+/// (Help → «Отказ от ответственности») and, at launch, that the history didn't open.
 @Observable
 @MainActor
 final class AppUI {
@@ -9,4 +9,5 @@ final class AppUI {
 
     var settingsSection: SettingsSection = .general
     var isDisclaimerPresented = false
+    var historyTrouble: HistoryTrouble?
 }

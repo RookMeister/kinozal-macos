@@ -494,6 +494,22 @@ expect(sql("SELECT id FROM viewings ORDER BY id"), ["a", "b", "p"], "unclaimed: 
 expect(sql(AccountShelf.unclaimedTitles) + sql("SELECT id FROM accounts ORDER BY id"), ["0", "1", "2"], "unclaimed: nothing left of it")
 expect(signIn("2") + sql("SELECT id FROM viewings"), ["n"], "unclaimed: the other has only its own")
 
+// The history doesn't open at launch: a damaged file is put aside whole, one that can't be used just now is left alone.
+for code: Int32 in [11, 26] { expect(HistoryTrouble.needsNew(code), true, "history: damaged (\(code))") }
+for code: Int32 in [5, 10, 13, 14] { expect(HistoryTrouble.needsNew(code), false, "history: busy, unreadable or no room (\(code))") }
+expect(HistoryTrouble.needsNew(nil), true, "history: not SQLite's error")
+let historyFolder = FileManager.default.temporaryDirectory.appending(path: "КиноЗал тест \(UUID().uuidString)", directoryHint: .isDirectory)
+try FileManager.default.createDirectory(at: historyFolder, withIntermediateDirectories: true)
+let historyFile = historyFolder.appending(path: "VideoLib.db")
+try Data("damaged".utf8).write(to: historyFile)
+try Data("journal".utf8).write(to: historyFolder.appending(path: "VideoLib.db-wal"))
+let putAside = HistoryTrouble.putAside(historyFile, now: Date(timeIntervalSince1970: 1_700_000_000))
+expect(putAside?.lastPathComponent, "VideoLib-broken-1700000000.db", "history: put aside under its date")
+expect(try putAside.map { try String(contentsOf: $0, encoding: .utf8) }, "damaged", "history: as it was")
+expect(try FileManager.default.contentsOfDirectory(atPath: historyFolder.path(percentEncoded: false)).sorted(), ["VideoLib-broken-1700000000.db", "VideoLib-broken-1700000000.db-wal"], "history: with its journal, nothing left in its place")
+expect(HistoryTrouble.putAside(historyFile), nil, "history: nothing to put aside")
+try FileManager.default.removeItem(at: historyFolder)
+
 // Subtitles beside a film.
 let vtt = SubtitleCues("WEBVTT\r\n\r\n00:01.000 --> 00:03.500 line:90%\r\n<i>Привет</i>\r\nмир\r\n\r\n01:00:00.000 --> 01:00:02.000\r\nПока")
 expect(vtt.text(at: 0.5), nil, "subtitles: before the first")
