@@ -23,6 +23,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Release builds with the real feed and key only (AppUpdates): a Debug build, or one made before the feed
         // and key were decided, never asks for updates.
         updaterController = SPUStandardUpdaterController(startingUpdater: AppUpdates.startsUpdater, updaterDelegate: self, userDriverDelegate: self)
+
+        // Every launch looks for a new version, whatever «Как часто» says; that interval goes on from this check.
+        // Sparkle asks for it right after the start, before its own schedule begins, and only with automatic checks on.
+        if AppUpdates.startsUpdater, updaterController.updater.automaticallyChecksForUpdates {
+            updaterController.updater.checkForUpdatesInBackground()
+        }
     }
 
     func applicationDidFinishLaunching(_: Notification) {
