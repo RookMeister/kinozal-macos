@@ -25,7 +25,7 @@ extension MovieSelectionFeature.State {
         guard let details, let selectedActing else { return nil }
         if details.series != nil, selectedEpisode == nil { return nil }
 
-        let downloaded = OfflineTitle.downloaded(titleId: details.movieId.id, acting: selectedActing)
+        let downloaded = OfflineTitle.downloaded(titleId: details.movieId.id, name: details.nameRussian, acting: selectedActing, seasons: details.series == nil ? nil : seasons ?? [])
         let file = downloaded?.file(selectedSeason, selectedEpisode)
         let quality = selectedQuality ?? file.map { file in details.movieId.id.flatMap { Defaults[.titleQualities][$0] } ?? file.quality }
 

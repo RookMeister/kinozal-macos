@@ -30,12 +30,15 @@ extension DownloadData {
         return data
     }
 
+    /// The same for the same file. Apart from each other, or season 1 episode 11 would be season 11 episode 1.
     var notificationId: String {
-        if let season, let episode {
-            "\(details.movieId)\(season.seasonId)\(episode.episodeId)\(acting.translatorId)\(quality)".base64Encoded
-        } else {
-            "\(details.movieId)\(acting.translatorId)\(quality)".base64Encoded
-        }
+        [details.movieId, season?.seasonId ?? "", episode?.episodeId ?? "", acting.translatorId, quality].joined(separator: "|").base64Encoded
+    }
+
+    /// «Скачать сезон» of the same season, whichever of its episodes it's at.
+    func isSeason(of other: DownloadData) -> Bool {
+        all && details.movieId == other.details.movieId && season?.seasonId == other.season?.seasonId
+            && acting.translatorId == other.acting.translatorId && quality == other.quality
     }
 
     var name: String {

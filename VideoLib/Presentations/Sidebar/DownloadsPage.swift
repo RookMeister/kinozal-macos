@@ -5,20 +5,22 @@ import SwiftUI
 struct DownloadsPage: View {
     @Environment(Downloader.self) private var downloader
     @Environment(\.kpMetrics) private var metrics
-    @Default(.finishedDownloads) private var finished
+    @Default(.finishedDownloads) private var allFinished
+
+    private var finished: [FinishedDownload] { allFinished.shown }
 
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: metrics.sectionGap - 6) {
-                KPScreenHeader(title: "Загрузки", subtitle: "Папка «Загрузки › \(Downloader.folderName)»") {
+                KPScreenHeader(title: "Загрузки", subtitle: "Папка «\(downloader.folderName)»\(downloader.isFolderAvailable ? "" : " недоступна")") {
                     Button {
-                        guard let folder = Downloader.folderURL else { return }
-                        let target = FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) ? folder : folder.deletingLastPathComponent()
-                        NSWorkspace.shared.open(target)
+                        downloader.showFolder()
                     } label: {
                         Label("Показать в Finder", systemImage: "folder")
                     }
                     .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                    .disabled(!downloader.isFolderAvailable)
+                    .opacity(downloader.isFolderAvailable ? 1 : 0.45)
                 }
 
                 if !downloader.downloads.isEmpty {
@@ -53,7 +55,7 @@ struct DownloadsPage: View {
             HStack(alignment: .firstTextBaseline) {
                 KPSectionTitle(title: "Загружено", count: finished.count)
                 Spacer()
-                Button("Очистить") { finished = [] }
+                Button("Очистить") { allFinished = allFinished.hiding(Set(finished.map(\.id))) }
                     .buttonStyle(.plain)
                     .font(KP.font(13, .semibold))
                     .foregroundStyle(KP.fg55)
@@ -63,7 +65,7 @@ struct DownloadsPage: View {
             LazyVStack(spacing: 8) {
                 ForEach(finished) { item in
                     FinishedDownloadRow(item: item) {
-                        finished.removeAll { $0.id == item.id }
+                        allFinished = allFinished.hiding([item.id])
                     }
                 }
             }

@@ -24,6 +24,11 @@ struct DownloadSheetView: View {
 
     @State private var isLoginPresented: Bool = false
 
+    private var selection: DownloadData? {
+        guard let details, let selectedActing, let selectedQuality else { return nil }
+        return .init(details: details, acting: selectedActing, season: selectedSeason, episode: selectedEpisode, quality: selectedQuality, subtitles: selectedSubtitles)
+    }
+
     var body: some View {
         VStack(alignment: .center, spacing: 25) {
             VStack(alignment: .center, spacing: 5) {
@@ -101,19 +106,17 @@ struct DownloadSheetView: View {
     private var actions: some View {
         VStack(alignment: .center, spacing: 10) {
             Button {
-                if let details, let selectedActing, let selectedQuality {
-                    downloader.download(.init(details: details, acting: selectedActing, season: selectedSeason, episode: selectedEpisode, quality: selectedQuality, subtitles: selectedSubtitles))
+                if let selection {
+                    downloader.download(selection)
                     // A film has nothing more to pick: the window goes.
-                    if details.series == nil { dismiss() }
+                    if selection.details.series == nil { dismiss() }
                 }
             } label: {
                 Text("key.download")
             }
             .buttonStyle(KPSheetButtonStyle(primary: true, enabled: selectedQuality != nil))
             .disabled(selectedQuality == nil
-                || downloader.downloads.contains(where: {
-                    $0.data.notificationId == "\(details?.movieId ?? "")\(selectedSeason?.seasonId ?? "")\(selectedEpisode?.episodeId ?? "")\(selectedActing?.translatorId ?? "")\(selectedQuality ?? "")".base64Encoded || $0.data.notificationId == "\(details?.movieId ?? "")\(selectedSeason?.seasonId ?? "")\(selectedActing?.translatorId ?? "")\(selectedQuality ?? "")".base64Encoded
-                }))
+                || downloader.downloads.contains { $0.data.notificationId == selection?.notificationId })
 
             if NSWorkspace.shared.urlForApplication(toOpen: ExternalDownloaders.folx.url) != nil {
                 Button {
@@ -174,9 +177,7 @@ struct DownloadSheetView: View {
                 }
                 .buttonStyle(KPSheetButtonStyle(primary: true, enabled: selectedQuality != nil))
                 .disabled(selectedQuality == nil
-                    || downloader.downloads.contains(where: {
-                        $0.data.notificationId == "\(details.movieId)\(selectedSeason?.seasonId ?? "")\(selectedActing?.translatorId ?? "")\(selectedQuality ?? "")".base64Encoded
-                    }))
+                    || downloader.downloads.contains { download in selection.map(download.data.isSeason) ?? false })
             }
 
             Button {
