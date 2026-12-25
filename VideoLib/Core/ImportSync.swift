@@ -754,9 +754,11 @@ final class ImportSync {
 
     private static func candidate(_ page: MovieDetailed) -> ImportSyncRule.Candidate? {
         guard let id = page.movieId.id, page.available, !page.comingSoon else { return nil }
+        let year: Int? = page.year.flatMap { $0.firstMatch(of: #/(19|20)\d\d/#) }.flatMap { Int($0.output.0) }
+        let countries: [String] = page.countries?.map(\.name) ?? []
         return .init(
             id: id, names: [page.nameOriginal, page.nameRussian], isSeries: page.series != nil, minutes: page.duration.map(Double.init),
-            year: page.year.flatMap { $0.firstMatch(of: #/(19|20)\d\d/#) }.flatMap { Int($0.output.0) }, countries: page.countries?.map(\.name) ?? []
+            year: year, countries: countries
         )
     }
 

@@ -194,7 +194,7 @@ enum ImportedHistory {
             let last = title.isSeries ? ImportSyncRule.last(lines.map { ($0.season, $0.episode) }) : nil
             let day = days[title.id] ?? ""
             let site = text(ImportSync.place(title.sitePlace))
-            let detail = switch section {
+            let detail: String = switch section {
             case .add: [text(last), MyShowsFile.date(day).map { ReleaseDay.full($0) }, lacks == 0 ? "в КиноЗале уже есть" : nil].compactMap { $0 }.joined(separator: " · ")
             case .behind: "На сайте: \(site ?? "неизвестно") · в MyShows: \(text(last) ?? "неизвестно")" + (lacks == 0 ? " · в КиноЗале уже есть" : "")
             // By name, which it is that the site lacks.
@@ -212,24 +212,31 @@ enum ImportedHistory {
             case .dates: ""
             case .sent: sentDetail(title, records[title.id], outcomes[title.id], last: text(last))
             }
-            // Apart from the item: all in one, the compiler may give up on it.
-            let isPart = parts[title.id] != nil
-            let isUnmatched = section == .missing || section == .skipped
-            let seasons: [(part: ImportPart, link: ImportLink)] = isPart ? [] : ImportSync.pairs(title, lines, cards[title.id] ?? [])
+            // One by one, with their types: all in one, the compiler may give up on the item.
+            let part: ImportPart? = parts[title.id]
+            let isWhole: Bool = title.isSeries && part == nil
+            let isUnmatched: Bool = section == .missing || section == .skipped
+            let seasons: [(part: ImportPart, link: ImportLink)] = part == nil ? ImportSync.pairs(title, lines, cards[title.id] ?? []) : []
             // Where all is well with the only season, there's nothing to put right.
             let pairs: [String] = isUnmatched || seasons.count > 1 ? seasons.map { "\($0.part.season) сезон → \($0.part.name)" } : []
-            let series: String? = parts[title.id].flatMap { $0.isFilm ? nil : $0.parent }
-            let counted: String? = parts[title.id]?.isFilm == true ? nil : progress[parts[title.id]?.parent ?? title.id]?.text
-            return .init(id: title.id, isSeries: title.isSeries, name: title.name, detail: detail, status: title.status, day: day, section: section,
-                         outcome: outcomes[title.id]?.outcome, at: records[title.id]?.at ?? 0, path: title.path, poster: title.poster, isKept: section == .settled && state == .declined,
-                         isLinked: links[title.id] != nil, lacksEpisode: title.isSeries && state == .noEpisode && !title.path.isEmpty,
-                         inFile: isUnmatched ? inFile(title, lines) : nil,
-                         part: parts[title.id].map { origin($0, names[$0.parent] ?? "", own[title.id]?.first) },
-                         pairs: pairs, series: series, progress: counted,
-                         beginning: title.isSeries && !isPart && isUnmatched ? SeasonPick.beginning(title.name, among: found) : nil,
-                         isWhole: title.isSeries && !isPart,
-                         isApart: title.isSeries && !isPart && Set(lines.map(\.season)).count > 1 && marked.contains(title.titleId),
-                         onSite: title.isSeries && isUnmatched ? onPages[title.titleId] : nil)
+            let partOf: String? = part.map { origin($0, names[$0.parent] ?? "", lines.first) }
+            let isFilmPart: Bool = part?.isFilm == true
+            let series: String? = isFilmPart ? nil : part?.parent
+            let linked: String? = isFilmPart ? nil : progress[series ?? title.id]?.text
+            let fileHas: InFile? = isUnmatched ? inFile(title, lines) : nil
+            let beginning: String? = isWhole && isUnmatched ? SeasonPick.beginning(title.name, among: found) : nil
+            let isApart: Bool = isWhole && marked.contains(title.titleId) && Set(lines.map(\.season)).count > 1
+            let siteHas: SiteSeasons? = title.isSeries && isUnmatched ? onPages[title.titleId] : nil
+            let outcome: SentImport.Outcome? = outcomes[title.id]?.outcome
+            let sentAt: Double = records[title.id]?.at ?? 0
+            let isKept: Bool = section == .settled && state == .declined
+            let isLinked: Bool = links[title.id] != nil
+            let lacksEpisode: Bool = title.isSeries && state == .noEpisode && !title.path.isEmpty
+            return ImportChoice.Item(
+                id: title.id, isSeries: title.isSeries, name: title.name, detail: detail, status: title.status, day: day, section: section,
+                outcome: outcome, at: sentAt, path: title.path, poster: title.poster, isKept: isKept, isLinked: isLinked, lacksEpisode: lacksEpisode,
+                inFile: fileHas, part: partOf, pairs: pairs, series: series, progress: linked, beginning: beginning, isWhole: isWhole, isApart: isApart, onSite: siteHas
+            )
         }
         return ImportChoice(items, chosen: picked, sending: picked)
     }

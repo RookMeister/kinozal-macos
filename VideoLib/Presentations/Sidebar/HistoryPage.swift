@@ -122,25 +122,31 @@ struct HistoryPage: View {
             }
         }
         .kpScreenBackground()
-        .background { watcher }
+        .background { journalWatcher }
+        .background { settingsWatcher }
         .onChange(of: account, initial: true) { list.use(account) }
         .task(id: Ask(filter: filter, query: list.query, version: version)) { await show() }
         .task(id: changes) { await load() }
         .task(id: content.map { !$0.questions.isEmpty } ?? false) { await ImportedNames.load { content?.questions ?? [] } }
     }
 
-    private var watcher: some View {
+    // Two short chains: one long one takes the compiler seconds.
+    private var journalWatcher: some View {
         Color.clear
             .onChange(of: viewings) { changes += 1 }
             .onChange(of: titles) { changes += 1 }
             .onChange(of: episodes) { changes += 1 }
             .onChange(of: originals) { changes += 1 }
+            .onChange(of: siteList) { changes += 1 }
+    }
+
+    private var settingsWatcher: some View {
+        Color.clear
             .onChange(of: answers) { changes += 1 }
             .onChange(of: synced) { changes += 1 }
             .onChange(of: added) { changes += 1 }
             .onChange(of: edits) { changes += 1 }
             .onChange(of: lateRules) { changes += 1 }
-            .onChange(of: siteList) { changes += 1 }
     }
 
     private func load() async {
