@@ -18,7 +18,7 @@ struct LocalWatched: Equatable, Sendable {
     /// By title number: its episodes played to the end here.
     var episodes: [String: Set<Mark>] = [:]
     /// By title number: the episode a series was last played at here (those before it, in its voice-over, count as
-    /// watched). Only really played: one marked by hand says nothing of the others.
+    /// watched). Only really played: one marked by hand or opened for a moment says nothing of the others.
     var lastPlayed: [String: Mark] = [:]
     /// By title number: its episodes whose tick was taken off, in every voice-over. They stay so whatever is played after
     /// them, until played to the end or marked again.
@@ -81,6 +81,8 @@ struct LocalWatched: Equatable, Sendable {
         var isFromSite = false
         /// Only where it was left (`Viewing.Source.place`).
         var isOnlyPlace = false
+        /// Opened for less than `ViewingRule.least`, a mere look (`Viewing.isLook`).
+        var isLook = false
         /// Marked by hand, not played.
         var isByHand = false
         /// Not a viewing: the episode's tick was taken off (`Viewing.isUntick`).
@@ -104,7 +106,7 @@ struct LocalWatched: Equatable, Sendable {
             // The journal's own stay through a title taken off the lists; what's from before it doesn't.
             let own = all.filter { $0.isOnlyPlace ? $0.isPlayed : !$0.isFromSite }
             for mark in own.filter(\.finished).compactMap(mark) { watched.episodes[id, default: []].insert(mark) }
-            let last = own.filter { $0.endedAt > 0 && !$0.isByHand }.max { $0.endedAt < $1.endedAt }
+            let last = own.filter { $0.endedAt > 0 && !$0.isByHand && !$0.isLook }.max { $0.endedAt < $1.endedAt }
             watched.lastPlayed[id] = last.flatMap(mark)
         }
         return watched

@@ -45,6 +45,8 @@ struct Viewing: Identifiable, Hashable, Sendable, Codable {
 
 extension Viewing {
     var isSeries: Bool { !episode.isEmpty }
+    /// Opened only for a moment (see `ViewingRule.Step.glance`): where it was left is kept, but it isn't watched.
+    var isLook: Bool { source == .place && !finished && position < ViewingRule.least }
     /// Not a viewing: it only says that this episode's tick was taken off by hand (see `ViewingLog.mark`). Deleted, so
     /// nothing shows or counts it.
     var isUntick: Bool { isDeleted && source == .manual && !finished && isSeries }

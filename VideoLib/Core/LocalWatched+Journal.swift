@@ -37,8 +37,8 @@ extension LocalWatched.Line {
         self.init(
             titleId: viewing.titleId, season: viewing.season, episode: viewing.episode, acting: viewing.acting, voice: viewing.voice,
             endedAt: viewing.endedAt, finished: viewing.finished, isFromSite: viewing.source == .site,
-            isOnlyPlace: viewing.source == .place, isByHand: viewing.source == .manual, isUntick: viewing.isUntick,
-            isPlayed: viewing.isPlayed(forgotten)
+            isOnlyPlace: viewing.source == .place, isLook: viewing.isLook, isByHand: viewing.source == .manual,
+            isUntick: viewing.isUntick, isPlayed: viewing.isPlayed(forgotten)
         )
     }
 }
