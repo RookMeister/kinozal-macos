@@ -319,9 +319,10 @@ struct DetailsComponentView: View {
 
     @ViewBuilder
     private func actions(_ details: MovieDetailed) -> some View {
-        if details.available, store.selection?.hasNothingToPlay == true {
-            // The last episode out is watched: until the next one its cards are enough.
-            EmptyView()
+        if details.available, let next = store.selection?.nextEpisodeNote {
+            // The last episode out is watched: nothing to press until the next one, its cards still play.
+            inactiveAction(next.text, icon: "clock")
+                .help(next.hint)
         } else if details.available {
             Button {
                 play()
@@ -365,16 +366,7 @@ struct DetailsComponentView: View {
             // «Выйдет 12 декабря 2026»: when, if the site says.
             let day = details.releaseDate.flatMap { $0.isEmpty ? nil : $0.replacing(#/\s*(г\.?|года)$/#, with: "") }
             let soon = day.map { "Выйдет \($0)" } ?? "Скоро на сайте"
-            Label {
-                Text(verbatim: details.comingSoon ? soon : "Пока недоступно")
-            } icon: {
-                Image(systemName: details.comingSoon ? "clock" : "network.slash")
-            }
-            .font(KP.font(metrics.controlFont, .semibold))
-            .foregroundStyle(KP.fg55)
-            .padding(.horizontal, metrics.controlPadding)
-            .frame(height: metrics.control)
-            .background(Capsule().fill(KP.chip))
+            inactiveAction(details.comingSoon ? soon : "Пока недоступно", icon: details.comingSoon ? "clock" : "network.slash")
 
             if details.comingSoon {
                 let reminding = reminders.contains { $0.id == store.id }
@@ -441,6 +433,20 @@ struct DetailsComponentView: View {
             .accessibilityLabel(Text(verbatim: "Скачать"))
         }
 
+    }
+
+    /// In «Смотреть»'s place when there's nothing to press: a dim capsule of the same size that says why.
+    private func inactiveAction(_ text: String, icon: String) -> some View {
+        Label {
+            Text(verbatim: text)
+        } icon: {
+            Image(systemName: icon)
+        }
+        .font(KP.font(metrics.controlFont, .semibold))
+        .foregroundStyle(KP.fg55)
+        .padding(.horizontal, metrics.controlPadding)
+        .frame(height: metrics.control)
+        .background(Capsule().fill(KP.chip))
     }
 
     /// «В закладки»: the folders, those it's in ticked (a press puts it in or takes it out), and a new one.
