@@ -330,6 +330,15 @@ expect((1 ... 11).filter { isWatched(playedThenMarked, at(1, $0)) }, [1, 2, 3, 4
 let markedThenPlayed = LocalWatched.from([markLine(10, 100), seenLine(1, 10, 200, false)])
 expect(isWatched(markedThenPlayed, at(1, 9)), true, "by hand: then really played")
 
+// Opened for a moment: not the last played.
+var lookLine = seenLine(1, 20, 200, false)
+lookLine.isOnlyPlace = true
+lookLine.isLook = true
+expect((1 ... 20).contains { isWatched(LocalWatched.from([lookLine]), at(1, $0)) }, false, "look: ticks nothing")
+let looked = LocalWatched.from([seenLine(1, 5, 100, true), lookLine])
+expect((1 ... 20).filter { isWatched(looked, at(1, $0)) }, [1, 2, 3, 4, 5], "look: the one played before it stays the last")
+expect(isWatched(LocalWatched.from([seenLine(1, 5, 100, true), seenLine(1, 20, 200, false)]), at(1, 19)), true, "look: played on, it's the last")
+
 // A tick taken off stays off.
 let third = LocalWatched.from([seenLine(1, 5, 100, true), untickLine(3, 200)])
 expect((1 ... 6).filter { isWatched(third, at(1, $0)) }, [1, 2, 4, 5], "untick: only that one, before the last played")
