@@ -15,6 +15,8 @@ struct ContentView: View {
     @State private var history = KPWatchHistory()
 
     @Default(.isLoggedIn) private var isLoggedIn
+    @Default(.isUserPremium) private var isUserPremium
+    @Default(.premiumGate) private var premiumGate
     @Default(.mirror) private var mirror
     @Default(.airingDayNotifications) private var airingDayNotifications
 
@@ -92,7 +94,13 @@ struct ContentView: View {
                         .kpHiddenToolbarBackground()
                     }
             } destination: { pathStore in
-                PathView(store: pathStore)
+                Group {
+                    if isPremiumGateShown {
+                        premiumGateView
+                    } else {
+                        PathView(store: pathStore)
+                    }
+                }
                     // The stack doesn't hand its environment down to the pages pushed on it: without this, links on a
                     // title's page (the franchise, the cast) open nothing.
                     .environment(\.kpNavigate, navigate)
@@ -166,6 +174,15 @@ struct ContentView: View {
         .onChange(of: isLoggedIn) {
             store.send(.loggedInChanged(isLoggedIn))
         }
+        // Any page of the site says how much premium is left: when that no longer fits, it's checked. The player has its
+        // own window, so what's playing goes on.
+        .onChange(of: isUserPremium) { _, days in
+            if isLoggedIn, (days != nil) != (premiumGate == .open) { store.send(.checkPremium) }
+        }
+        // Back from the site, where it may have been bought.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if isPremiumGateShown { store.send(.checkPremium) }
+        }
         .sheet(item: $store.scope(state: \.destination?.signIn, action: \.destination.signIn)) { store in
             SignInSheetView(store: store)
         }
@@ -226,11 +243,23 @@ struct ContentView: View {
         }
     }
 
+    private var isPremiumGateShown: Bool {
+        isLoggedIn && SiteAddress.isConfigured(mirror) && premiumGate != .open
+    }
+
+    private var premiumGateView: some View {
+        PremiumGateView(gate: premiumGate, isChecking: store.isCheckingPremium, error: store.premiumError) {
+            store.send(.checkPremium)
+        }
+    }
+
     @ViewBuilder
     private func root(for tab: Tabs) -> some View {
         // Signed out (as the settings say, the site isn't asked): the site's sections only ask to sign in.
         if !isLoggedIn, SiteAddress.isConfigured(mirror), tab.needsSite {
             KPErrorView(message: "Войдите в аккаунт", signIn: true) {}
+        } else if isPremiumGateShown, tab.needsSite {
+            premiumGateView
         } else {
             page(for: tab)
         }

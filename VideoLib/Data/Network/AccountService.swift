@@ -24,6 +24,8 @@ enum AccountService {
     case getVersion
     /// The account's public page (`user/<id>/`): the nickname and the avatar.
     case getProfile(userId: String)
+    /// The home page, for the premium in its header.
+    case getPremium
 }
 
 extension AccountService: URLRequestConvertible {
@@ -49,7 +51,7 @@ extension AccountService: URLRequestConvertible {
             "engine/ajax/cdn_saves_view.php"
         case .removeWatchingItem:
             "engine/ajax/cdn_saves_remove.php"
-        case .getSeriesUpdates:
+        case .getSeriesUpdates, .getPremium:
             ""
         case .getBookmarks:
             "favorites/"
@@ -123,6 +125,10 @@ extension AccountService: URLRequestConvertible {
             return try URLEncoding.httpBody.encode(request, with: ["from_cat_id": fromCatId, "to_cat_id": toCatId, "items": movies, "action": "change_items_cat"])
         case let .reorderBookmarksCategories(newOrder):
             return try URLEncoding.httpBody.encode(request, with: ["cats": newOrder.map(\.bookmarkId), "action": "sort_cats"])
+        case .getPremium:
+            // Just paid: not the page from before.
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            return request
         default:
             return request
         }

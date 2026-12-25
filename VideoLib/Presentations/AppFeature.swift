@@ -37,6 +37,9 @@ struct AppFeature {
 
         var isSignOutPresented = false
         var isPremiumPresented = false
+        var isCheckingPremium = false
+        /// Why the last check of the premium didn't work out.
+        var premiumError: String?
 
         @Presents var destination: Destination.State?
         @Presents var alert: AlertState<Action.Alert>?
@@ -66,17 +69,21 @@ struct AppFeature {
         case signOutConfirmed
         case loggedOut(Result<Bool, any Error>)
         case loggedInChanged(Bool)
+        case checkPremium
+        case premiumChecked(Result<PremiumMark, any Error>)
         case destination(PresentationAction<Destination.Action>)
         case alert(PresentationAction<Alert>)
 
         enum Alert: Equatable {}
     }
 
-    private enum CancelID { case journal }
+    private enum CancelID { case journal, premium }
 
     @Dependency(\.appRouter) private var appRouter
     @Dependency(\.getVersionUseCase) private var getVersionUseCase
     @Dependency(\.logoutUseCase) private var logoutUseCase
+    @Dependency(\.getPremiumUseCase) private var getPremiumUseCase
+    @Dependency(\.date.now) private var now
 
     var body: some ReducerOf<Self> {
         BindingReducer()
@@ -200,6 +207,7 @@ struct AppFeature {
 
                 return .merge(
                     .send(.upcoming(.start)),
+                    .send(.checkPremium),
                     .run { send in
                         for await route in appRouter.routes() {
                             await send(.routeReceived(route))
@@ -301,9 +309,54 @@ struct AppFeature {
                 // Signed in or out: Home's banner, rows and «Продолжить просмотр» are different now (the site may
                 // show some title pages to signed-in viewers only).
                 // Signed out, the site isn't asked: its sections only ask to sign in.
-                guard isLoggedIn else { return .send(.upcoming(.planAiringDays([]))) }
+                state.isCheckingPremium = false
+                state.premiumError = nil
+                guard isLoggedIn else { return .merge(.cancel(id: CancelID.premium), .send(.upcoming(.planAiringDays([])))) }
 
-                return .merge(.send(.home(.reload)), .send(.upcoming(.planAiringDays([]))))
+                return .merge(
+                    .concatenate(.cancel(id: CancelID.premium), .send(.checkPremium)),
+                    .send(.home(.reload)),
+                    .send(.upcoming(.planAiringDays([])))
+                )
+
+            // Signed in again over an account already signed in: it may be another one.
+            case .destination(.presented(.signIn(.signedIn(.success)))):
+                guard Defaults[.isLoggedIn] else { return .none }
+
+                Defaults[.premiumPaidUntil] = nil
+                Defaults[.premiumGate] = .unchecked
+                state.isCheckingPremium = false
+
+                return .concatenate(.cancel(id: CancelID.premium), .send(.checkPremium))
+
+            case .checkPremium:
+                guard Defaults[.isLoggedIn], SiteAddress.isConfigured, !state.isCheckingPremium else { return .none }
+
+                state.isCheckingPremium = true
+                state.premiumError = nil
+
+                return .run { send in
+                    let result = await Result { try await getPremiumUseCase() }
+
+                    await send(.premiumChecked(result), animation: .easeInOut)
+                }
+                .cancellable(id: CancelID.premium, cancelInFlight: true)
+
+            case let .premiumChecked(.success(mark)):
+                state.isCheckingPremium = false
+                Defaults[.premiumGate] = PremiumRule.gate(Defaults[.premiumGate], mark, paidUntil: Defaults[.premiumPaidUntil], now: now)
+                if case let .days(days) = mark {
+                    Defaults[.premiumPaidUntil] = PremiumRule.paidUntil(days: days, now: now)
+                }
+
+                return .none
+
+            // No answer isn't «no premium»: whoever was let in stays in.
+            case let .premiumChecked(.failure(error)):
+                state.isCheckingPremium = false
+                state.premiumError = error.kpMessage
+
+                return .none
 
             case .destination(.presented(.signIn(.delegate(.showRestore)))):
                 state.destination = .restore(RestoreFeature.State())

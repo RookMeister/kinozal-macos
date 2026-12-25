@@ -403,6 +403,19 @@ expect(LocalWatched.from([WatchedLine(titleId: "9", endedAt: 100, finished: fals
 expect(LocalWatched.from([WatchedLine(titleId: "9", endedAt: 100, finished: true, isOnlyPlace: true)]).films, [], "film: only a place")
 expect(ended.films, [], "film: a series isn't one")
 
+// Premium: closed only when the site has said there's none.
+func gate(_ current: PremiumGate, _ mark: PremiumMark, daysLeft: Int? = nil) -> PremiumGate {
+    PremiumRule.gate(current, mark, paidUntil: daysLeft.map { PremiumRule.paidUntil(days: $0, now: today) }, now: today)
+}
+expect(gate(.unchecked, .days(30)), .open, "premium: signed in with it")
+expect(gate(.unchecked, .absent), .missing, "premium: signed in without it")
+expect(gate(.missing, .days(1)), .open, "premium: bought")
+expect(gate(.missing, .absent, daysLeft: 20), .missing, "premium: still none")
+expect(gate(.open, .absent), .missing, "premium: none, signed in before the check")
+expect(gate(.open, .absent, daysLeft: 0), .missing, "premium: ended")
+expect(gate(.open, .absent, daysLeft: 1), .missing, "premium: ends within a day")
+expect(gate(.open, .absent, daysLeft: 20), .open, "premium: gone too early, the page has changed")
+
 // Subtitles beside a film.
 let vtt = SubtitleCues("WEBVTT\r\n\r\n00:01.000 --> 00:03.500 line:90%\r\n<i>Привет</i>\r\nмир\r\n\r\n01:00:00.000 --> 01:00:02.000\r\nПока")
 expect(vtt.text(at: 0.5), nil, "subtitles: before the first")
