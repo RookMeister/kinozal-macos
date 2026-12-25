@@ -20,8 +20,13 @@ class CookiesManager {
             for await _ in notificationCenter.notifications(named: .NSHTTPCookieManagerCookiesChanged, object: HTTPCookieStorage.shared) {
                 guard HTTPCookieStorage.shared.cookies(for: Defaults[.mirror]) != nil else { continue }
 
-                if Self.hasAccountCookies(for: Defaults[.mirror]) {
-                    if !Defaults[.isLoggedIn] {
+                if Self.hasAccountCookies(for: Defaults[.mirror]), let account = SiteAccount.signedIn {
+                    let last = Defaults[.historyAccount]
+                    // Its own task: another address being set meanwhile doesn't cut it short.
+                    await Task { await SiteAccount.enter(account) }.value
+                    // Signed out, or in to another, since: that one comes next.
+                    guard SiteAccount.signedIn == account else { continue }
+                    if !Defaults[.isLoggedIn] || (last ?? account) != account {
                         // Closed before it's signed in: the site's sections don't show for a moment before the check.
                         Defaults[.premiumPaidUntil] = nil
                         Defaults[.premiumGate] = .unchecked
@@ -38,7 +43,7 @@ class CookiesManager {
     /// Whether the site has signed an account in at this address: it leaves the account's two cookies.
     nonisolated static func hasAccountCookies(for mirror: URL) -> Bool {
         let cookies = HTTPCookieStorage.shared.cookies(for: mirror) ?? []
-        return cookies.contains { $0.name == "dle_user_id" } && cookies.contains { $0.name == "dle_password" }
+        return SiteAccount.signedIn(at: mirror) != nil && cookies.contains { $0.name == "dle_password" }
     }
 
     func setMirror(_ mirror: URL) {

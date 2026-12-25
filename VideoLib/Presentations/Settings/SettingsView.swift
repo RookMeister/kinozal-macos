@@ -1,3 +1,4 @@
+import Defaults
 import Sparkle
 import SwiftUI
 
@@ -7,6 +8,8 @@ struct SettingsView: View {
     let updater: SPUUpdater
 
     @Bindable private var ui = AppUI.shared
+    @Default(.isLoggedIn) private var isLoggedIn
+    @Default(.historyAccount) private var historyAccount
 
     var body: some View {
         settingsBody.kpFocusRingOnTab()
@@ -68,6 +71,12 @@ struct SettingsView: View {
         .padding(.leading, 4)
     }
 
+    private var signedOut: some View {
+        SettingsGroup(title: "Подключение") {
+            SettingsRow(title: "Вход не выполнен", subtitle: "MyShows подключается отдельно для каждого аккаунта сайта. Сначала войдите в свой") { EmptyView() }
+        }
+    }
+
     @ViewBuilder
     private var content: some View {
         switch ui.settingsSection {
@@ -78,11 +87,16 @@ struct SettingsView: View {
         case .downloads:
             DownloadsSettings()
         case .myShows:
-            MyShowsSettings()
+            // Each account has a connection of its own.
+            if isLoggedIn {
+                MyShowsSettings().id(historyAccount)
+            } else {
+                signedOut
+            }
         case .updates:
             UpdatesSettings(updater: updater)
         case .data:
-            DataSettings()
+            DataSettings().id(historyAccount)
         case .about:
             AboutSettings()
         }

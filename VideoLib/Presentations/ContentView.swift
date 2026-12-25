@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var history = KPWatchHistory()
 
     @Default(.isLoggedIn) private var isLoggedIn
+    @Default(.historyAccount) private var historyAccount
     @Default(.isUserPremium) private var isUserPremium
     @Default(.premiumGate) private var premiumGate
     @Default(.mirror) private var mirror
@@ -171,8 +172,13 @@ struct ContentView: View {
         // The window opens at the size and place it was left at.
         .background(WindowFrameMemory(name: WindowFrameMemory.mainWindow))
         .kpFocusRingOnTab()
-        .onChange(of: isLoggedIn) {
+        // Signed in or out, or straight in to another account.
+        .onChange(of: isLoggedIn ? historyAccount ?? "" : nil) {
             store.send(.loggedInChanged(isLoggedIn))
+        }
+        // The same while the window was closed: there was nothing to notice it.
+        .onAppear {
+            if store.isSignedIn != isLoggedIn || (isLoggedIn && store.account != historyAccount) { store.send(.loggedInChanged(isLoggedIn)) }
         }
         // Any page of the site says how much premium is left: when that no longer fits, it's checked. The player has its
         // own window, so what's playing goes on.
@@ -255,8 +261,8 @@ struct ContentView: View {
 
     @ViewBuilder
     private func root(for tab: Tabs) -> some View {
-        // Signed out (as the settings say, the site isn't asked): the site's sections only ask to sign in.
-        if !isLoggedIn, SiteAddress.isConfigured(mirror), tab.needsSite {
+        // Signed out (as the settings say, the site isn't asked): the site's sections and one's own only ask to sign in.
+        if !isLoggedIn, tab.needAccount || (SiteAddress.isConfigured(mirror) && tab.needsSite) {
             KPErrorView(message: "Войдите в аккаунт", signIn: true) {}
         } else if isPremiumGateShown, tab.needsSite {
             premiumGateView

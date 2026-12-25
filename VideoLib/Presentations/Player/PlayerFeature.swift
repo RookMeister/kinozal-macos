@@ -25,6 +25,10 @@ struct PlayerFeature {
         let times: [Int]
         /// The title as MyShows' scrobble describes it (names, year, IMDb); the episode is filled in per report.
         let myShowsTitle: MyShowsItem
+        /// Whose history it's watched into: signed in to another account since, nothing more is kept or sent.
+        let account = Defaults[.historyAccount]
+        /// None at all before the first one, which takes over what was here.
+        var isOwnHistory: Bool { account == nil || account == Defaults[.historyAccount] }
 
         var voiceActing: MovieVoiceActing
 

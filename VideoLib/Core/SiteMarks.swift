@@ -74,11 +74,6 @@ actor SiteMarks {
         }
     }
 
-    /// Signed out: they were that account's.
-    func forgetAll() {
-        Defaults[.waitingSiteMarks] = []
-    }
-
     /// Its own task: a player closing or a newer report doesn't cut a request short.
     func flush() async {
         if let running {
@@ -98,18 +93,22 @@ actor SiteMarks {
     }
 
     private func sendAll() async {
-        guard !Defaults[.waitingSiteMarks].isEmpty, Defaults[.isLoggedIn], SiteAddress.isConfigured, !Connectivity.shared.isOffline else { return }
+        let account = SiteAccount.signedIn
+        guard !Defaults[.waitingSiteMarks].isEmpty, Defaults[.isLoggedIn], SiteAccount.isCurrent(account), SiteAddress.isConfigured, !Connectivity.shared.isOffline else { return }
 
         // A title whose mark the site couldn't take now: its later ones wait too, or the older would come out on top.
         var held: Set<String> = []
         // The site's list, asked for once and only for marks that had to wait.
         var siteList: [MovieWatchLater]?
         for mark in Defaults[.waitingSiteMarks] where !held.contains(mark.acting.voiceId) {
+            // Signed in to another account meanwhile: they wait for this one.
+            guard SiteAccount.isCurrent(account) else { return }
             // Replaced by a newer one or forgotten meanwhile.
             guard Defaults[.waitingSiteMarks].contains(mark) else { continue }
 
             if mark.date.timeIntervalSinceNow < -Self.live {
                 if siteList == nil { siteList = try? await repository.getWatchingLaterMovies() }
+                guard SiteAccount.isCurrent(account) else { return }
                 guard let siteList else { held.insert(mark.acting.voiceId); continue }
                 // Watched further elsewhere meanwhile: the site stays where it is.
                 if let card = siteList.first(where: { $0.watchLaterId.id == mark.acting.voiceId }),
@@ -124,6 +123,7 @@ actor SiteMarks {
             if mark.date.timeIntervalSinceNow > -Self.lifetime {
                 do {
                     _ = try await SaveWatchingStateUseCase()(voiceActing: mark.acting, season: mark.season, episode: mark.episode, position: mark.position, total: mark.total)
+                    guard SiteAccount.isCurrent(account) else { return }
                     Defaults[.sentMarks][mark.acting.voiceId] = Date.now.timeIntervalSince1970
                 } catch {
                     switch Self.verdict(error) {

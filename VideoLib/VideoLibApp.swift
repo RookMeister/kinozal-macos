@@ -244,12 +244,15 @@ struct VideoLibApp: App {
     @Environment(\.openSettings) private var openSettings
 
     @Default(.mirror) private var mirror
+    @Default(.isLoggedIn) private var isLoggedIn
 
     init() {
 
         prepareDependencies {
             $0.defaultDatabase = Self.openDatabase()
         }
+        @Dependency(\.defaultDatabase) var database
+        SiteAccount.start(database)
 
         let store = Store(initialState: AppFeature.State()) { AppFeature() }
         store.send(.appLaunched)
@@ -348,7 +351,7 @@ struct VideoLibApp: App {
         .commands(content: removed)
 
         MenuBarExtra(isInserted: Binding {
-            downloader.hasDownloads
+            downloader.hasDownloads && isLoggedIn
         } set: { _ in }) {
             DownloadsView()
                 .environment(downloader)
@@ -584,6 +587,11 @@ struct VideoLibApp: App {
             }
             try move("watch_history", id: "'last|' || old.id", endedAt: "old.updatedAt")
             try move("player_positions", id: "'place|' || old.id || '|' || old.acting || '|' || old.season || '|' || old.episode", endedAt: "0.0")
+        }
+
+        // A history for each of the site's accounts (see `AccountShelf`).
+        migrator.registerMigration("accounts") { db in
+            try db.execute(sql: AccountShelf.schema)
         }
 
         try migrator.migrate(database)

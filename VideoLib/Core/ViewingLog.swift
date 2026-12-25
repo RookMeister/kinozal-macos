@@ -156,10 +156,12 @@ enum ViewingLog {
 
     /// From the site's list: the names of what this Mac last played before there was a journal (it kept none),
     /// then what was watched elsewhere. Only what the journal has nothing of, whatever the dates: its own lines stand.
-    static func adopt(_ list: [MovieWatchLater], now: Date = .now) async {
+    /// `account`: whose list it is; with another's journal here by now, it takes nothing.
+    static func adopt(_ list: [MovieWatchLater], of account: String?, now: Date = .now) async {
         let cleared = Defaults[.viewingsClearedAt]
         let names = Defaults[.actingNames]
         try? await database.write { db in
+            guard try SiteAccount.active(db) == account else { return }
             var known: Set<[String]> = []
             var lastHere: [String: Date] = [:]
             var unnamed: [String: Viewing] = [:]
