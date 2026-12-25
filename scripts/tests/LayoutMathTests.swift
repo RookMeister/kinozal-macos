@@ -574,6 +574,28 @@ expect(HistoryText.episodes([("1", "4"), ("1", "")]), "1 сезон, 4 сери�
 expect(HistoryText.episodes([("1", ""), ("1", "")]), "1 сезон, 2 спецвыпуска", "episodes: specials only")
 expect(HistoryText.time(moment(12, 8, 9, 5), moscow), "09:05", "episodes: the time")
 
+// Search in «История».
+func find(_ query: String, _ names: [String], _ episode: String = "") -> HistorySearch.Match? {
+    HistorySearch(query)?.match(title: .init(names), episode: .init([episode]))
+}
+expect(find("ЕЖИК", ["Ёжик в тумане"]), .title, "search: case, and ё as е")
+expect(find("ёжик", ["Ежик в тумане"]), .title, "search: е as ё")
+expect(find("  тумане   ёжик ", ["Ёжик в тумане"]), .title, "search: words in any order, spaces")
+expect(find("river", ["Река", "The Long River"]), .title, "search: the original name")
+expect(find("onepart", ["One-Part Story!"]), .title, "search: written together")
+expect(find("one part: story", ["One-Part Story!"]), .title, "search: punctuation")
+expect(find("туман", ["Ёжик в тумане"]), .title, "search: a beginning of a word")
+expect(find("кот", ["Наш котёл"]), .title, "search: inside a word")
+expect(find("шко", ["Наш котёл"]), nil, "search: not across two short words")
+expect(find("ёжик река", ["Ёжик в тумане"]), nil, "search: every word has to be there")
+expect(find("переправа", ["Река"], "Переправа"), .episode, "search: only an episode's name")
+expect(find("река переправа", ["Река"], "Переправа"), .episode, "search: of the title and of the episode")
+expect(find("река", ["Река"], "Река"), .title, "search: the title first")
+expect([HistorySearch("") == nil, HistorySearch(" - ") == nil], [true, true], "search: nothing to look for")
+expect(HistorySearch.found(series: 3, films: 1), "Найдено: 3 сериала, 1 фильм", "search: how much")
+expect(HistorySearch.found(series: 0, films: 2), "Найдено: 2 фильма", "search: no zeros")
+expect(HistorySearch.found(series: 0, films: 0), nil, "search: nothing found")
+
 // The site's page «Доступ запрещён». Made up: only its shape is that of the real one.
 let banNow = Date(timeIntervalSince1970: 1_800_000_000)
 let banPage = "<html><head><title>Доступ закрыт</title><style>.x{color:red}</style></head><body><div><b>ОШИБКА&nbsp;ДОСТУПА</b><i>101</i></div><h1>Доступ запрещён (причина: Breakdown.)</h1><p>Если это ошибка, напишите в поддержку.</p></body></html>"

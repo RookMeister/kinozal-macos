@@ -9,10 +9,12 @@ final class HistoryListState {
     var folds = HistoryFolds()
     /// The entries whose episodes are shown.
     var opened: Set<String> = []
+    /// What's looked for.
+    var query = ""
     @ObservationIgnored private var account: String??
 
     func use(_ account: String?) {
-        if let known = self.account, known != account { (folds, opened) = (HistoryFolds(), []) }
+        if let known = self.account, known != account { (folds, opened, query) = (HistoryFolds(), [], "") }
         self.account = account
     }
 }

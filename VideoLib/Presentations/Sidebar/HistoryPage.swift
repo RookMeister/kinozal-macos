@@ -35,23 +35,34 @@ struct HistoryPage: View {
     @State private var viewings: [Viewing] = []
     @State private var days: [HistoryDay<Viewing>] = []
     @State private var entries: [Date: [HistoryEntry<Viewing>]] = [:]
-    private var list = HistoryListState.shared
+    /// By the viewing's id: what it's found by.
+    @State private var words: [String: HistorySearch.Words] = [:]
+    /// The entries found by the name of an episode: they're shown opened.
+    @State private var openedHere: Set<String> = []
+    /// What the days shown were looked through for.
+    @State private var sought = ""
+    @Bindable private var list = HistoryListState.shared
 
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: metrics.sectionGap - 6) {
-                KPScreenHeader(title: "История", subtitle: viewings.isEmpty ? nil : days.reduce(0) { $0 + $1.items.count }.counted("просмотр", "просмотра", "просмотров"))
+                KPScreenHeader(title: "История", subtitle: subtitle) {
+                    if !viewings.isEmpty { HistorySearchField(query: $list.query) }
+                }
 
                 if !viewings.isEmpty {
                     FlowLayout(spacing: 8) {
                         ForEach(Filter.allCases) { item in
                             KPPill(title: item.title, detail: "\(viewings.count(where: item.includes))", selected: filter == item) {
                                 filter = item
-                                list.folds.narrow(item != .all)
                             }
                         }
                     }
                     .padding(.horizontal, KP.gutter)
+                }
+
+                if days.isEmpty, HistorySearch(sought) != nil {
+                    HistoryNothingFound(query: sought) { list.query = "" }
                 }
 
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -71,18 +82,44 @@ struct HistoryPage: View {
         .kpScreenBackground()
         .onChange(of: account, initial: true) {
             list.use(account)
-            list.folds.narrow(filter != .all)
         }
         .onChange(of: all, initial: true) {
             viewings = Viewing.oncePerItem(all)
+            words = [:]
             show()
         }
-        .onChange(of: filter) { show() }
+        .onChange(of: filter) { show(isNew: true) }
+        .task(id: list.query) {
+            guard list.query != sought else { return }
+            // While it's typed.
+            if !list.query.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+            if !Task.isCancelled { show(isNew: true) }
+        }
     }
 
-    private func show() {
-        days = HistoryDay.all(viewings.filter(filter.includes))
+    private var subtitle: String? {
+        guard !viewings.isEmpty else { return nil }
+        let shown = days.lazy.flatMap(\.items)
+        guard HistorySearch(sought) != nil else { return shown.count.counted("просмотр", "просмотра", "просмотров") }
+        return HistorySearch.found(series: Set(shown.filter(\.isSeries).map(\.titleId)).count, films: Set(shown.filter { !$0.isSeries }.map(\.titleId)).count)
+    }
+
+    /// `isNew`: another filter or search, so what's found is in sight.
+    private func show(isNew: Bool = false) {
+        sought = list.query
+        let search = HistorySearch(sought)
+        if isNew || (search != nil || filter != .all) != list.folds.isNarrowed { list.folds.narrow(search != nil || filter != .all) }
+        if search != nil, words.isEmpty { words = Dictionary(uniqueKeysWithValues: viewings.map { ($0.id, HistorySearch.Words([$0.name])) }) }
+        var byEpisode: Set<String> = []
+        days = HistoryDay.all(viewings.filter { viewing in
+            guard filter.includes(viewing) else { return false }
+            guard let search else { return true }
+            guard let title = words[viewing.id], let match = search.match(title: title, episode: nil) else { return false }
+            if match == .episode { byEpisode.insert(viewing.id) }
+            return true
+        })
         entries = Dictionary(uniqueKeysWithValues: days.map { ($0.id, HistoryEntry.all($0)) })
+        openedHere = byEpisode.isEmpty ? [] : Set(entries.values.joined().filter { $0.items.contains { byEpisode.contains($0.id) } }.map(\.id))
     }
 
     @ViewBuilder
@@ -108,7 +145,7 @@ struct HistoryPage: View {
     private func rows(_ entries: [HistoryEntry<Viewing>]) -> some View {
         ForEach(entries) { entry in
             if entry.isGroup {
-                ViewingGroupRow(entry: entry, isOpen: list.opened.contains(entry.id)) {
+                ViewingGroupRow(entry: entry, isOpen: list.opened.contains(entry.id) != openedHere.contains(entry.id)) {
                     KPFolding.toggle(isStill: isStill || entry.items.count > KPFolding.mostMoving) { list.opened.formSymmetricDifference([entry.id]) }
                 }
             } else if let viewing = entry.items.first {
