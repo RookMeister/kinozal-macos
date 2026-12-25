@@ -212,22 +212,24 @@ enum ImportedHistory {
             case .dates: ""
             case .sent: sentDetail(title, records[title.id], outcomes[title.id], last: text(last))
             }
+            // Apart from the item: all in one, the compiler may give up on it.
+            let isPart = parts[title.id] != nil
+            let isUnmatched = section == .missing || section == .skipped
+            let seasons: [(part: ImportPart, link: ImportLink)] = isPart ? [] : ImportSync.pairs(title, lines, cards[title.id] ?? [])
+            // Where all is well with the only season, there's nothing to put right.
+            let pairs: [String] = isUnmatched || seasons.count > 1 ? seasons.map { "\($0.part.season) сезон → \($0.part.name)" } : []
+            let series: String? = parts[title.id].flatMap { $0.isFilm ? nil : $0.parent }
+            let counted: String? = parts[title.id]?.isFilm == true ? nil : progress[parts[title.id]?.parent ?? title.id]?.text
             return .init(id: title.id, isSeries: title.isSeries, name: title.name, detail: detail, status: title.status, day: day, section: section,
                          outcome: outcomes[title.id]?.outcome, at: records[title.id]?.at ?? 0, path: title.path, poster: title.poster, isKept: section == .settled && state == .declined,
                          isLinked: links[title.id] != nil, lacksEpisode: title.isSeries && state == .noEpisode && !title.path.isEmpty,
-                         inFile: section == .missing || section == .skipped ? inFile(title, lines) : nil,
+                         inFile: isUnmatched ? inFile(title, lines) : nil,
                          part: parts[title.id].map { origin($0, names[$0.parent] ?? "", own[title.id]?.first) },
-                         pairs: parts[title.id] == nil ? {
-                             let pairs = ImportSync.pairs(title, lines, cards[title.id] ?? [])
-                             // Where all is well with the only season, there's nothing to put right.
-                             return section == .missing || section == .skipped || pairs.count > 1 ? pairs.map { "\($0.part.season) сезон → \($0.part.name)" } : []
-                         }() : [],
-                         series: parts[title.id].flatMap { $0.isFilm ? nil : $0.parent },
-                         progress: parts[title.id]?.isFilm == true ? nil : progress[parts[title.id]?.parent ?? title.id]?.text,
-                         beginning: title.isSeries && parts[title.id] == nil && (section == .missing || section == .skipped) ? SeasonPick.beginning(title.name, among: found) : nil,
-                         isWhole: title.isSeries && parts[title.id] == nil,
-                         isApart: title.isSeries && parts[title.id] == nil && Set(lines.map(\.season)).count > 1 && marked.contains(title.titleId),
-                         onSite: title.isSeries && (section == .missing || section == .skipped) ? onPages[title.titleId] : nil)
+                         pairs: pairs, series: series, progress: counted,
+                         beginning: title.isSeries && !isPart && isUnmatched ? SeasonPick.beginning(title.name, among: found) : nil,
+                         isWhole: title.isSeries && !isPart,
+                         isApart: title.isSeries && !isPart && Set(lines.map(\.season)).count > 1 && marked.contains(title.titleId),
+                         onSite: title.isSeries && isUnmatched ? onPages[title.titleId] : nil)
         }
         return ImportChoice(items, chosen: picked, sending: picked)
     }

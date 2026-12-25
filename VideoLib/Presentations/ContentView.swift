@@ -171,7 +171,8 @@ struct ContentView: View {
         .accessibilityLabel("Назад")
     }
 
-    var body: some View {
+    /// The window with what watches the account. Apart from `body`: all in one, the compiler may give up on it.
+    private var window: some View {
         shell
         // The window opens at the size and place it was left at.
         .background(WindowFrameMemory(name: WindowFrameMemory.mainWindow))
@@ -193,6 +194,10 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if isPremiumGateShown { store.send(.checkPremium) }
         }
+    }
+
+    var body: some View {
+        window
         .sheet(item: $store.scope(state: \.destination?.signIn, action: \.destination.signIn)) { store in
             SignInSheetView(store: store)
         }
