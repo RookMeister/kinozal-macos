@@ -2,7 +2,19 @@ import Foundation
 
 /// A line of «История», as much of it as the list's rules need. Free of the app, so `scripts/tests` can check them.
 protocol HistoryItem {
+    var titleId: String { get }
+    /// Empty for a film.
+    var season: String { get }
+    var episode: String { get }
+    /// The voice-over; empty when it isn't known.
+    var voiceName: String { get }
     var end: Date { get }
+    /// The time of day is known, not only the day.
+    var hasTime: Bool { get }
+}
+
+extension HistoryItem {
+    var place: EpisodePlace? { EpisodePlace(season: season, episode: episode) }
 }
 
 /// What was watched on a day, the latest first.

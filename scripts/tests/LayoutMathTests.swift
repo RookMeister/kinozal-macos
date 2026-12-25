@@ -519,7 +519,15 @@ expect(vtt.text(at: 3601), "Пока", "subtitles: with hours")
 expect(SubtitleCues("1\n00:00:01,000 --> 00:00:02,000\nРаз\n\n2\n00:00:01,500 --> 00:00:03,000\nДва").text(at: 1.7), "Раз\nДва", "subtitles: srt, two at once")
 
 // «История» by days.
-struct Seen: HistoryItem, Equatable { let id: Int; let end: Date }
+struct Seen: HistoryItem, Equatable {
+    let id: Int
+    var titleId = "1"
+    var season = ""
+    var episode = ""
+    var voiceName = ""
+    let end: Date
+    var hasTime = true
+}
 var moscow = Calendar(identifier: .gregorian)
 moscow.timeZone = TimeZone(identifier: "Europe/Moscow")!
 func moment(_ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date { moscow.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour, minute: minute))! }
@@ -541,6 +549,30 @@ folds.narrow(false)
 expect([folds.isOpen(moment(12, 8)), folds.isOpen(moment(12, 9))], [false, true], "folds: as they were before the filter")
 folds.toggle(moment(12, 8))
 expect(folds, HistoryFolds(), "folds: opened again")
+
+// The episodes of a day on one line.
+func seen(_ title: String, _ season: Int, _ episode: Int, _ end: Date, voice: String = "Дубляж", hasTime: Bool = true) -> Seen {
+    Seen(id: episode, titleId: title, season: "\(season)", episode: "\(episode)", voiceName: voice, end: end, hasTime: hasTime)
+}
+func entries(_ items: [Seen]) -> [HistoryEntry<Seen>] { HistoryDay.all(items, calendar: moscow).flatMap(HistoryEntry.all) }
+let dayEntries = entries([seen("1", 19, 834, moment(12, 8, 21, 31)), Seen(id: 5, titleId: "2", end: moment(12, 8, 18)), seen("1", 19, 833, moment(12, 8, 14, 52)), seen("1", 19, 832, moment(12, 7, 23, 50))])
+expect(dayEntries.map { $0.items.map(\.id) }, [[833, 834], [5], [832]], "entries: a series once a day, though a film was between; another day apart")
+expect(dayEntries.map(\.isGroup), [true, false, false], "entries: one episode is a line of its own")
+expect(dayEntries[0].text, "19 сезон, серии 833–834 · Дубляж", "entries: a run of episodes")
+expect(dayEntries[0].facts(moscow), "2 серии · 14:52–21:31", "entries: from when to when")
+expect(Set(dayEntries.map(\.id)).count, 3, "entries: told apart")
+expect(entries([seen("1", 1, 2, moment(12, 8)), seen("1", 1, 1, moment(12, 8), hasTime: false)])[0].facts(moscow), "2 серии", "entries: no time when one isn't known")
+expect(entries([seen("1", 1, 3, moment(12, 8), hasTime: false), seen("1", 1, 1, moment(12, 8), hasTime: false), seen("1", 1, 2, moment(12, 8), hasTime: false)])[0].items.map(\.id), [1, 2, 3], "entries: without a time, by number")
+expect(entries([seen("1", 1, 1, moment(12, 8, 15), voice: "А"), seen("1", 1, 2, moment(12, 8, 14), voice: "Б")])[0].text, "1 сезон, серии 1–2", "entries: several voice-overs aren't named")
+expect(entries([seen("1", 1, 1, moment(12, 8, 15)), seen("1", 1, 2, moment(12, 8, 14))])[0].items.map(\.id), [2, 1], "entries: in the order they were watched")
+func episodeText(_ all: [(Int, ClosedRange<Int>)]) -> String { HistoryText.episodes(all.flatMap { season, numbers in numbers.map { ("\(season)", "\($0)") } }) }
+expect(episodeText([(19, 833 ... 833), (19, 835 ... 840)]), "19 сезон, серии 833, 835–840", "episodes: a gap")
+expect(episodeText([(2, 1 ... 3), (1, 10 ... 12)]), "1 сезон: 10–12 · 2 сезон: 1–3", "episodes: two seasons")
+expect(HistoryText.episodes((1 ... 9).map { ("1", "\($0 * 2)") }), "1 сезон, серии 2, 4, 6, 8, 10, 12…", "episodes: a long list is cut")
+expect(HistoryText.episodes((1 ... 6).map { ("1", "\($0 * 2)") } + [("2", "1")]), "1 сезон, серии 2, 4, 6, 8, 10, 12…", "episodes: cut before the next season")
+expect(HistoryText.episodes([("1", "4"), ("1", "")]), "1 сезон, 4 серия, спецвыпуск", "episodes: one and a special")
+expect(HistoryText.episodes([("1", ""), ("1", "")]), "1 сезон, 2 спецвыпуска", "episodes: specials only")
+expect(HistoryText.time(moment(12, 8, 9, 5), moscow), "09:05", "episodes: the time")
 
 // The site's page «Доступ запрещён». Made up: only its shape is that of the real one.
 let banNow = Date(timeIntervalSince1970: 1_800_000_000)

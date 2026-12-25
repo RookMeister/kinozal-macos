@@ -34,6 +34,7 @@ struct HistoryPage: View {
     /// Put together when something changes, not each time a day is folded.
     @State private var viewings: [Viewing] = []
     @State private var days: [HistoryDay<Viewing>] = []
+    @State private var entries: [Date: [HistoryEntry<Viewing>]] = [:]
     private var list = HistoryListState.shared
 
     var body: some View {
@@ -79,11 +80,15 @@ struct HistoryPage: View {
         .onChange(of: filter) { show() }
     }
 
-    private func show() { days = HistoryDay.all(viewings.filter(filter.includes)) }
+    private func show() {
+        days = HistoryDay.all(viewings.filter(filter.includes))
+        entries = Dictionary(uniqueKeysWithValues: days.map { ($0.id, HistoryEntry.all($0)) })
+    }
 
     @ViewBuilder
     private func section(_ day: HistoryDay<Viewing>) -> some View {
-        let isLong = day.items.count > KPFolding.mostMoving
+        let entries = entries[day.id] ?? []
+        let isLong = entries.count > KPFolding.mostMoving
         VStack(alignment: .leading, spacing: 0) {
             KPDayHeader(title: title(day.id), count: day.items.count, isOpen: list.folds.isOpen(day.id)) {
                 KPFolding.toggle(isStill: isStill || isLong) { list.folds.toggle(day.id) }
@@ -92,7 +97,7 @@ struct HistoryPage: View {
             KPFold(isOpen: list.folds.isOpen(day.id)) {
                 Group {
                     // A long day isn't laid out all at once.
-                    if isLong { LazyVStack(spacing: 8) { rows(day) } } else { VStack(spacing: 8) { rows(day) } }
+                    if isLong { LazyVStack(spacing: 8) { rows(entries) } } else { VStack(spacing: 8) { rows(entries) } }
                 }
                 .padding(.top, 10)
             }
@@ -100,8 +105,16 @@ struct HistoryPage: View {
         }
     }
 
-    private func rows(_ day: HistoryDay<Viewing>) -> some View {
-        ForEach(day.items) { ViewingRow(viewing: $0) }
+    private func rows(_ entries: [HistoryEntry<Viewing>]) -> some View {
+        ForEach(entries) { entry in
+            if entry.isGroup {
+                ViewingGroupRow(entry: entry, isOpen: list.opened.contains(entry.id)) {
+                    KPFolding.toggle(isStill: isStill || entry.items.count > KPFolding.mostMoving) { list.opened.formSymmetricDifference([entry.id]) }
+                }
+            } else if let viewing = entry.items.first {
+                ViewingRow(viewing: viewing)
+            }
+        }
     }
 
     private func title(_ day: Date) -> String {
@@ -116,46 +129,134 @@ private struct ViewingRow: View {
 
     var body: some View {
         KPRouteLink(route: .details(viewing.movie)) {
-            HStack(spacing: 14) {
-                KPRemoteImage(url: viewing.poster, downsample: KP.cardPosterPixels())
-                    .frame(width: 40, height: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: viewing.name)
-                        .font(KP.font(14, .semibold))
-                        .foregroundStyle(KP.fg)
-                    if !viewing.detail.isEmpty {
-                        Text(verbatim: viewing.detail)
-                            .font(KP.font(12.5))
-                            .foregroundStyle(KP.fg55)
-                    }
-                    Text(verbatim: facts)
-                        .font(KP.font(12))
-                        .foregroundStyle(KP.fg38)
-                }
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .contentShape(Rectangle())
+            HistoryLabel(poster: viewing.poster, name: viewing.name, detail: viewing.detail, facts: viewing.facts)
         }
         .buttonStyle(.plain)
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(KP.surface))
     }
+}
 
-    /// «14:00 · досмотрено», «14:20 · отмечено вручную», «остановились на 12:34 из 23:39».
-    private var facts: String {
-        let how = viewing.finished ? "досмотрено" : viewing.duration > 0 ? "остановились на \(clock(viewing.position)) из \(clock(viewing.duration))" : "не досмотрено"
-        switch viewing.source {
-        case .site: return "С сайта, время неизвестно"
-        case .manual: return "\(time(viewing.end)) · отмечено вручную"
-        case .mac, .player, .place: return "\(time(viewing.end)) · \(how)"
+/// The episodes of a series seen in a day: on one line, and each by itself when it's opened.
+private struct ViewingGroupRow: View {
+    let entry: HistoryEntry<Viewing>
+    let isOpen: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        if let latest = entry.items.last {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    KPRouteLink(route: .details(latest.movie)) {
+                        HistoryLabel(poster: latest.poster, name: latest.name, detail: entry.text, facts: entry.facts())
+                    }
+                    .buttonStyle(.plain)
+                    HistoryFoldButton(name: latest.name, isOpen: isOpen, toggle: toggle)
+                }
+                KPFold(isOpen: isOpen) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(entry.items) { episode($0) }
+                    }
+                    .padding(.top, 8)
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(KP.surface))
         }
     }
 
-    private func time(_ date: Date) -> String {
-        date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "ru")))
+    private func episode(_ viewing: Viewing) -> some View {
+        KPRouteLink(route: .details(viewing.movie)) {
+            HistoryEpisodeLabel(name: viewing.detail, facts: viewing.facts)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The poster, the name and two lines under it.
+struct HistoryLabel: View {
+    let poster: String
+    let name: String
+    let detail: String
+    let facts: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            KPRemoteImage(url: poster, downsample: KP.cardPosterPixels())
+                .frame(width: 40, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: name)
+                    .font(KP.font(14, .semibold))
+                    .foregroundStyle(KP.fg)
+                if !detail.isEmpty {
+                    Text(verbatim: detail)
+                        .font(KP.font(12.5))
+                        .foregroundStyle(KP.fg55)
+                }
+                Text(verbatim: facts)
+                    .font(KP.font(12))
+                    .foregroundStyle(KP.fg38)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// An episode of an opened entry, under the series' name.
+struct HistoryEpisodeLabel: View {
+    let name: String
+    let facts: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(verbatim: name)
+                .font(KP.font(12.5, .medium))
+                .foregroundStyle(KP.fg80)
+            Spacer(minLength: 8)
+            Text(verbatim: facts)
+                .font(KP.font(12))
+                .foregroundStyle(KP.fg38)
+        }
+        .lineLimit(1)
+        .padding(.leading, 54)
+        .padding(.trailing, 8)
+        .frame(minHeight: 30)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Opens an entry's episodes, apart from the title's own press.
+struct HistoryFoldButton: View {
+    let name: String
+    let isOpen: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            KPFoldArrow(isOpen: isOpen, size: 11)
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(isOpen ? "Скрыть серии" : "Показать серии")
+        .accessibilityLabel(Text(verbatim: "Серии: \(name)"))
+        .accessibilityValue(Text(verbatim: isOpen ? "Раскрыто" : "Свёрнуто"))
+    }
+}
+
+private extension Viewing {
+    /// «14:00 · досмотрено», «14:20 · отмечено вручную», «остановились на 12:34 из 23:39».
+    var facts: String {
+        let how = finished ? "досмотрено" : duration > 0 ? "остановились на \(clock(position)) из \(clock(duration))" : "не досмотрено"
+        switch source {
+        case .site: return "С сайта, время неизвестно"
+        case .manual: return "\(HistoryText.time(end)) · отмечено вручную"
+        case .mac, .player, .place: return "\(HistoryText.time(end)) · \(how)"
+        }
     }
 
     private func clock(_ seconds: Double) -> String {

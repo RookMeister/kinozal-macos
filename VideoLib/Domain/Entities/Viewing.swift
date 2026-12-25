@@ -44,6 +44,8 @@ struct Viewing: Identifiable, Hashable, Sendable, Codable {
 }
 
 extension Viewing: HistoryItem {
+    var voiceName: String { voice.withoutBrackets }
+    var hasTime: Bool { source != .site }
     var isSeries: Bool { !episode.isEmpty }
     /// Opened only for a moment (see `ViewingRule.Step.glance`): where it was left is kept, but it isn't watched.
     var isLook: Bool { source == .place && !finished && position < ViewingRule.least }
@@ -82,8 +84,7 @@ extension Viewing: HistoryItem {
 
     /// «2 сезон, 5 серия · Дубляж».
     var detail: String {
-        func numbered(_ name: String, _ word: String) -> String { name.first?.isNumber == true ? "\(name) \(word)" : name }
-        let place = isSeries ? "\(numbered(season, "сезон")), \(numbered(episode, "серия"))" : nil
-        return [place, voice.withoutBrackets].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let place = isSeries ? "\(HistoryText.numbered(season, "сезон")), \(HistoryText.numbered(episode, "серия"))" : nil
+        return [place, voiceName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

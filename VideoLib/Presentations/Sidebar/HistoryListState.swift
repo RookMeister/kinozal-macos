@@ -7,10 +7,12 @@ final class HistoryListState {
     static let shared = HistoryListState()
 
     var folds = HistoryFolds()
+    /// The entries whose episodes are shown.
+    var opened: Set<String> = []
     @ObservationIgnored private var account: String??
 
     func use(_ account: String?) {
-        if let known = self.account, known != account { folds = HistoryFolds() }
+        if let known = self.account, known != account { (folds, opened) = (HistoryFolds(), []) }
         self.account = account
     }
 }
