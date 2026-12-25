@@ -18,12 +18,16 @@ struct LocalWatched: Equatable, Sendable {
     /// By title number: its episodes played to the end here.
     var episodes: [String: Set<Mark>] = [:]
     /// By title number: the episode a series was last played at here (those before it, in its voice-over, count as
-    /// watched).
+    /// watched). Only really played: one marked by hand says nothing of the others.
     var lastPlayed: [String: Mark] = [:]
+    /// By title number: its episodes whose tick was taken off, in every voice-over. They stay so whatever is played after
+    /// them, until played to the end or marked again.
+    var unticked: [String: Set<EpisodePlace>] = [:]
 
     /// THE rule for whether an episode is watched, everywhere (a title's page, the player, «Новые серии»): played to the
-    /// end or marked here, or one after it played here since, in that voice-over. Where this Mac doesn't know the names
-    /// of the voice-overs it played the title in (played before they were kept), a name matches any.
+    /// end or marked here, or one after it played here (unless its tick was taken off), in that voice-over. Where this
+    /// Mac doesn't know the names of the voice-overs it played the title in (played before they were kept), a name matches
+    /// any.
     /// `names`: the voice-overs' names by their number.
     func isWatched(_ titleId: String?, _ place: EpisodePlace?, voice: WatchVoice, names: [String: String]) -> Bool {
         guard let titleId, let place else { return false }
@@ -40,18 +44,20 @@ struct LocalWatched: Equatable, Sendable {
                 : { _ in true }
         }
         if episodes[titleId]?.contains(where: { $0.place == place && inVoice($0) }) == true { return true }
+        if unticked[titleId]?.contains(place) == true { return false }
         return lastPlayed[titleId].map { inVoice($0) && place < $0.place } ?? false
     }
 
-    /// Marked or unmarked by hand on a title's page: the ticks follow at once (the database is written meanwhile).
+    /// Marked or unmarked by hand on a title's page: the ticks follow at once (the database is written meanwhile, see
+    /// `ViewingLog.mark`). Only that episode's; taken off, it's off in every voice-over, as the page ticks it for any.
     mutating func set(_ watched: Bool, _ titleId: String, _ place: EpisodePlace, acting: String) {
         let mark = Mark(place: place, acting: acting)
         if watched {
             episodes[titleId, default: []].insert(mark)
         } else {
-            episodes[titleId] = episodes[titleId]?.filter { $0.place != place || ($0.acting != acting && !$0.acting.isEmpty) }
+            episodes[titleId] = episodes[titleId]?.filter { $0.place != place }
             if episodes[titleId]?.isEmpty == true { episodes[titleId] = nil }
-            if lastPlayed[titleId]?.place == place { lastPlayed[titleId] = nil }
+            unticked[titleId, default: []].insert(place)
         }
     }
 
@@ -75,22 +81,30 @@ struct LocalWatched: Equatable, Sendable {
         var isFromSite = false
         /// Only where it was left (`Viewing.Source.place`).
         var isOnlyPlace = false
+        /// Marked by hand, not played.
+        var isByHand = false
+        /// Not a viewing: the episode's tick was taken off (`Viewing.isUntick`).
+        var isUntick = false
         /// Not from before the title's places were forgotten (`Viewing.isPlayed`).
         var isPlayed = true
     }
 
-    /// What the journal's lines (without those deleted) say was watched.
+    /// What the journal's lines (of those deleted, only the ticks taken off) say was watched.
     static func from(_ lines: [Line]) -> LocalWatched {
         var watched = LocalWatched()
-        watched.films = Set(lines.filter { $0.episode.isEmpty && $0.finished && !$0.isOnlyPlace }.map(\.titleId))
-        for (id, all) in Dictionary(grouping: lines.filter { !$0.episode.isEmpty }, by: \.titleId) {
+        watched.films = Set(lines.filter { $0.episode.isEmpty && !$0.isUntick && $0.finished && !$0.isOnlyPlace }.map(\.titleId))
+        for line in lines where line.isUntick {
+            guard let place = EpisodePlace(season: line.season, episode: line.episode) else { continue }
+            watched.unticked[line.titleId, default: []].insert(place)
+        }
+        for (id, all) in Dictionary(grouping: lines.filter { !$0.episode.isEmpty && !$0.isUntick }, by: \.titleId) {
             func mark(_ line: Line) -> Mark? {
                 EpisodePlace(season: line.season, episode: line.episode).map { Mark(place: $0, acting: line.acting, voice: line.voice) }
             }
             // The journal's own stay through a title taken off the lists; what's from before it doesn't.
             let own = all.filter { $0.isOnlyPlace ? $0.isPlayed : !$0.isFromSite }
             for mark in own.filter(\.finished).compactMap(mark) { watched.episodes[id, default: []].insert(mark) }
-            let last = own.filter { $0.endedAt > 0 }.max { $0.endedAt < $1.endedAt }
+            let last = own.filter { $0.endedAt > 0 && !$0.isByHand }.max { $0.endedAt < $1.endedAt }
             watched.lastPlayed[id] = last.flatMap(mark)
         }
         return watched

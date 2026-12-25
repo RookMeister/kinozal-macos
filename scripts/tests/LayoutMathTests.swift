@@ -266,18 +266,56 @@ byHand.set(true, "7", at(1, 5), acting: "1")
 expect(isWatched(byHand, at(1, 5)), true, "mark: ticked")
 expect(isWatched(byHand, at(1, 4)), false, "mark: only that one")
 byHand.set(false, "7", at(1, 5), acting: "1")
-expect(byHand, LocalWatched(), "mark: taken off, nothing left")
+expect(isWatched(byHand, at(1, 5)), false, "mark: taken off")
+let takenOff = byHand
 byHand.set(false, "7", at(1, 5), acting: "1")
-expect(byHand, LocalWatched(), "mark: taken off twice")
+expect(byHand, takenOff, "mark: taken off twice")
+byHand.set(true, "7", at(1, 5), acting: "1")
+expect(isWatched(byHand, at(1, 5)), true, "mark: ticked again")
 var twoVoices = LocalWatched()
 twoVoices.set(true, "7", at(1, 5), acting: "1")
 twoVoices.set(true, "7", at(1, 5), acting: "2")
 twoVoices.set(false, "7", at(1, 5), acting: "1")
-expect(isWatched(twoVoices, at(1, 5), .name("Дубляж")), false, "mark: taken off in its voice-over")
-expect(isWatched(twoVoices, at(1, 5), .name("Оригинал (+субтитры)")), true, "mark: the other voice-over keeps its own")
+expect(isWatched(twoVoices, at(1, 5)), false, "mark: taken off in every voice-over, as in the journal")
 var unnumbered = LocalWatched.from([named])
 unnumbered.set(false, "7", at(1, 5), acting: "2")
 expect(isWatched(unnumbered, at(1, 5)), false, "mark: one of no known number goes with any voice-over")
+
+// The same from the journal: a mark by hand ticks only its episode.
+func markLine(_ episode: Int, _ endedAt: Double) -> WatchedLine {
+    var line = seenLine(1, episode, endedAt, true)
+    line.isByHand = true
+    return line
+}
+func untickLine(_ episode: Int, _ endedAt: Double) -> WatchedLine {
+    var line = seenLine(1, episode, endedAt, false)
+    line.isByHand = true
+    line.isUntick = true
+    return line
+}
+let tenth = LocalWatched.from([markLine(10, 100)])
+expect(isWatched(tenth, at(1, 10)), true, "by hand: ticked")
+expect((1 ... 9).contains { isWatched(tenth, at(1, $0)) }, false, "by hand: those before it aren't")
+let playedThenMarked = LocalWatched.from([seenLine(1, 5, 100, true), markLine(10, 200)])
+expect((1 ... 11).filter { isWatched(playedThenMarked, at(1, $0)) }, [1, 2, 3, 4, 5, 10], "by hand: the last played stays the last played")
+let markedThenPlayed = LocalWatched.from([markLine(10, 100), seenLine(1, 10, 200, false)])
+expect(isWatched(markedThenPlayed, at(1, 9)), true, "by hand: then really played")
+
+// A tick taken off stays off.
+let third = LocalWatched.from([seenLine(1, 5, 100, true), untickLine(3, 200)])
+expect((1 ... 6).filter { isWatched(third, at(1, $0)) }, [1, 2, 4, 5], "untick: only that one, before the last played")
+expect(isWatched(third, at(1, 3), .name("Дубляж")), false, "untick: in its voice-over too")
+let playedOn = LocalWatched.from([seenLine(1, 5, 100, true), untickLine(3, 200), seenLine(1, 7, 300, true)])
+expect((1 ... 7).filter { isWatched(playedOn, at(1, $0)) }, [1, 2, 4, 5, 6, 7], "untick: stays off as you go on")
+expect(isWatched(LocalWatched.from([seenLine(1, 5, 100, true), untickLine(3, 200), seenLine(1, 3, 300, false)]), at(1, 3)), false, "untick: started again, not finished")
+expect(isWatched(LocalWatched.from([seenLine(1, 5, 100, true), untickLine(3, 200), seenLine(1, 3, 300, true)]), at(1, 3)), true, "untick: played to the end since")
+expect(isWatched(LocalWatched.from([seenLine(1, 5, 100, true), untickLine(3, 200), markLine(3, 300)]), at(1, 3)), true, "untick: marked again")
+// The last played one unticked: its line stays, unfinished.
+let lastOff = LocalWatched.from([seenLine(1, 5, 100, false), untickLine(5, 200)])
+expect((1 ... 5).filter { isWatched(lastOff, at(1, $0)) }, [1, 2, 3, 4], "untick: the last played, those before stay")
+var onPage = LocalWatched.from([seenLine(1, 5, 100, true)])
+onPage.set(false, "7", at(1, 5), acting: "1")
+expect(onPage, lastOff, "untick: the page shows at once what the journal will say")
 
 // Films.
 let film = WatchedLine(titleId: "9", endedAt: 100, finished: true)

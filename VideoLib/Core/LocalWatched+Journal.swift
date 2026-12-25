@@ -27,7 +27,7 @@ extension LocalWatched {
     /// `titleIds`: only these titles (all, when nil).
     static func read(_ db: Database, titleIds: Set<String>? = nil) throws -> LocalWatched {
         let forgotten = Defaults[.placesForgottenAt]
-        let viewings = try Viewing.where { !$0.isDeleted }.fetchAll(db).filter { titleIds?.contains($0.titleId) ?? true }
+        let viewings = try Viewing.fetchAll(db).filter { (!$0.isDeleted || $0.isUntick) && titleIds?.contains($0.titleId) ?? true }
         return from(viewings.map { Line($0, forgotten: forgotten) })
     }
 }
@@ -37,7 +37,8 @@ extension LocalWatched.Line {
         self.init(
             titleId: viewing.titleId, season: viewing.season, episode: viewing.episode, acting: viewing.acting, voice: viewing.voice,
             endedAt: viewing.endedAt, finished: viewing.finished, isFromSite: viewing.source == .site,
-            isOnlyPlace: viewing.source == .place, isPlayed: viewing.isPlayed(forgotten)
+            isOnlyPlace: viewing.source == .place, isByHand: viewing.source == .manual, isUntick: viewing.isUntick,
+            isPlayed: viewing.isPlayed(forgotten)
         )
     }
 }

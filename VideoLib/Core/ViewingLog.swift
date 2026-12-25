@@ -101,7 +101,8 @@ enum ViewingLog {
     }
 
     /// «Отметить просмотренным», or the mark taken off: then it stays in the journal only if it was played, as not
-    /// watched to the end.
+    /// watched to the end. An episode's is remembered as taken off (`Viewing.isUntick`): else it would be ticked again as
+    /// one before the last played.
     static func mark(_ item: Item, watched: Bool, duration: Double, now: Date = .now) async {
         try? await database.write { db in
             if watched {
@@ -121,6 +122,12 @@ enum ViewingLog {
                     if viewing.source == .player || viewing.source == .mac { viewing.finished = false } else { viewing.isDeleted = true }
                     try save(viewing, db)
                 }
+                guard !item.episode.isEmpty else { return }
+                let all = try Viewing.where { $0.titleId.eq(item.titleId) && $0.season.eq(item.season) && $0.episode.eq(item.episode) }.fetchAll(db)
+                guard !all.contains(where: \.isUntick) else { return }
+                var untick = new(item, at: now, source: .manual)
+                untick.isDeleted = true
+                try save(untick, db)
             }
         }
     }
