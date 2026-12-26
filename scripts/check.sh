@@ -2,7 +2,9 @@
 # Runs scripts/tests and builds КиноЗал. Nothing is installed or launched.
 # It builds in its own folder: in the one of `build-mac.sh --test` it would fail an install running at the same time.
 # Exit codes: 0 - passed, 1 - tests or build failed, 3 - the check could not run.
-# Usage: bash scripts/check.sh
+# Usage: bash scripts/check.sh                 (Debug: after an edit only what changed is compiled, seconds)
+#        bash scripts/check.sh --release       (Release, as people get it: the whole app is compiled again, minutes;
+#                                               GitHub runs this on every push)
 #        bash scripts/check.sh --fingerprint   (hash of the checked files, runs nothing)
 
 cd "$(dirname "$0")/.." || exit 3
@@ -18,7 +20,13 @@ fingerprint() {
     -type f ! -name .DS_Store ! -path '*/.build/*' -exec shasum {} + | LC_ALL=C sort | shasum | cut -d' ' -f1
 }
 
-if [ "$1" = "--fingerprint" ]; then fingerprint; exit 0; fi
+CONFIGURATION=Debug
+case "$1" in
+  "") ;;
+  --release) CONFIGURATION=Release ;;
+  --fingerprint) fingerprint; exit 0 ;;
+  *) echo "ПРОВЕРКА НЕ ЗАПУЩЕНА: неизвестный параметр $1."; exit 3 ;;
+esac
 
 mkdir -p "$OUT" || exit 3
 [ -x "$DEVELOPER_DIR/usr/bin/xcodebuild" ] || { echo "ПРОВЕРКА НЕ ЗАПУЩЕНА: не найден Xcode ($DEVELOPER_DIR)."; exit 3; }
@@ -55,8 +63,8 @@ fi
 tests="$(tail -1 "$LOG")"
 
 ARCH=$(uname -m)
-# The same settings as build-mac.sh --test, so what passes here installs there.
-xcodebuild -project "$SRC/VideoLib.xcodeproj" -scheme VideoLib -configuration Release \
+# With --release the same settings as build-mac.sh --test, so what passes here installs there.
+xcodebuild -project "$SRC/VideoLib.xcodeproj" -scheme VideoLib -configuration "$CONFIGURATION" \
   -destination "platform=macOS,arch=$ARCH" -derivedDataPath "$DERIVED" \
   PRODUCT_BUNDLE_IDENTIFIER=com.kinozal.mac.test ARCHS="$ARCH" ONLY_ACTIVE_ARCH=YES \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
@@ -66,7 +74,7 @@ seconds=$(( $(date +%s) - start ))
 
 if [ "$code" -eq 0 ]; then
   echo "$before" > "$OUT/passed"
-  echo "ПРОЙДЕНО за $seconds с. Тесты: $tests. Приложение собирается."
+  echo "ПРОЙДЕНО за $seconds с. Тесты: $tests. Приложение собирается ($CONFIGURATION)."
   exit 0
 fi
 
