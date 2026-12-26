@@ -29,12 +29,7 @@ struct SubtitleCues: Equatable, Sendable {
 
     private static func cue(_ block: String) -> Cue? {
         let lines = block.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        guard let index = lines.firstIndex(where: { $0.contains("-->") }) else { return nil }
-        let times = lines[index].components(separatedBy: "-->")
-        // After the end come settings: «00:00:05.000 line:90%».
-        guard times.count == 2, let start = seconds(times[0]),
-              let end = seconds(times[1].trimmingCharacters(in: .whitespaces).components(separatedBy: " ")[0]), end > start
-        else { return nil }
+        guard let index = lines.firstIndex(where: { $0.contains("-->") }), let (start, end) = times(lines[index]) else { return nil }
         let text = lines[(index + 1)...].joined(separator: "\n")
             .replacing(#/<[^>]+>|\{\\[^}]*\}/#, with: "")
             .replacingOccurrences(of: "&nbsp;", with: " ")
@@ -43,6 +38,15 @@ struct SubtitleCues: Equatable, Sendable {
             .replacingOccurrences(of: "&amp;", with: "&")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : Cue(start: start, end: end, text: text)
+    }
+
+    /// «00:00:01.000 --> 00:00:05.000», with settings after the end sometimes: «line:90%».
+    static func times(_ line: String) -> (start: Double, end: Double)? {
+        let times = line.components(separatedBy: "-->")
+        guard times.count == 2, let start = seconds(times[0]),
+              let end = seconds(times[1].trimmingCharacters(in: .whitespaces).components(separatedBy: " ")[0]), end > start
+        else { return nil }
+        return (start, end)
     }
 
     /// «01:02:03.500», «02:03.500», «01:02:03,500».

@@ -43,7 +43,7 @@ struct MovieDetailsRepositoryImpl: MovieDetailsRepository {
                 throw VideoLibError.parseJson("getMovieThumbnails", "url or string")
             }
 
-            return try WebVTTParser(string: string, vttUrl: url).parse()
+            return try WebVTTParser.parse(string, from: url)
         }
     }
 

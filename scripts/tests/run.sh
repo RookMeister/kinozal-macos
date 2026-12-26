@@ -48,7 +48,7 @@ mkdir -p "$SOURCES"
 cp scripts/tests/parsing/Package.swift "$WORK/"
 cp scripts/tests/parsing/ParsingTests.swift "$SOURCES/"
 cp VideoLib/Data/Parsing/*.swift VideoLib/Data/Utils/Utils.swift VideoLib/Data/Utils/Decrypt.swift \
-  VideoLib/Core/Errors.swift VideoLib/Core/SiteBan.swift VideoLib/Core/EpisodePlace.swift VideoLib/Core/PremiumRule.swift VideoLib/Utils/URL.swift VideoLib/Utils/Array.swift "$SOURCES/"
+  VideoLib/Core/Errors.swift VideoLib/Core/SiteBan.swift VideoLib/Core/EpisodePlace.swift VideoLib/Core/PremiumRule.swift VideoLib/Core/SubtitleCues.swift VideoLib/Utils/URL.swift VideoLib/Utils/Array.swift "$SOURCES/"
 ENTITIES=VideoLib/Domain/Entities
 cp "$ENTITIES"/Movie/*.swift "$ENTITIES"/Person/*.swift "$ENTITIES"/Series/*.swift \
   "$ENTITIES"/{Named,Series,Bookmark,Comment,Likes,MoviesCollection,QuickInfo,SiteProfile,WebVTT}.swift "$SOURCES/"

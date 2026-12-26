@@ -35,8 +35,8 @@ struct DetailsView: View {
         .onAppear {
             store.send(.onAppear)
         }
-        .sheet(item: $store.scope(state: \.destination?.createBookmark, action: \.destination.createBookmark)) { store in
-            CreateBookmarkSheetView(store: store)
+        .sheet(item: $store.scope(state: \.destination?.folderName, action: \.destination.folderName)) { store in
+            FolderNameSheet(store: store)
         }
         .alert($store.scope(state: \.alert, action: \.alert))
         .dialogSeverity(.critical)

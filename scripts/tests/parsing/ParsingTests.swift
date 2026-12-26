@@ -725,7 +725,7 @@ enum ParsingTests {
 
     static func thumbnails() throws {
         let address = URL(string: "https://example.invalid/thumbs/101/list.vtt")!
-        func parse(_ text: String) throws -> WebVTT { try WebVTTParser(string: text, vttUrl: address).parse() }
+        func parse(_ text: String) throws -> WebVTT { try WebVTTParser.parse(text, from: address) }
 
         let vtt = try parse("WEBVTT\r\n\r\n00:00.000 --> 00:05.000\r\n1.jpg#xywh=0,0,160,90\r\n\r\n2\r\n00:00:05.000 --> 00:00:10.500\r\n/other/2.jpg#xywh=160,0,160,90\r\n\r\n01:00:00.000 --> 01:00:05.000\r\nhttps://pics.example.invalid/3.jpg")
         expect(vtt.cues.map(\.timing), [.init(start: 0, end: 5000), .init(start: 5000, end: 10500), .init(start: 3_600_000, end: 3_605_000)], "thumbnails: times")

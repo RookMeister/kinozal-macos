@@ -18,7 +18,6 @@ enum AccountService {
     case addToBookmarks(movieId: String, catId: Int)
     case removeFromBookmarks(movies: [String], catId: Int)
     case moveBetweenBookmarks(movies: [String], fromCatId: Int, toCatId: Int)
-    case reorderBookmarksCategories(newOrder: [Bookmark])
     case getVersion
     /// The account's public page (`user/<id>/`): the nickname and the avatar.
     case getProfile(userId: String)
@@ -51,7 +50,7 @@ extension AccountService: URLRequestConvertible {
             "favorites/"
         case let .getBookmarksByCategory(id, _, _, page):
             "favorites/\(id)/".page(page)
-        case .createBookmarkCategory, .changeBookmarkCategoryName, .deleteBookmarkCategory, .addToBookmarks, .reorderBookmarksCategories, .removeFromBookmarks, .moveBetweenBookmarks:
+        case .createBookmarkCategory, .changeBookmarkCategoryName, .deleteBookmarkCategory, .addToBookmarks, .removeFromBookmarks, .moveBetweenBookmarks:
             "ajax/favorites/"
         case .getVersion:
             "get.videolib_android_app_updates"
@@ -62,7 +61,7 @@ extension AccountService: URLRequestConvertible {
 
     var method: HTTPMethod {
         switch self {
-        case .signIn, .sendWatching, .switchWatchedItem, .removeWatchingItem, .createBookmarkCategory, .changeBookmarkCategoryName, .deleteBookmarkCategory, .addToBookmarks, .reorderBookmarksCategories, .removeFromBookmarks, .moveBetweenBookmarks:
+        case .signIn, .sendWatching, .switchWatchedItem, .removeWatchingItem, .createBookmarkCategory, .changeBookmarkCategoryName, .deleteBookmarkCategory, .addToBookmarks, .removeFromBookmarks, .moveBetweenBookmarks:
             .post
         default:
             .get
@@ -113,8 +112,6 @@ extension AccountService: URLRequestConvertible {
             return try URLEncoding.httpBody.encode(request, with: ["items": movies, "cat_id": catId, "action": "remove_items"])
         case let .moveBetweenBookmarks(movies, fromCatId, toCatId):
             return try URLEncoding.httpBody.encode(request, with: ["from_cat_id": fromCatId, "to_cat_id": toCatId, "items": movies, "action": "change_items_cat"])
-        case let .reorderBookmarksCategories(newOrder):
-            return try URLEncoding.httpBody.encode(request, with: ["cats": newOrder.map(\.bookmarkId), "action": "sort_cats"])
         case .getPremium:
             // Just paid: not the page from before.
             request.cachePolicy = .reloadIgnoringLocalCacheData

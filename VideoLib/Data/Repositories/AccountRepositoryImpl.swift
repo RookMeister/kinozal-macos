@@ -136,11 +136,6 @@ struct AccountRepositoryImpl: AccountRepository {
         }
     }
 
-    func reorderBookmarksCategories(newOrder: [Bookmark]) async throws -> Bool {
-        defer { SiteRevision.bump() }
-        return try await session.success(AccountService.reorderBookmarksCategories(newOrder: newOrder), function: "reorderBookmarksCategories")
-    }
-
     func getVersion() async throws -> String {
         try await session.json(AccountService.getVersion, function: "getVersion") { json in
             try json.require("version")

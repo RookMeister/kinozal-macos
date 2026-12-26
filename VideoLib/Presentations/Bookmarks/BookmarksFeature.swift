@@ -5,8 +5,7 @@ import SwiftUI
 struct BookmarksFeature {
     @Reducer
     enum Destination {
-        case createBookmark(CreateBookmarkFeature)
-        case renameBookmark(RenameBookmarkFeature)
+        case folderName(FolderNameFeature)
     }
 
     @ObservableState
@@ -44,8 +43,6 @@ struct BookmarksFeature {
         case bookmarkDeleted(Bookmark, Result<Bool, any Error>)
         case moveMovies([MovieSimple], to: Bookmark)
         case moviesMoved([MovieSimple], from: Int, to: Bookmark, Result<Int, any Error>)
-        case reorderBookmarks(fromOffsets: IndexSet, toOffset: Int)
-        case bookmarksReordered([Bookmark], Result<Bool, any Error>)
         case removeMovies([String])
         case moviesRemoved([String], from: Int, Result<Bool, any Error>)
         case alert(PresentationAction<Alert>)
@@ -77,12 +74,12 @@ struct BookmarksFeature {
                 return .none
 
             case .createTapped:
-                state.destination = .createBookmark(CreateBookmarkFeature.State())
+                state.destination = .folderName(FolderNameFeature.State())
 
                 return .none
 
             case let .renameTapped(bookmark):
-                state.destination = .renameBookmark(RenameBookmarkFeature.State(bookmark: bookmark))
+                state.destination = .folderName(FolderNameFeature.State(renaming: bookmark))
 
                 return .none
 
@@ -214,27 +211,6 @@ struct BookmarksFeature {
 
                 return .none
 
-            case let .reorderBookmarks(fromOffsets, toOffset):
-                guard let bookmarks = state.bookmarks.data else { return .none }
-
-                var newOrder = bookmarks
-                newOrder.move(fromOffsets: fromOffsets, toOffset: toOffset)
-
-                guard newOrder != bookmarks else { return .none }
-
-                return .run { [newOrder] send in
-                    let result = await Result { try await accountRepository.reorderBookmarksCategories(newOrder: newOrder) }
-
-                    await send(.bookmarksReordered(newOrder, result), animation: .easeInOut)
-                }
-
-            case let .bookmarksReordered(newOrder, .success(reordered)):
-                if reordered {
-                    state.bookmarks = .data(newOrder)
-                }
-
-                return .none
-
             case let .removeMovies(ids):
                 guard let selectedBookmark = state.selectedBookmark else { return .none }
 
@@ -267,7 +243,6 @@ struct BookmarksFeature {
 
             case let .bookmarkDeleted(_, .failure(error)),
                  let .moviesMoved(_, _, _, .failure(error)),
-                 let .bookmarksReordered(_, .failure(error)),
                  let .moviesRemoved(_, _, .failure(error)):
                 state.alert = .error(error)
 

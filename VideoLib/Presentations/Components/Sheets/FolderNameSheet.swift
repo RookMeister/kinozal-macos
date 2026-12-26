@@ -1,37 +1,30 @@
+import ComposableArchitecture
 import SwiftUI
 
 /// The sheet that names a bookmarks folder: a new one, or a new name for one. One field, then a wait and, if the site
 /// refused, a retry.
 struct FolderNameSheet: View {
-    let icon: String
-    let title: String
-    let subtitle: String
-    let action: LocalizedStringKey
-    let waitTitle: LocalizedStringKey
-    @Binding var name: String
-    let status: EmptyState
-    let canSubmit: Bool
-    let submit: () -> Void
-    let cancelRequest: () -> Void
-    let retry: () -> Void
+    @Bindable var store: StoreOf<FolderNameFeature>
 
     @Environment(\.dismiss) private var dismiss
 
     @FocusState private var isNameFocused: Bool
 
+    private var isNew: Bool { store.folder == nil }
+
     var body: some View {
         Group {
-            switch status {
+            switch store.status {
             case .data:
                 VStack(alignment: .center, spacing: 25) {
-                    header(Text(verbatim: title), Text(verbatim: subtitle), reservesLine: false)
+                    header(Text(verbatim: isNew ? "Новая папка" : "Переименовать папку"), Text(verbatim: isNew ? "Название папки для закладок" : "Новое название папки"), reservesLine: false)
 
-                    TextField("key.name", text: $name, prompt: Text(verbatim: "Название").foregroundStyle(KP.fg38))
+                    TextField("key.name", text: $store.name, prompt: Text(verbatim: "Название").foregroundStyle(KP.fg38))
                         .textFieldStyle(.plain)
                         .font(KP.font(16, .medium))
                         .foregroundStyle(KP.fg)
                         .focused($isNameFocused)
-                        .onSubmit(submit)
+                        .onSubmit { store.send(.submit) }
                         .padding(.horizontal, 16)
                         .frame(height: 48)
                         .kpField()
@@ -39,12 +32,14 @@ struct FolderNameSheet: View {
                         .animation(.easeOut(duration: 0.15), value: isNameFocused)
 
                     VStack(alignment: .center, spacing: 10) {
-                        Button(action: submit) {
-                            Text(action)
+                        Button {
+                            store.send(.submit)
+                        } label: {
+                            Text(isNew ? "key.create" : "key.rename")
                         }
-                        .buttonStyle(KPSheetButtonStyle(primary: true, enabled: canSubmit))
-                        .disabled(!canSubmit)
-                        .animation(.easeInOut, value: canSubmit)
+                        .buttonStyle(KPSheetButtonStyle(primary: true, enabled: store.canSubmit))
+                        .disabled(!store.canSubmit)
+                        .animation(.easeInOut, value: store.canSubmit)
 
                         cancelButton
                     }
@@ -54,11 +49,13 @@ struct FolderNameSheet: View {
                 }
             case .loading:
                 VStack(alignment: .center, spacing: 25) {
-                    header(Text(waitTitle), Text("key.request.wait"), reservesLine: true)
+                    header(Text(isNew ? "key.create.enter" : "key.rename.enter"), Text("key.request.wait"), reservesLine: true)
 
                     Spacer()
 
-                    Button(action: cancelRequest) {
+                    Button {
+                        store.send(.back, animation: .easeInOut)
+                    } label: {
                         Text("key.cancel")
                     }
                     .buttonStyle(KPSheetButtonStyle())
@@ -70,7 +67,9 @@ struct FolderNameSheet: View {
                     Spacer()
 
                     VStack(alignment: .center, spacing: 10) {
-                        Button(action: retry) {
+                        Button {
+                            store.send(.back, animation: .easeInOut)
+                        } label: {
                             Text("key.retry")
                         }
                         .buttonStyle(KPSheetButtonStyle(primary: true))
@@ -90,7 +89,7 @@ struct FolderNameSheet: View {
 
     private func header(_ title: Text, _ subtitle: Text, reservesLine: Bool) -> some View {
         VStack(alignment: .center, spacing: 5) {
-            Image(systemName: icon)
+            Image(systemName: isNew ? "folder.badge.plus" : "pencil.circle")
                 .font(.system(size: 30, weight: .semibold))
                 .foregroundStyle(KP.sun)
 

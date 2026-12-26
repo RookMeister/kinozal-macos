@@ -37,8 +37,6 @@ protocol AccountRepository: Sendable {
 
     func moveBetweenBookmarks(movies: [String], fromBookmarkUserCategory: Int, toBookmarkUserCategory: Int) async throws -> Int
 
-    func reorderBookmarksCategories(newOrder: [Bookmark]) async throws -> Bool
-
     func getVersion() async throws -> String
 }
 

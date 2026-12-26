@@ -102,11 +102,8 @@ struct BookmarksView: View {
         }
         .alert($store.scope(state: \.alert, action: \.alert))
         .dialogSeverity(.critical)
-        .sheet(item: $store.scope(state: \.destination?.renameBookmark, action: \.destination.renameBookmark)) { store in
-            RenameBookmarkSheetView(store: store)
-        }
-        .sheet(item: $store.scope(state: \.destination?.createBookmark, action: \.destination.createBookmark)) { store in
-            CreateBookmarkSheetView(store: store)
+        .sheet(item: $store.scope(state: \.destination?.folderName, action: \.destination.folderName)) { store in
+            FolderNameSheet(store: store)
         }
         .kpScreenBackground()
     }

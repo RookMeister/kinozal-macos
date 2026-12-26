@@ -1,31 +1,30 @@
 import ComposableArchitecture
-import SwiftUI
 
+/// The name of a bookmarks folder: a new one's, or a new one for `folder`.
 @Reducer
-struct RenameBookmarkFeature {
+struct FolderNameFeature {
     @ObservableState
     struct State: Equatable {
-        let bookmark: Bookmark
-
+        let folder: Bookmark?
         var name: String
         var status: EmptyState = .data
 
-        init(bookmark: Bookmark) {
-            self.bookmark = bookmark
-            name = bookmark.name
+        init(renaming folder: Bookmark? = nil) {
+            self.folder = folder
+            name = folder?.name ?? ""
         }
 
         var canSubmit: Bool {
-            !name.trim().isEmpty && name.trim() != bookmark.name
+            !name.trim().isEmpty && name.trim() != folder?.name
         }
     }
 
     enum Action: BindableAction {
         case binding(BindingAction<State>)
         case submit
-        case cancelRequest
-        case retry
-        case renamed(Result<Bool, any Error>)
+        /// Stops the request, or goes back to the field after an error.
+        case back
+        case saved(Result<Bookmark, any Error>)
     }
 
     private enum CancelID { case request }
@@ -46,27 +45,26 @@ struct RenameBookmarkFeature {
 
                 state.status = .loading
 
-                return .run { [id = state.bookmark.bookmarkId, name = state.name.trim()] send in
-                    let result = await Result { try await accountRepository.changeBookmarksCategoryName(id: id, newName: name) }
+                return .run { [folder = state.folder, name = state.name.trim()] send in
+                    let result = await Result {
+                        guard let folder else { return try await accountRepository.createBookmarksCategory(name: name) }
+                        guard try await accountRepository.changeBookmarksCategoryName(id: folder.bookmarkId, newName: name) else { throw VideoLibError.unknown }
+                        return folder
+                    }
 
-                    await send(.renamed(result), animation: .easeInOut)
+                    await send(.saved(result), animation: .easeInOut)
                 }
                 .cancellable(id: CancelID.request)
 
-            case .cancelRequest, .retry:
+            case .back:
                 state.status = .data
 
                 return .cancel(id: CancelID.request)
 
-            case .renamed(.success(true)):
+            case .saved(.success):
                 return .run { _ in await dismiss() }
 
-            case .renamed(.success(false)):
-                state.status = .error(VideoLibError.unknown)
-
-                return .none
-
-            case let .renamed(.failure(error)):
+            case let .saved(.failure(error)):
                 state.status = .error(error)
 
                 return .none

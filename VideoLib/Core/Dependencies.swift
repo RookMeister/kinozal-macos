@@ -12,8 +12,7 @@ private enum SessionKey: DependencyKey {
             newRequest.url = request.url
 
             return newRequest
-        },
-        eventMonitors: [CustomMonitor()]
+        }
     )
 }
 

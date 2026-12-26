@@ -6,7 +6,7 @@ import SwiftUI
 struct DetailsFeature {
     @Reducer
     enum Destination {
-        case createBookmark(CreateBookmarkFeature)
+        case folderName(FolderNameFeature)
         case watch(MovieSelectionFeature)
         case download(MovieSelectionFeature)
     }
@@ -244,12 +244,12 @@ struct DetailsFeature {
                 return .none
 
             case .newFolderTapped:
-                state.destination = .createBookmark(CreateBookmarkFeature.State())
+                state.destination = .folderName(FolderNameFeature.State())
 
                 return .none
 
             // A folder made from a title's page is for that title.
-            case let .destination(.presented(.createBookmark(.created(.success(created))))):
+            case let .destination(.presented(.folderName(.saved(.success(created))))):
                 let folder = Bookmark(bookmarkId: created.bookmarkId, name: created.name, count: 0, isChecked: false)
                 state.bookmarks = (state.bookmarks ?? []) + [folder]
 
