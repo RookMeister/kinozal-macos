@@ -401,7 +401,7 @@ struct HomeFeature {
 
     private func load(_ category: Categories, isInitial: Bool) -> Effect<Action> {
         .run { send in
-            let result = await Result { try await movies(category) }
+            let result = await Result { try await movieListsRepository.getMovies(in: category) }
 
             await send(.categoryLoaded(category, isInitial: isInitial, result), animation: .easeInOut)
         }
@@ -453,17 +453,5 @@ struct HomeFeature {
             await send(.continueLoaded(result), animation: .easeInOut)
         }
         .cancellable(id: CancelID.continueWatching, cancelInFlight: true)
-    }
-
-    private func movies(_ category: Categories) async throws -> [MovieSimple] {
-        switch category {
-        case .hot: try await movieListsRepository.getHotMovies(genre: 0)
-        case .watchingNow: try await movieListsRepository.getWatchingNowMovies(page: 1, genre: 0)
-        case .latest: try await movieListsRepository.getLatestMovies(page: 1, genre: 0)
-        case .newest: try await movieListsRepository.getLatestNewestMovies(page: 1, genre: 0)
-        case .announced: try await movieListsRepository.getLatestMoviesByGenre(genreId: MovieGenre.announcedId, page: 1)
-        case .popular: try await movieListsRepository.getPopularMovies(page: 1, genre: 0)
-        case .soon: try await movieListsRepository.getSoonMovies(page: 1, genre: 0)
-        }
     }
 }

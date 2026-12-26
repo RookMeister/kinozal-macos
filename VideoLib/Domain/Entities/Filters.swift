@@ -9,4 +9,14 @@ enum Filters: LocalizedStringKey, CaseIterable, Identifiable {
     var id: Filters {
         self
     }
+
+    /// Its name in the site's addresses.
+    var siteName: String {
+        switch self {
+        case .latest: "last"
+        case .popular: "popular"
+        case .soon: "soon"
+        case .watching: "watching"
+        }
+    }
 }

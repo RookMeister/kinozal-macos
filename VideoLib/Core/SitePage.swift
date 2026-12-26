@@ -8,7 +8,7 @@ enum SitePage {
     static let siteMarks = ["b-topnav", "b-content__inline_item"]
 
     /// The site's sign-in page, what it shows at every address until one signs in: the form the app signs in
-    /// through (AccountService posts these fields to this path).
+    /// through (AccountRepository posts these fields to this path).
     static let signInMarks = ["action=\"/ajax/login/\"", "name=\"login_name\"", "name=\"login_password\""]
 
     /// Whether a page is the site's own: its catalog or its sign-in page, every mark of one of them there.

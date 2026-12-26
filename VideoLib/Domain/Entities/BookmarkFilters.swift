@@ -8,4 +8,13 @@ enum BookmarkFilters: LocalizedStringKey, CaseIterable, Identifiable {
     var id: BookmarkFilters {
         self
     }
+
+    /// Its name in the site's addresses.
+    var siteName: String {
+        switch self {
+        case .added: "added"
+        case .year: "year"
+        case .popular: "popular"
+        }
+    }
 }

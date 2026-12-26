@@ -30,7 +30,7 @@
 
 - Swift 6, SwiftUI, [The Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture).
 - `VideoLib/Core` — общие вещи: адрес сайта, ссылки проекта (`AppLinks.swift`), загрузки, MyShows.
-- `VideoLib/Data` — сеть и разбор страниц сайта, `VideoLib/Domain` — модели, протоколы репозиториев и сценарии (use cases).
+- `VideoLib/Data` — запросы к сайту (`Repositories`) и разбор его страниц, `VideoLib/Domain` — модели и сценарии (use cases).
 - `VideoLib/Presentations` — экраны. Общий вид: `Presentations/Theme` (цвета `KP`, системный шрифт `KP.font`, размеры `KPMetrics`, кнопки и листы `KP…`).
 
 ## Правила

@@ -259,14 +259,7 @@ struct BookmarksFeature {
     private func loadMovies(id: Int, state: State, isInitial: Bool) -> Effect<Action> {
         .run { [filter = state.filter, genre = state.genre.genreCode, page = state.page] send in
             let result = await Result {
-                switch filter {
-                case .added:
-                    try await accountRepository.getBookmarksByCategoryAdded(id: id, genre: genre, page: page)
-                case .year:
-                    try await accountRepository.getBookmarksByCategoryYear(id: id, genre: genre, page: page)
-                case .popular:
-                    try await accountRepository.getBookmarksByCategoryPopular(id: id, genre: genre, page: page)
-                }
+                try await accountRepository.getBookmarksByCategory(id: id, filter: filter, genre: genre, page: page)
             }
 
             await send(.moviesLoaded(isInitial: isInitial, result), animation: .easeInOut)

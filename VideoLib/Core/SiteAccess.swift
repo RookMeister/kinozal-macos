@@ -44,7 +44,7 @@ enum SiteAccess {
         defer { lock.withLock { $0.end() } }
         @Dependency(\.session) var session
         // A 403 without the page isn't tried again with other headers either: the pass is spent.
-        guard let html = try? await session.request(AccountService.getPremium).tellingBan().validate(statusCode: 200 ..< 400).serializingString().value,
+        guard let html = try? await session.request(SiteRequest.freshMainPage).tellingBan().validate(statusCode: 200 ..< 400).serializingString().value,
               SiteBan.isSitePage(html), let ban = Defaults[.siteBan] else { return false }
         Defaults[.siteClosures] = Defaults[.siteClosures].suffix(49) + [[ban.at, Date.now.timeIntervalSince1970]]
         Defaults[.siteBan] = nil

@@ -169,7 +169,7 @@ struct SearchFeature {
         state.popular = .loading
 
         return .run { send in
-            let result = await Result { try await movieListsRepository.getWatchingNowMovies(page: 1, genre: 0) }
+            let result = await Result { try await movieListsRepository.getMovies(in: .watchingNow) }
 
             await send(.popularLoaded(result), animation: .easeInOut)
         }

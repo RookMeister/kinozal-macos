@@ -72,18 +72,9 @@ struct ListView<Intro: View>: View {
 
     private var filters: some View {
         Menu {
-            if store.isGenre || store.isCollection || store.isCountry {
+            if !store.filters.isEmpty {
                 Picker("key.filter.select", selection: $store.filter) {
-                    ForEach(Filters.allCases) { filter in
-                        Text(filter.rawValue).tag(filter)
-                    }
-                }
-                .pickerStyle(.inline)
-            }
-
-            if store.state.isCategory(.newest) {
-                Picker("key.filter.select", selection: $store.newFilter) {
-                    ForEach(NewFilters.allCases) { filter in
+                    ForEach(store.filters) { filter in
                         Text(filter.rawValue).tag(filter)
                     }
                 }
@@ -115,11 +106,8 @@ struct ListView<Intro: View>: View {
     /// What the list is filtered by, on the button itself: «Популярные · Сериалы» (the genre once one is chosen).
     private var filterTitle: Text {
         var parts: [Text] = []
-        if store.isGenre || store.isCollection || store.isCountry {
+        if !store.filters.isEmpty {
             parts.append(Text(store.filter.rawValue))
-        }
-        if store.state.isCategory(.newest) {
-            parts.append(Text(store.newFilter.rawValue))
         }
         if store.isCategory || store.isCountry, store.filterGenre != .all {
             parts.append(Text(store.filterGenre.rawValue))

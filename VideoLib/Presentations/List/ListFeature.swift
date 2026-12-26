@@ -23,7 +23,6 @@ struct ListFeature {
 
         var filterGenre = Genres.all
         var filter = Filters.latest
-        var newFilter = NewFilters.latest
 
         fileprivate var page = 1
 
@@ -64,20 +63,21 @@ struct ListFeature {
             if case .country = source { true } else { false }
         }
 
-        var isGenre: Bool {
-            if case .genre = source { true } else { false }
-        }
-
         var isCategory: Bool {
             if case .category = source { true } else { false }
         }
 
-        func isCategory(_ category: Categories) -> Bool {
-            source == .category(category)
+        /// The orders the site has for this source; none: the source is an order itself.
+        var filters: [Filters] {
+            switch source {
+            case .genre, .country, .collection: Filters.allCases
+            case .category(.newest): Filters.allCases.filter { $0 != .soon }
+            default: []
+            }
         }
 
-        var isCollection: Bool {
-            if case .collection = source { true } else { false }
+        func isCategory(_ category: Categories) -> Bool {
+            source == .category(category)
         }
     }
 
@@ -99,7 +99,7 @@ struct ListFeature {
 
         Reduce { state, action in
             switch action {
-            case .binding(\.filterGenre), .binding(\.filter), .binding(\.newFilter):
+            case .binding(\.filterGenre), .binding(\.filter):
                 return .send(.reload)
 
             case .binding:
@@ -141,9 +141,9 @@ struct ListFeature {
     }
 
     private func load(_ state: State, isInitial: Bool) -> Effect<Action> {
-        .run { [source = state.source, page = state.page, filterGenre = state.filterGenre, filter = state.filter, newFilter = state.newFilter] send in
+        .run { [source = state.source, page = state.page, filterGenre = state.filterGenre, filter = state.filter] send in
             let result = await Result {
-                try await movies(source: source, page: page, filterGenre: filterGenre, filter: filter, newFilter: newFilter)
+                try await movies(source: source, page: page, filterGenre: filterGenre, filter: filter)
             }
 
             await send(.moviesLoaded(isInitial: isInitial, result), animation: .easeInOut)
@@ -151,85 +151,23 @@ struct ListFeature {
         .cancellable(id: CancelID.load, cancelInFlight: true)
     }
 
-    private func movies(source: Source, page: Int, filterGenre: Genres, filter: Filters, newFilter: NewFilters) async throws -> (String?, [MovieSimple]) {
-        switch source {
+    private func movies(source: Source, page: Int, filterGenre: Genres, filter: Filters) async throws -> (String?, [MovieSimple]) {
+        let genre = filterGenre.genreCode
+        return switch source {
         case let .movies(movies, _):
-            return (nil, movies)
+            (nil, movies)
         case let .list(list):
-            return try await movieListsRepository.getMovieList(listId: list.listId, page: page)
+            try await movieListsRepository.getMovieList(listId: list.listId, page: page)
         case let .country(country):
-            return try await (nil, movies(country: country, page: page, filterGenre: filterGenre, filter: filter))
-        case let .genre(genre):
-            return try await (nil, movies(genre: genre, page: page, filter: filter))
+            try await (nil, movieListsRepository.getMoviesByCountry(filter, countryId: country.countryId, genre: genre, page: page))
+        case let .genre(movieGenre):
+            try await (nil, movieListsRepository.getMoviesByGenre(filter, genreId: movieGenre.genreId, page: page))
+        case .category(.newest):
+            try await (nil, movieListsRepository.getNewestMovies(filter, genre: genre, page: page))
         case let .category(category):
-            return try await (nil, movies(category: category, page: page, filterGenre: filterGenre, newFilter: newFilter))
+            try await (nil, movieListsRepository.getMovies(in: category, genre: genre, page: page))
         case let .collection(collection):
-            return try await (nil, movies(collection: collection, page: page, filter: filter))
-        }
-    }
-
-    private func movies(country: MovieCountry, page: Int, filterGenre: Genres, filter: Filters) async throws -> [MovieSimple] {
-        switch filter {
-        case .latest:
-            try await movieListsRepository.getLatestMoviesByCountry(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
-        case .popular:
-            try await movieListsRepository.getPopularMoviesByCountry(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
-        case .soon:
-            try await movieListsRepository.getSoonMoviesByCountry(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
-        case .watching:
-            try await movieListsRepository.getWatchingNowMoviesByCountry(countryId: country.countryId, genre: filterGenre.genreCode, page: page)
-        }
-    }
-
-    private func movies(genre: MovieGenre, page: Int, filter: Filters) async throws -> [MovieSimple] {
-        switch filter {
-        case .latest:
-            try await movieListsRepository.getLatestMoviesByGenre(genreId: genre.genreId, page: page)
-        case .popular:
-            try await movieListsRepository.getPopularMoviesByGenre(genreId: genre.genreId, page: page)
-        case .soon:
-            try await movieListsRepository.getSoonMoviesByGenre(genreId: genre.genreId, page: page)
-        case .watching:
-            try await movieListsRepository.getWatchingNowMoviesByGenre(genreId: genre.genreId, page: page)
-        }
-    }
-
-    private func movies(category: Categories, page: Int, filterGenre: Genres, newFilter: NewFilters) async throws -> [MovieSimple] {
-        switch category {
-        case .hot:
-            try await movieListsRepository.getHotMovies(genre: filterGenre.genreCode)
-        case .watchingNow:
-            try await movieListsRepository.getWatchingNowMovies(page: page, genre: filterGenre.genreCode)
-        case .newest:
-            switch newFilter {
-            case .latest:
-                try await movieListsRepository.getLatestNewestMovies(page: page, genre: filterGenre.genreCode)
-            case .popular:
-                try await movieListsRepository.getPopularNewestMovies(page: page, genre: filterGenre.genreCode)
-            case .watching:
-                try await movieListsRepository.getWatchingNowNewestMovies(page: page, genre: filterGenre.genreCode)
-            }
-        case .announced:
-            try await movieListsRepository.getLatestMoviesByGenre(genreId: MovieGenre.announcedId, page: page)
-        case .latest:
-            try await movieListsRepository.getLatestMovies(page: page, genre: filterGenre.genreCode)
-        case .popular:
-            try await movieListsRepository.getPopularMovies(page: page, genre: filterGenre.genreCode)
-        case .soon:
-            try await movieListsRepository.getSoonMovies(page: page, genre: filterGenre.genreCode)
-        }
-    }
-
-    private func movies(collection: MoviesCollection, page: Int, filter: Filters) async throws -> [MovieSimple] {
-        switch filter {
-        case .latest:
-            try await collectionsRepository.getLatestMoviesInCollection(collectionId: collection.collectionId, page: page)
-        case .popular:
-            try await collectionsRepository.getPopularMoviesInCollection(collectionId: collection.collectionId, page: page)
-        case .soon:
-            try await collectionsRepository.getSoonMoviesInCollection(collectionId: collection.collectionId, page: page)
-        case .watching:
-            try await collectionsRepository.getWatchingNowMoviesInCollection(collectionId: collection.collectionId, page: page)
+            try await (nil, collectionsRepository.getMoviesInCollection(filter, collectionId: collection.collectionId, page: page))
         }
     }
 }

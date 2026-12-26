@@ -362,7 +362,7 @@ struct WatchingLaterFeature {
                 var page = 1
                 while movies.count < folder.count {
                     if page > 1 { try await BrowsePace.next() }
-                    guard let next = try? await accountRepository.getBookmarksByCategoryAdded(id: folder.bookmarkId, genre: 0, page: page) else {
+                    guard let next = try? await accountRepository.getBookmarksByCategory(id: folder.bookmarkId, page: page) else {
                         if page == 1 { return }
                         break
                     }
