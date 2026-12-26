@@ -33,15 +33,17 @@ DEST="/Applications/$APP_NAME.app"
 ARCH=$(uname -m)
 
 # One build at a time on this Mac, scripts/check.sh included.
+. scripts/build-queue.sh
 if [ -z "${KINOZAL_IN_QUEUE:-}" ]; then
-  . scripts/build-queue.sh
   code=0; run_in_queue 1800 bash build-mac.sh "$@" || code=$?
   [ $code != 75 ] || echo "Another build has been running for over 30 minutes, nothing was built."
   exit $code
 fi
 
+copy_sources
+
 echo "Building…"
-xcodebuild -project VideoLib.xcodeproj -scheme VideoLib -configuration Release \
+xcodebuild -project "$SRC/VideoLib.xcodeproj" -scheme VideoLib -configuration Release \
   -destination "platform=macOS,arch=$ARCH" -derivedDataPath "$DERIVED" \
   PRODUCT_BUNDLE_IDENTIFIER=$APP_ID ARCHS="$ARCH" ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
   -skipMacroValidation -skipPackagePluginValidation build > "$DERIVED.log" 2>&1 \

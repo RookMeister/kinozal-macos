@@ -10,7 +10,6 @@
 cd "$(dirname "$0")/.." || exit 3
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 DERIVED=${DERIVED:-$HOME/Library/Developer/KinoZal-check-build}
-SRC="$HOME/Library/Developer/KinoZal-check-src"
 OUT="build/check"
 LOG="$OUT/check.log"
 
@@ -32,8 +31,8 @@ mkdir -p "$OUT" || exit 3
 [ -x "$DEVELOPER_DIR/usr/bin/xcodebuild" ] || { echo "ПРОВЕРКА НЕ ЗАПУЩЕНА: не найден Xcode ($DEVELOPER_DIR)."; exit 3; }
 
 # One build at a time on this Mac. The wait and the check together fit into the Stop hook's 15 minutes.
+. scripts/build-queue.sh
 if [ -z "$KINOZAL_IN_QUEUE" ]; then
-  . scripts/build-queue.sh
   run_in_queue 600 bash scripts/check.sh "$@"
   code=$?
   [ "$code" -eq 75 ] || exit "$code"
@@ -45,10 +44,7 @@ fi
 before="$(fingerprint)"
 start=$(date +%s)
 
-# Everything is built from one folder, wherever this copy of the repository is: Xcode builds all the packages again
-# (minutes) when the sources' folder changes. Files are compared by content and keep their dates when they are the same.
-if ! { mkdir -p "$SRC" && rsync -rlpc --delete --exclude=.DS_Store --exclude=.build --exclude=xcuserdata \
-  VideoLib LicensesList VideoLib.xcodeproj scripts "$SRC/"; } >"$LOG" 2>&1; then
+if ! copy_sources >"$LOG" 2>&1; then
   echo "ПРОВЕРКА НЕ ЗАПУЩЕНА: исходники не скопировались в $SRC."
   tail -15 "$LOG"
   exit 3

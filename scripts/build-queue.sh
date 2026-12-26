@@ -16,3 +16,13 @@ run_in_queue() {
   /usr/bin/lockf -k -s -t 0 "$lock" true || echo "Идёт другая сборка КиноЗала, жду очереди." >&2
   /usr/bin/lockf -k -s -t "$seconds" "$lock" "$@"
 }
+
+# Everything on this Mac is built from this folder, wherever the copy of the repository is: Xcode builds all the packages
+# again (minutes) when the sources' folder changes.
+SRC="$HOME/Library/Developer/KinoZal-check-src"
+
+# Files are compared by content and keep their dates when they are the same.
+copy_sources() {
+  mkdir -p "$SRC" && rsync -rlpc --delete --exclude=.DS_Store --exclude=.build --exclude=xcuserdata \
+    VideoLib LicensesList VideoLib.xcodeproj scripts "$SRC/"
+}
