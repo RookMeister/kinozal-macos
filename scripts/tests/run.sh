@@ -7,7 +7,37 @@ cd "$(dirname "$0")/../.."
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 # The checks are a script (top-level code): it has to be the file named main.swift.
+# Without -O: optimizing takes longer than the checks themselves.
 cp scripts/tests/LayoutMathTests.swift "$OUT/main.swift"
+# What they check, one to a line.
+CORE=(
+  LayoutMath.swift
+  EpisodePlace.swift
+  SeasonAiring.swift
+  PlannedFolder.swift
+  SitePage.swift
+  SiteBan.swift
+  PremiumRule.swift
+  DownloadLine.swift
+  DownloadPath.swift
+  DownloadSearch.swift
+  DownloadFolders.swift
+  ViewingRule.swift
+  Recap.swift
+  HistoryCounts.swift
+  HistoryEdit.swift
+  OneViewing.swift
+  LibraryRule.swift
+  LocalWatched.swift
+  SubtitleCues.swift
+  AccountShelf.swift
+  HistoryTrouble.swift
+  HistoryDays.swift
+  MonthGrid.swift
+  HistoryEntry.swift
+  HistorySearch.swift
+)
+swiftc "${CORE[@]/#/VideoLib/Core/}" "$OUT/main.swift" -o "$OUT/tests"
 "$OUT/tests" | tee "$OUT/layout.log"
 
 # The parsers: the app's own files, copied beside the checks.

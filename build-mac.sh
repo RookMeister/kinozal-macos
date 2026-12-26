@@ -32,6 +32,14 @@ DEST="/Applications/$APP_NAME.app"
 # Release is universal (arm64 + x86_64); a local install needs only this Mac's half, twice as fast.
 ARCH=$(uname -m)
 
+# One build at a time on this Mac, scripts/check.sh included.
+if [ -z "${KINOZAL_IN_QUEUE:-}" ]; then
+  . scripts/build-queue.sh
+  code=0; run_in_queue 1800 bash build-mac.sh "$@" || code=$?
+  [ $code != 75 ] || echo "Another build has been running for over 30 minutes, nothing was built."
+  exit $code
+fi
+
 echo "Building…"
 xcodebuild -project VideoLib.xcodeproj -scheme VideoLib -configuration Release \
   -destination "platform=macOS,arch=$ARCH" -derivedDataPath "$DERIVED" \

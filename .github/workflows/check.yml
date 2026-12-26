@@ -1,4 +1,4 @@
-# Every pushed branch: scripts/check.sh, the tests and an app build. Publishes nothing. Tags are release.yml's.
+# Every pushed branch: scripts/check.sh --release, the tests and a Release build of the app. Publishes nothing. Tags are release.yml's.
 name: Check
 
 on:
@@ -24,7 +24,7 @@ jobs:
       - name: Tests and build
         run: |
           xcodebuild -version
-          bash scripts/check.sh
+          bash scripts/check.sh --release
 
       - name: Keep the log
         if: failure()
