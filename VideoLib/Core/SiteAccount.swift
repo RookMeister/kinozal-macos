@@ -17,13 +17,15 @@ enum SiteAccount {
     /// What goes with the history. The rest (the downloaded files, how the app is set up) is this Mac's.
     private static let kept: [Defaults.Keys] = [
         .siteList, .siteListAt, .waitingTicks, .tickTries, .sentMarks, .untickedFilms, .removedTitles,
-        .placesForgottenAt, .viewingsClearedAt, .waitingSiteMarks, .waitingMyShowsMarks, .watchingOverrides,
+        .placesForgottenAt, .viewingsClearedAt, .historyEdits, .waitingSiteMarks, .waitingMyShowsMarks, .watchingOverrides,
         .releaseReminders, .recentSearches,
-    ]
+    ] + formerOfSiteList + ["import_links", "import_parts", "import_period", "import_excluded", "opened_pages", "late_marks"].map { Defaults.Key<Bool?>($0) }
     /// Those of them that are about the site's own list: of no use to another account.
     private static let ofSiteList: [Defaults.Keys] = [
         .siteList, .siteListAt, .waitingTicks, .tickTries, .sentMarks, .untickedFilms, .waitingSiteMarks,
-    ]
+    ] + formerOfSiteList
+    /// Of the import earlier builds had: nothing reads them, they only stay with their account.
+    private static let formerOfSiteList: [Defaults.Keys] = ["synced_imports", "sent_imports", "added_imports", "import_pageless", "import_sending_ended", "import_answers"].map { Defaults.Key<Bool?>($0) }
     /// Asked for or worked out again.
     private static let passing: [Defaults.Keys] = [.titleMarks, .seenReleases, .siteProfile, .siteProfileCheckedAt, .isUserPremium]
 

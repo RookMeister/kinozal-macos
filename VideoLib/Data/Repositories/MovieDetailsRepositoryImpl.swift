@@ -48,7 +48,8 @@ struct MovieDetailsRepositoryImpl: MovieDetailsRepository {
     }
 
     func getSeriesSeasons(movieId: String, voiceActing: MovieVoiceActing, favs: String) async throws -> [MovieSeason] {
-        try await session.string(MovieDetailsService.getSeriesSeasons(movieId: movieId, voiceActing: voiceActing, favs: favs), parse: MovieDetailsParser.parseSeriesSeasons)
+        // The site knows it by its number: to a page's address it answers with an error.
+        try await session.string(MovieDetailsService.getSeriesSeasons(movieId: movieId.id ?? movieId, voiceActing: voiceActing, favs: favs), parse: MovieDetailsParser.parseSeriesSeasons)
     }
 
     func getCommentsPage(movieId: String, page: Int) async throws -> [Comment] {

@@ -39,6 +39,7 @@ final class QuickInfoCache {
     }
 
     func save(_ info: QuickInfo, for id: String) {
+        TitleGenres.save(TitleGenres.genres(info), of: id)
         entries[id] = Entry(info: info, savedAt: .now)
         if entries.count > Self.limit, let oldest = entries.min(by: { $0.value.savedAt < $1.value.savedAt })?.key {
             entries[oldest] = nil

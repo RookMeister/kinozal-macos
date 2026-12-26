@@ -75,40 +75,24 @@ private struct DaySection: View {
     let group: SeriesUpdateGroup
     @State var isExpanded: Bool
     let isWatched: (SeriesUpdateItem) -> Bool
+    @Environment(\.accessibilityReduceMotion) private var isStill
 
     private var items: [SeriesUpdateItem] {
         group.releasedEpisodes.filter(\.tracked) + group.releasedEpisodes.filter { !$0.tracked }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                withAnimation(.snappy) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(verbatim: group.date)
-                        .font(KP.font(16, .bold))
-                        .foregroundStyle(KP.fg)
-                    Text(verbatim: "\(group.releasedEpisodes.count)")
-                        .font(KP.font(13, .semibold))
-                        .foregroundStyle(KP.fg38)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(KP.fg55)
-                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
-                }
-                .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 0) {
+            KPDayHeader(title: group.date, count: group.releasedEpisodes.count, isOpen: isExpanded) {
+                KPFolding.toggle(isStill: isStill || items.count > KPFolding.mostMoving) { isExpanded.toggle() }
             }
-            .buttonStyle(.plain)
-
-            if isExpanded {
+            KPFold(isOpen: isExpanded) {
                 VStack(spacing: 2) {
                     ForEach(items) { item in
                         UpdateRow(item: item, isWatched: isWatched(item))
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .padding(.top, 8)
             }
         }
     }

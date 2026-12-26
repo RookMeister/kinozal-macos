@@ -345,7 +345,10 @@ enum ParsingTests {
         expect(movie.voiceActing?.map(\.isPremium), [false, true], "series: the paid one")
         expect(movie.voiceActing?.map(\.isAds), ["1", "0"], "series: with ads")
         expect(movie.voiceActing?.map(\.isDirector), ["0", "1"], "series: director's cut")
-        expect(movie.series, Series(acting: "56", season: "2", episode: "2"), "series: where the page is")
+        expect(movie.series.map { [$0.acting, $0.season, $0.episode] }, ["56", "2", "2"], "series: where the page is")
+        expect(movie.series?.seasons?.isEmpty, false, "series: the page has its episodes")
+        expect("series/drama/123-obrazec-2020.html".id, "123", "series: its number, by which the site is asked for episodes")
+        expect("123".id, nil, "series: a number stays as it is")
         expect(movie.voiceActingRating?.map(\.name), ["Дубляж", "Другая студия 🇺🇦"], "series: rated voice actings")
         expect(movie.voiceActingRating?.map(\.percent), [60.5, 39.5], "series: their shares")
         expect(movie.schedule?.map(\.name), ["Образец 2 сезон"], "series: schedule")
@@ -414,6 +417,7 @@ enum ParsingTests {
         expect(single.first?.episodes.map(\.name), ["7", "Спецвыпуск"], "one season without tabs: episode names")
 
         expectError("seasons: an answer without them", { _ = try MovieDetailsParser.parseSeriesSeasons(from: "{\"success\":false}") }, is: isParseJson)
+        expectError("seasons: refused with a word why", { _ = try MovieDetailsParser.parseSeriesSeasons(from: "{\"success\":false,\"message\":\"Ошибка\"}") }, is: isParseJson)
         expectError("seasons: a page without them", { _ = try MovieDetailsParser.parseSeriesSeasons(from: "<p>Пусто</p>") }, is: isParseJson)
     }
 

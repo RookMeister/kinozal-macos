@@ -14,6 +14,10 @@ enum AccountShelf {
     private static let tables: [(name: String, columns: String)] = [
         ("viewings", "id, titleId, path, name, poster, acting, voice, season, episode, startedAt, endedAt, position, duration, finished, source, isDeleted"),
         ("select_positions", "id, acting, season, episode, subtitles"),
+        ("past_viewings", "id, titleId, path, name, fileName, poster, isSeries, season, episode, caption, endedAt, isSiteDay, minutes, standing"),
+        // No longer read, each account's own still.
+        ("imported_titles", #"id, isSeries, name, status, rating, minutes, "left", day, titleId, path, poster, sync, sitePlace, keptPlace"#),
+        ("imported_episodes", "id, title, season, episode, name, day, rating"),
     ]
 
     /// The migration «accounts». An earlier version of the app doesn't look at these tables.
@@ -53,6 +57,89 @@ enum AccountShelf {
         PRIMARY KEY (account, id)
     ) STRICT;
     """
+
+    /// The migration «imports»: what came from MyShows, how it went with this account's list on the site, and the shelf
+    /// for both.
+    static let importSchema = """
+    CREATE TABLE imported_titles (
+        id TEXT NOT NULL PRIMARY KEY,
+        isSeries INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        status TEXT NOT NULL,
+        rating REAL,
+        minutes REAL NOT NULL,
+        "left" INTEGER,
+        day TEXT NOT NULL,
+        titleId TEXT NOT NULL,
+        path TEXT NOT NULL,
+        poster TEXT NOT NULL,
+        sync TEXT NOT NULL,
+        sitePlace TEXT NOT NULL,
+        keptPlace TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE imported_episodes (
+        id TEXT NOT NULL PRIMARY KEY,
+        title TEXT NOT NULL,
+        season TEXT NOT NULL,
+        episode TEXT NOT NULL,
+        name TEXT NOT NULL,
+        day TEXT NOT NULL,
+        rating REAL
+    ) STRICT;
+    CREATE TABLE shelved_imported_titles (
+        account TEXT NOT NULL,
+        id TEXT NOT NULL,
+        isSeries INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        status TEXT NOT NULL,
+        rating REAL,
+        minutes REAL NOT NULL,
+        "left" INTEGER,
+        day TEXT NOT NULL,
+        titleId TEXT NOT NULL,
+        path TEXT NOT NULL,
+        poster TEXT NOT NULL,
+        sync TEXT NOT NULL,
+        sitePlace TEXT NOT NULL,
+        keptPlace TEXT NOT NULL,
+        PRIMARY KEY (account, id)
+    ) STRICT;
+    CREATE TABLE shelved_imported_episodes (
+        account TEXT NOT NULL,
+        id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        season TEXT NOT NULL,
+        episode TEXT NOT NULL,
+        name TEXT NOT NULL,
+        day TEXT NOT NULL,
+        rating REAL,
+        PRIMARY KEY (account, id)
+    ) STRICT;
+    """
+
+    /// The migration «past»: the viewings from a file (see `PastViewing`), and their shelf.
+    static let pastSchema = ["past_viewings (id TEXT NOT NULL PRIMARY KEY,", "shelved_past_viewings (account TEXT NOT NULL, id TEXT NOT NULL,"].map { start in
+        """
+        CREATE TABLE \(start)
+            titleId TEXT NOT NULL,
+            path TEXT NOT NULL,
+            name TEXT NOT NULL,
+            fileName TEXT NOT NULL,
+            poster TEXT NOT NULL,
+            isSeries INTEGER NOT NULL,
+            season TEXT NOT NULL,
+            episode TEXT NOT NULL,
+            caption TEXT NOT NULL,
+            endedAt REAL NOT NULL,
+            isSiteDay INTEGER NOT NULL,
+            minutes REAL NOT NULL,
+            standing TEXT NOT NULL\(start.hasPrefix("shelved") ? ",\n    PRIMARY KEY (account, id)" : "")
+        ) STRICT;
+        """
+    }.joined(separator: "\n")
+
+    /// The titles other accounts have: «Очистить» leaves what's known of them.
+    static let othersTitles = "SELECT titleId FROM shelved_viewings UNION SELECT titleId FROM shelved_past_viewings"
 
     static let active = "SELECT id FROM accounts WHERE isActive"
 

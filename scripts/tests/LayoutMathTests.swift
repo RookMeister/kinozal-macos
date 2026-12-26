@@ -1,6 +1,7 @@
 // Checks LayoutMath (VideoLib/Core/LayoutMath.swift) on its own: `scripts/tests/run.sh`.
 
 import CoreGraphics
+import Compression
 import Foundation
 import SQLite3
 
@@ -452,7 +453,7 @@ let wholeRow = "SELECT quote(id) || '|' || quote(titleId) || '|' || quote(path) 
 // As VideoLibApp's migrations leave them.
 _ = sql("CREATE TABLE viewings (id TEXT NOT NULL PRIMARY KEY, titleId TEXT NOT NULL, path TEXT NOT NULL, name TEXT NOT NULL, poster TEXT NOT NULL, acting TEXT NOT NULL, voice TEXT NOT NULL, season TEXT NOT NULL, episode TEXT NOT NULL, startedAt REAL, endedAt REAL NOT NULL, position REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL, source TEXT NOT NULL, isDeleted INTEGER NOT NULL) STRICT")
 _ = sql("CREATE TABLE select_positions (id TEXT NOT NULL PRIMARY KEY, acting TEXT NOT NULL, season TEXT, episode TEXT, subtitles TEXT) STRICT")
-sqlite3_exec(shelfDb, AccountShelf.schema, nil, nil, nil)
+sqlite3_exec(shelfDb, AccountShelf.schema + AccountShelf.importSchema + AccountShelf.pastSchema, nil, nil, nil)
 expect(watch("a", "10") + watch("b", "20"), [], "accounts: watched before there were accounts")
 let firstHistory = sql(wholeRow)
 expect(firstHistory.count, 2, "accounts: its lines")
@@ -518,6 +519,75 @@ expect(vtt.text(at: 3.5), nil, "subtitles: over")
 expect(vtt.text(at: 3601), "Пока", "subtitles: with hours")
 expect(SubtitleCues("1\n00:00:01,000 --> 00:00:02,000\nРаз\n\n2\n00:00:01,500 --> 00:00:03,000\nДва").text(at: 1.7), "Раз\nДва", "subtitles: srt, two at once")
 
+// «История» by days.
+struct Seen: HistoryItem, Equatable {
+    let id: Int
+    var titleId = "1"
+    var season = ""
+    var episode = ""
+    var voiceName = ""
+    let end: Date
+    var hasTime = true
+}
+var moscow = Calendar(identifier: .gregorian)
+moscow.timeZone = TimeZone(identifier: "Europe/Moscow")!
+func moment(_ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date { moscow.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour, minute: minute))! }
+let byDays = HistoryDay.all([Seen(id: 1, end: moment(12, 9, 0, 0)), Seen(id: 2, end: moment(12, 8, 23, 59)), Seen(id: 3, end: moment(12, 8)), Seen(id: 4, end: moment(12, 1, 14))], calendar: moscow)
+expect(byDays.map { $0.items.map(\.id) }, [[1], [2, 3], [4]], "history: midnight is the next day, a day keeps its order")
+expect(byDays.map(\.id), [moment(12, 9), moment(12, 8), moment(12, 1)], "history: the latest day first")
+var folds = HistoryFolds()
+expect(folds.isOpen(moment(12, 8)), true, "folds: all are open at first")
+folds.toggle(moment(12, 8))
+expect([folds.isOpen(moment(12, 8)), folds.isOpen(moment(12, 9))], [false, true], "folds: one day")
+folds.narrow(true)
+expect(folds.isOpen(moment(12, 8)), true, "folds: what's found isn't hidden")
+folds.toggle(moment(12, 9))
+expect(folds.isOpen(moment(12, 9)), false, "folds: a day can be folded there too")
+folds.narrow(true)
+expect(folds.isOpen(moment(12, 9)), true, "folds: another filter, open again")
+folds.narrow(false)
+expect([folds.isOpen(moment(12, 8)), folds.isOpen(moment(12, 9))], [false, true], "folds: as they were before the filter")
+
+// The episodes of a day on one line.
+func seen(_ title: String, _ season: Int, _ episode: Int, _ end: Date, voice: String = "Дубляж", hasTime: Bool = true) -> Seen {
+    Seen(id: episode, titleId: title, season: "\(season)", episode: "\(episode)", voiceName: voice, end: end, hasTime: hasTime)
+}
+func entries(_ items: [Seen]) -> [HistoryEntry<Seen>] { HistoryDay.all(items, calendar: moscow).flatMap(HistoryEntry.all) }
+let dayEntries = entries([seen("1", 19, 834, moment(12, 8, 21, 31)), Seen(id: 5, titleId: "2", end: moment(12, 8, 18)), seen("1", 19, 833, moment(12, 8, 14, 52)), seen("1", 19, 832, moment(12, 7, 23, 50))])
+expect(dayEntries.map { $0.items.map(\.id) }, [[833, 834], [5], [832]], "entries: a series once a day, though a film was between; another day apart")
+expect(dayEntries.map(\.isGroup), [true, false, false], "entries: one episode is a line of its own")
+expect(dayEntries[0].text, "19 сезон, серии 833–834 · Дубляж", "entries: a run of episodes")
+expect(dayEntries[0].facts(moscow), "2 серии · 14:52–21:31", "entries: from when to when")
+expect(Set(dayEntries.map(\.id)).count, 3, "entries: told apart")
+expect(entries([seen("1", 1, 2, moment(12, 8)), seen("1", 1, 1, moment(12, 8), hasTime: false)])[0].facts(moscow), "2 серии", "entries: no time when one isn't known")
+expect(entries([seen("1", 1, 3, moment(12, 8), hasTime: false), seen("1", 1, 1, moment(12, 8), hasTime: false), seen("1", 1, 2, moment(12, 8), hasTime: false)])[0].items.map(\.id), [1, 2, 3], "entries: without a time, by number")
+expect(entries([seen("1", 1, 1, moment(12, 8, 15), voice: "А"), seen("1", 1, 2, moment(12, 8, 14), voice: "Б")])[0].text, "1 сезон, серии 1–2", "entries: several voice-overs aren't named")
+expect(entries([seen("1", 1, 1, moment(12, 8, 15)), seen("1", 1, 2, moment(12, 8, 14))])[0].items.map(\.id), [2, 1], "entries: in the order they were watched")
+func episodeText(_ all: [(Int, ClosedRange<Int>)]) -> String { HistoryText.episodes(all.flatMap { season, numbers in numbers.map { ("\(season)", "\($0)") } }) }
+expect(episodeText([(19, 833 ... 833), (19, 835 ... 840)]), "19 сезон, серии 833, 835–840", "episodes: a gap")
+expect(episodeText([(2, 1 ... 3), (1, 10 ... 12)]), "1 сезон: 10–12 · 2 сезон: 1–3", "episodes: two seasons")
+expect(HistoryText.episodes((1 ... 9).map { ("1", "\($0 * 2)") }), "1 сезон, серии 2, 4, 6, 8, 10, 12…", "episodes: a long list is cut")
+expect(HistoryText.episodes((1 ... 6).map { ("1", "\($0 * 2)") } + [("2", "1")]), "1 сезон, серии 2, 4, 6, 8, 10, 12…", "episodes: cut before the next season")
+expect(HistoryText.episodes([("1", "4"), ("1", "")]), "1 сезон, 4 серия, спецвыпуск", "episodes: one and a special")
+expect(HistoryText.episodes([("1", ""), ("1", "")]), "1 сезон, 2 спецвыпуска", "episodes: specials only")
+expect(HistoryText.time(moment(12, 8, 9, 5), moscow), "09:05", "episodes: the time")
+
+// Search in «История».
+func find(_ query: String, _ names: [String], _ episode: String...) -> Bool {
+    let (search, title) = (HistorySearch(query)!, HistorySearch.Words(names))
+    return search.finds(title) || search.finds(.init(episode), of: title)
+}
+expect(find("ЕЖИК", ["Ёжик в тумане"]), true, "search: case, and ё as е")
+expect(find("  тумане   ёжик ", ["Ёжик в тумане"]), true, "search: words in any order, spaces")
+expect(find("river", ["Река", "The Long River"]), true, "search: the original name")
+expect(find("onepart", ["One-Part Story!"]), true, "search: written together")
+expect(find("кот", ["Наш котёл"]), true, "search: inside a word")
+expect(find("шко", ["Наш котёл"]), false, "search: not across two short words")
+expect(find("ёжик река", ["Ёжик в тумане"]), false, "search: every word has to be there")
+expect(find("переправа", ["Река"], "Переправа"), true, "search: only an episode's name")
+expect(find("река переправа", ["Река"], "Переправа"), true, "search: of the title and of the episode")
+expect([HistorySearch("") == nil, HistorySearch(" - ") == nil], [true, true], "search: nothing to look for")
+
 // The site's page «Доступ запрещён». Made up: only its shape is that of the real one.
 let banNow = Date(timeIntervalSince1970: 1_800_000_000)
 let banPage = "<html><head><title>Доступ закрыт</title><style>.x{color:red}</style></head><body><div><b>ОШИБКА&nbsp;ДОСТУПА</b><i>101</i></div><h1>Доступ запрещён (причина: Breakdown.)</h1><p>Если это ошибка, напишите в поддержку.</p></body></html>"
@@ -547,6 +617,155 @@ expect(siteLock.allows(isSite: true, isBanned: true), false, "ban: an unused pas
 expect([("site.example", true), ("WWW.site.example", true), ("img.site.example", false), ("localhost", false)].map { SiteLock.isSite($0.0, mirror: "site.example") == $0.1 }, [true, true, true, true], "ban: which address is the site's")
 func closedFor(_ closures: [[Double]], since: Double) -> Double { SiteLock.closed(closures, since: Date(timeIntervalSince1970: since), now: Date(timeIntervalSince1970: 1000)) }
 expect([closedFor([[100, 200], [300, 350]], since: 0), closedFor([[100, 200]], since: 150), closedFor([[100, 200]], since: 500), closedFor([[900, 5000], [1]], since: 0)], [150, 50, 0, 100], "ban: a mark doesn't grow old meanwhile")
+
+// «Итоги».
+utc.firstWeekday = 2
+func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) -> Date {
+    utc.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+}
+func play(_ title: String, _ end: Date, _ minutes: Double, item: String = "", voice: String = "") -> Recap.Play {
+    .init(titleId: title, isSeries: !item.isEmpty, item: item, voice: voice, end: end, seconds: minutes * 60)
+}
+
+expect(Recap.seconds(position: 600, duration: 1400, finished: false), 600, "recap: left partway")
+expect(Recap.seconds(position: 100, duration: 1400, finished: true), 1400, "recap: watched, then looked back into")
+expect(Recap.seconds(position: 600, duration: 0, finished: false), 600, "recap: the length isn't known")
+expect(Recap.seconds(position: 1500, duration: 1400, finished: false), 1400, "recap: no longer than it is")
+
+let plays = [
+    play("film", date(2026, 12, 5, 20), 120, voice: "Дубляж"),
+    play("show", date(2026, 12, 5, 22), 40, item: "1|1", voice: "LostFilm"),
+    play("show", date(2026, 12, 6, 1), 40, item: "1|2", voice: "LostFilm"),
+    play("show", date(2026, 12, 7, 1), 20, item: "1|2"),
+    play("film", date(2026, 12, 20, 20), 120, voice: "Дубляж"),
+]
+let recap = Recap(plays, calendar: utc, bar: .day)
+expect(recap.seconds, 340 * 60, "recap: all the time")
+expect([recap.films, recap.series, recap.episodes], [1, 1, 2], "recap: watched twice, counted once")
+expect(recap.titles.map(\.name), ["film", "show"], "recap: the longest first")
+expect(recap.voices, [.init(name: "Дубляж", seconds: 14400), .init(name: "LostFilm", seconds: 4800)], "recap: no unknown voice-over")
+expect(recap.bars.map(\.date), [date(2026, 12, 5), date(2026, 12, 6), date(2026, 12, 7), date(2026, 12, 20)], "recap: by day")
+expect(recap.bars.first?.seconds, 160 * 60, "recap: a day's bar")
+expect(Recap(plays, calendar: utc, bar: .month).bars, [.init(date: date(2026, 12, 1), seconds: 20400)], "recap: by month")
+expect(Recap([], calendar: utc, bar: .day).bars.isEmpty, true, "recap: nothing watched")
+expect(Recap.genres(recap.titles, of: ["film": ["Драмы", "Зарубежные"], "show": ["Драмы", "Комедии"]]),
+       [.init(name: "Драмы", seconds: 20400), .init(name: "Комедии", seconds: 6000)], "recap: genres, not where it was made")
+
+func mark(_ title: String, _ end: Date, _ minutes: Double) -> Recap.Play {
+    .init(titleId: title, isSeries: false, item: "", voice: "", end: end, seconds: minutes * 60, isMark: true)
+}
+expect(Recap.withoutOverlaps([mark("film", date(2026, 12, 6), 120), play("film", date(2026, 12, 5), 30)]).map(\.seconds), [1800, 5400], "recap: a mark adds what wasn't played")
+expect(Recap.withoutOverlaps([play("film", date(2026, 12, 5), 120), mark("film", date(2026, 12, 6), 100)]).map(\.seconds), [7200, 0], "recap: played whole, then marked")
+expect(Recap.withoutOverlaps([mark("film", date(2026, 12, 6), 120), play("other", date(2026, 12, 5), 30)]).map(\.seconds), [1800, 7200], "recap: a mark on its own is the whole film")
+expect(Recap.withoutOverlaps([play("film", date(2026, 12, 5), 120), play("film", date(2026, 12, 9), 120)]).map(\.seconds), [7200, 7200], "recap: watched twice")
+expect(
+    Recap.joined(journal: [mark("film", date(2026, 12, 23), 100), play("film", date(2026, 12, 20), 30)], fromFile: [play("film", date(2025, 7, 1), 100)]).map(\.seconds),
+    [6000, 1800, 4200], "recap: a mark long after an imported viewing counts, less what was played here"
+)
+
+let (firstPlay, christmas) = (date(2026, 11, 14, 12), date(2026, 12, 25, 12))
+expect(Recap.period(.month, around: christmas, first: firstPlay, now: christmas, calendar: utc), DateInterval(start: date(2026, 12, 1), end: date(2027, 1, 1)), "recap: a month")
+expect(Recap.period(.all, around: christmas, first: firstPlay, now: christmas, calendar: utc), DateInterval(start: date(2026, 11, 1), end: date(2027, 1, 1)), "recap: all the time")
+expect(Recap.step(.month, from: christmas, by: -1, first: firstPlay, now: christmas, calendar: utc), date(2026, 11, 25, 12), "recap: a month back")
+expect(Recap.step(.year, from: date(2027, 2, 1), by: -1, first: firstPlay, now: date(2027, 2, 1), calendar: utc), firstPlay, "recap: not before the first viewing")
+expect(Recap.step(.month, from: christmas, by: 1, first: firstPlay, now: christmas, calendar: utc), christmas, "recap: not past today")
+
+expect(Recap.longestRun([date(2026, 12, 30), date(2026, 12, 31), date(2027, 1, 1), date(2027, 1, 3)], calendar: utc), 3, "recap: days in a row over the new year")
+expect(Recap.longestRun([], calendar: utc), 0, "recap: no days")
+let weeks = Recap.weeks(DateInterval(start: date(2026, 12, 1), end: date(2027, 1, 1)), calendar: utc)
+expect(weeks.count, 5, "recap: December's weeks")
+expect(weeks.first?.first, .some(nil), "recap: 1 December is a Tuesday")
+expect(weeks.joined().compactMap { $0 }.count, 31, "recap: every day once")
+
+expect([0, 2100, 7200, 45600].map(Recap.time), ["0 мин", "35 мин", "2 ч", "12 ч 40 мин"], "recap: time in words")
+
+// MARK: How much there is in «История»
+
+func line(_ title: String, _ item: String? = nil) -> HistoryCounts.Line { .init(titleId: title, isSeries: item != nil, item: item ?? "") }
+expect([0, 7, 999, 1000, 14254, 1_000_000, -1500].map(\.grouped), ["0", "7", "999", "1\u{A0}000", "14\u{A0}254", "1\u{A0}000\u{A0}000", "-1\u{A0}500"], "numbers: thousands apart")
+let counts = HistoryCounts([line("a", "1|1"), line("a", "1|2"), line("a", "1|2"), line("b", "1|1"), line("f"), line("f"), line("g")])
+expect([counts.viewings, counts.series, counts.episodes, counts.films, counts.titles], [7, 2, 3, 2, 4], "history: a title counts once, so does an episode watched twice")
+expect([counts.text, counts.seriesText, counts.filmsText, counts.foundText], ["7 просмотров · 2 сериала · 2 фильма", "2 сериала · 3 серии", "2 фильма", "Найдено: 2 сериала, 2 фильма"], "history: how much of what")
+expect([HistoryCounts().text, HistoryCounts([line("f")]).text, HistoryCounts([line("a", "1|1")]).filmsText], [nil, "1 просмотр · 1 фильм", nil], "history: nothing said of what there's none of")
+
+var gmt = Calendar(identifier: .gregorian)
+gmt.timeZone = TimeZone(identifier: "GMT")!
+let fourYears = DateInterval(start: date(2023, 1, 1), end: date(2027, 1, 1))
+expect(Recap.bar(.all, fourYears, calendar: utc), .year, "recap: many years are shown by year")
+expect(Recap.bar(.all, DateInterval(start: date(2025, 1, 1), end: date(2027, 1, 1)), calendar: utc), .month, "recap: two years by month")
+expect(Recap.longestDay([date(2026, 1, 1): 90000, date(2026, 1, 2): 7200, date(2026, 1, 3): 3600])?.day, date(2026, 1, 2), "recap: marked in one go is no long day")
+
+// MARK: One line for each film and episode
+
+func dayOf(_ number: Int) -> Date { Date(timeIntervalSince1970: Double(number) * 86400) }
+func entry(_ key: String, _ source: OneViewing.Source, _ day: Int, finished: Bool = true, over: Bool = false) -> OneViewing.Entry {
+    .init(key: key, source: source, end: dayOf(day), finished: finished, isOverSite: over)
+}
+expect(OneViewing.once([entry("7|", .site, 100), entry("7|", .file, 109)]), [0], "once: a film nine days apart is one line, the site's")
+expect(OneViewing.once([entry("7|", .file, 300), entry("7|", .site, 200), entry("7|", .here, 100)]), [2], "once: this app's own first of all")
+expect(OneViewing.once([entry("7|", .file, 100), entry("7|", .file, 300)]), [1], "once: twice in the file, the last")
+expect(OneViewing.once([entry("7|", .here, 100), entry("7|", .here, 300, finished: false)]), [0], "once: watched to the end rather than left later")
+expect(OneViewing.once([entry("7|", .site, 500), entry("7|", .file, 100, over: true)]), [1], "once: the file's day where the site only has that of its mark")
+let onSite = OneViewing.counted(minutes: 100, stands: entry("7|", .site, 100), plays: [])
+expect([onSite?.end.timeIntervalSince1970, onSite?.seconds], [8_640_000, 6000], "once: in «Итоги» the file's length on the site's day")
+expect(OneViewing.counted(minutes: 100, stands: entry("7|", .here, 100), plays: [(true, 6000)]) == nil, true, "once: watched here, it isn't counted again")
+expect(OneViewing.counted(minutes: 100, stands: entry("7|", .here, 100, finished: false), plays: [(false, 2000)])?.seconds, 4000, "once: the rest of one left half-way")
+
+// MARK: «История» put right by hand
+
+let edited = Date(timeIntervalSince1970: 1000 * 86400)
+let gone = HistoryEdit.deleted(now: edited)
+expect([gone.hides(.here, dayOf(999)), gone.hides(.site, dayOf(999)), gone.hides(.file, dayOf(999))], [true, true, true], "edit: deleted, no other source shows in its place")
+expect(gone.hides(.here, dayOf(1001)), false, "edit: watched here once more, it's there")
+let redated = HistoryEdit(madeAt: edited.timeIntervalSince1970, end: dayOf(500).timeIntervalSince1970)
+expect([redated.moved(.here, dayOf(999)), redated.moved(.site, dayOf(1001)), redated.moved(.file, dayOf(999))], [dayOf(500), dayOf(500), dayOf(500)], "edit: the date given, whichever source stands")
+expect(redated.moved(.here, dayOf(1001)), nil, "edit: a later viewing here has its own")
+let again = HistoryEdit.dated(dayOf(600), after: gone, now: dayOf(1002))!
+expect([again.hides(.here, dayOf(999)), again.hides(.file, dayOf(999)), again.hides(.here, dayOf(1001))], [true, true, false], "edit: a later viewing dated, what was deleted stays so")
+expect(again.moved(.here, dayOf(1001)), dayOf(600), "edit: and the later one has the date given")
+expect(HistoryEdit.dated(nil, after: again, now: dayOf(1003))?.hides(.here, dayOf(999)), true, "edit: its date put back, still deleted")
+expect(HistoryEdit.dated(nil, after: redated, now: edited), nil, "edit: the date put back")
+let late = dayOf(1000).addingTimeInterval(20 * 3600)
+expect(HistoryEdit.date(late, hasTime: false, now: dayOf(1100), calendar: gmt), dayOf(1000).addingTimeInterval(12 * 3600), "edit: only the day")
+expect([HistoryEdit.date(late, hasTime: true, now: dayOf(1100)), HistoryEdit.date(dayOf(1200), hasTime: true, now: dayOf(1100))], [late, dayOf(1100)], "edit: the time too, never the future")
+let editsKept = ["7|1|2": redated, "8||": gone]
+expect(try JSONDecoder().decode([String: HistoryEdit].self, from: JSONEncoder().encode(editsKept)), editsKept, "edit: kept in a copy")
+
+
+// The viewings from a file have a shelf too, and so has what's left of the import.
+_ = ["viewings", "select_positions", "shelved_viewings", "shelved_select_positions", "accounts"].map { sql("DELETE FROM \($0)") }
+func bring(_ id: String, _ standing: String) -> [String] {
+    sql("INSERT INTO past_viewings VALUES (?, '7', '/a', 'Имя', 'Name', '/p', 1, '3', '1', 'Огонь', 86400.0, 0, 50.0, ?)", [id, standing])
+        + sql("INSERT INTO imported_titles VALUES (?, 1, 'Имя', 'Смотрю', 4.5, 50.0, 3, '', '7', '/a', '/p', '', '2|4', '3|1')", [id])
+        + sql("INSERT INTO imported_episodes VALUES (?, 'a', '3', '1', 'Огонь', '2026-03-01', NULL)", [id])
+}
+let pastRow = "SELECT quote(id) || quote(titleId) || quote(path) || quote(name) || quote(fileName) || quote(poster) || quote(isSeries) || quote(season) || quote(episode) || quote(caption) || quote(endedAt) || quote(isSiteDay) || quote(minutes) || quote(standing) FROM past_viewings"
+let formerRows = "SELECT id || day || sitePlace FROM imported_titles UNION ALL SELECT id || day FROM imported_episodes"
+expect(signIn("1") + bring("a|3|1", "over"), [], "past: one account's")
+let (firstPast, firstFormer) = (sql(pastRow), sql(formerRows))
+expect([firstPast.count, firstFormer.count], [1, 2], "past: a viewing, and what it came from")
+expect(signIn("2") + sql(pastRow) + sql(formerRows), [], "past: another account has none of it")
+expect(sql(AccountShelf.othersTitles), ["7"], "past: what others have isn't forgotten")
+expect(signIn("1") + sql(pastRow) + sql(formerRows), firstPast + firstFormer, "past: back as it was")
+
+// Another day for all of a day's episodes.
+expect(HistoryEdit.date(moment(12, 8, 21, 31), on: moment(12, 1), hasTime: true, now: moment(12, 9), calendar: moscow), moment(12, 1, 21, 31), "redate a day: the time stays")
+expect(HistoryEdit.date(moment(12, 8, 21, 31), on: moment(12, 1, 7), hasTime: false, now: moment(12, 9), calendar: moscow), moment(12, 1, 12), "redate a day: noon when it isn't known")
+
+// The calendar.
+func monthOf(_ year: Int, _ month: Int) -> MonthGrid { MonthGrid(of: moscow.date(from: DateComponents(year: year, month: month, day: 15))!, calendar: moscow) }
+func numbers(_ grid: MonthGrid) -> [Int?] { grid.days.map { $0.map { moscow.component(.day, from: $0) } } }
+expect(numbers(monthOf(2026, 12)).firstIndex(of: 1), 1, "calendar: the 1st of December 2026 is a Tuesday")
+expect(numbers(monthOf(2026, 2)).firstIndex(of: 1), 6, "calendar: a month from a Sunday starts in the last column")
+expect([monthOf(2024, 2), monthOf(2026, 2), monthOf(2026, 12)].map { $0.days.compactMap { $0 }.count }, [29, 28, 31], "calendar: a leap year")
+expect(monthOf(2026, 8).days.count, 42, "calendar: always six weeks")
+expect(monthOf(2026, 12).title(moscow), "Декабрь 2026", "calendar: its name")
+let calendarNow = moment(12, 9, 18)
+expect([moment(12, 9), moment(12, 9, 23), moment(12, 10)].map { MonthGrid.isAvailable($0, now: calendarNow, calendar: moscow) }, [true, true, false], "calendar: not a day ahead")
+expect([monthOf(2026, 12).moved(1, now: calendarNow, calendar: moscow), monthOf(2012, 1).moved(-1, now: calendarNow, calendar: moscow)], [nil, nil], "calendar: no months to go to")
+expect(MonthGrid.moved(moment(3, 1, 12), by: -1, now: calendarNow, calendar: moscow), moment(2, 28, 12), "calendar: an arrow over the month's border")
+expect(MonthGrid.moved(moment(12, 7), by: 7, now: calendarNow, calendar: moscow), calendarNow, "calendar: no further than today")
+expect(ReleaseDay.long(moment(12, 8), calendar: moscow), "Вторник, 8 декабря 2026", "calendar: the day in words")
 
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)
