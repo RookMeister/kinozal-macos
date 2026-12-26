@@ -19,15 +19,15 @@ enum ReleaseNotifier {
     private static let airingHour = 10
 
     /// New episodes on the site: one notification each, or one for all when there are many (after days away).
-    static func episodesOut(_ episodes: [HomeFeature.NewEpisode]) async {
+    static func episodesOut(_ episodes: [NewEpisode]) async {
         guard Defaults[.newEpisodeNotifications], !episodes.isEmpty else { return }
         guard episodes.count > 3 else {
             for episode in episodes {
-                await post("episode-\(episode.id)", title: episode.name, body: "Вышла новая серия: \(episode.place)", movie: episode.simple)
+                await post("episode-\(episode.id)", title: episode.movie.name ?? "", body: "Вышла новая серия: \(episode.place)", movie: episode.movie)
             }
             return
         }
-        let names = episodes.prefix(3).map { "«\($0.name)»" }.joined(separator: ", ")
+        let names = episodes.prefix(3).map { "«\($0.movie.name ?? "")»" }.joined(separator: ", ")
         await post("episodes", title: "Новые серии: \(episodes.count)", body: "\(names) и другие", movie: nil)
     }
 

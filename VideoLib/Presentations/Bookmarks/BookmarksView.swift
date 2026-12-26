@@ -47,9 +47,7 @@ struct BookmarksView: View {
                                 .disabled(movie.movieId.id == nil)
                             }
                             .onAppear {
-                                if store.paginationState == .idle, movies.suffix(12).contains(where: { $0.id == movie.id }) {
-                                    store.send(.loadMore)
-                                }
+                                if store.paginationState == .idle, movies.isNearEnd(movie) { store.send(.loadMore) }
                             }
                     }
                 } else if let error = store.movies.error {
@@ -86,11 +84,7 @@ struct BookmarksView: View {
                 KPLoadingView()
             }
         }
-        .background {
-            Button("") { store.send(.reloadBookmarks(reset: true)) }
-                .keyboardShortcut("r", modifiers: .command)
-                .opacity(0)
-        }
+        .kpReloads { store.send(.reloadBookmarks(reset: true)) }
         .onAppear {
             store.send(.onAppear)
         }

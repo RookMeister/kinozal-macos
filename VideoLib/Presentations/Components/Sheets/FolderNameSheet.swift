@@ -6,8 +6,6 @@ import SwiftUI
 struct FolderNameSheet: View {
     @Bindable var store: StoreOf<FolderNameFeature>
 
-    @Environment(\.dismiss) private var dismiss
-
     @FocusState private var isNameFocused: Bool
 
     private var isNew: Bool { store.folder == nil }
@@ -17,7 +15,7 @@ struct FolderNameSheet: View {
             switch store.status {
             case .data:
                 VStack(alignment: .center, spacing: 25) {
-                    header(Text(verbatim: isNew ? "Новая папка" : "Переименовать папку"), Text(verbatim: isNew ? "Название папки для закладок" : "Новое название папки"), reservesLine: false)
+                    header(Text(verbatim: isNew ? "Новая папка" : "Переименовать папку"), Text(verbatim: isNew ? "Название папки для закладок" : "Новое название папки"))
 
                     TextField("key.name", text: $store.name, prompt: Text(verbatim: "Название").foregroundStyle(KP.fg38))
                         .textFieldStyle(.plain)
@@ -41,7 +39,7 @@ struct FolderNameSheet: View {
                         .disabled(!store.canSubmit)
                         .animation(.easeInOut, value: store.canSubmit)
 
-                        cancelButton
+                        KPSheetCancelButton()
                     }
                 }
                 .onAppear {
@@ -49,7 +47,7 @@ struct FolderNameSheet: View {
                 }
             case .loading:
                 VStack(alignment: .center, spacing: 25) {
-                    header(Text(isNew ? "key.create.enter" : "key.rename.enter"), Text("key.request.wait"), reservesLine: true)
+                    header(Text(isNew ? "key.create.enter" : "key.rename.enter"), Text("key.request.wait"))
 
                     Spacer()
 
@@ -62,7 +60,7 @@ struct FolderNameSheet: View {
                 }
             case .error:
                 VStack(alignment: .center, spacing: 25) {
-                    header(Text("key.ops"), Text("key.name.error"), reservesLine: true)
+                    header(Text("key.ops"), Text("key.name.error"))
 
                     Spacer()
 
@@ -74,48 +72,16 @@ struct FolderNameSheet: View {
                         }
                         .buttonStyle(KPSheetButtonStyle(primary: true))
 
-                        cancelButton
+                        KPSheetCancelButton()
                     }
                 }
             }
         }
-        .padding(.horizontal, 35)
-        .padding(.top, 35)
-        .padding(.bottom, 25)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 520)
+        .kpSheetLayout()
         .background(KP.bg)
     }
 
-    private func header(_ title: Text, _ subtitle: Text, reservesLine: Bool) -> some View {
-        VStack(alignment: .center, spacing: 5) {
-            Image(systemName: isNew ? "folder.badge.plus" : "pencil.circle")
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(KP.sun)
-
-            title
-                .font(KP.font(24, .heavy))
-                .foregroundStyle(KP.fg)
-
-            Group {
-                if reservesLine {
-                    subtitle.lineLimit(1, reservesSpace: true)
-                } else {
-                    subtitle
-                }
-            }
-            .font(KP.font(14, .medium))
-            .foregroundStyle(KP.fg55)
-            .multilineTextAlignment(.center)
-        }
-    }
-
-    private var cancelButton: some View {
-        Button {
-            dismiss()
-        } label: {
-            Text("key.cancel")
-        }
-        .buttonStyle(KPSheetButtonStyle())
+    private func header(_ title: Text, _ subtitle: Text) -> some View {
+        KPSheetHeader(symbol: isNew ? "folder.badge.plus" : "pencil.circle", title: title, subtitle: subtitle)
     }
 }

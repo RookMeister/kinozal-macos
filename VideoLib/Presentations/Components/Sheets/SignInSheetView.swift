@@ -1,5 +1,4 @@
 import ComposableArchitecture
-import Defaults
 import SwiftUI
 
 struct SignInSheetView: View {
@@ -7,9 +6,7 @@ struct SignInSheetView: View {
 
     @Environment(\.dismiss) private var dismiss
 
-
     @State private var showPassword: Bool = false
-    @State private var passwordIsEmpty: Bool = true
 
     private enum FocusedField {
         case username, password
@@ -18,177 +15,115 @@ struct SignInSheetView: View {
     @FocusState private var focusedField: FocusedField?
 
     var body: some View {
-        Group {
+        VStack(alignment: .center, spacing: 25) {
             if store.status.isLoading {
-                VStack(alignment: .center, spacing: 25) {
-                    VStack(alignment: .center, spacing: 5) {
-                        Image(systemName: "person.circle")
-                            .font(.system(size: 30, weight: .semibold))
-                            .foregroundStyle(KP.sun)
+                KPSheetHeader(symbol: "person.circle", title: Text("key.sign_in.enter"), subtitle: Text("key.request.wait"))
 
-                        Text("key.sign_in.enter")
-                            .font(KP.font(24, .heavy))
-                            .foregroundStyle(KP.fg)
+                Spacer()
 
-                        Text("key.request.wait")
-                            .font(KP.font(14, .medium))
-                            .foregroundStyle(KP.fg55)
-                            .lineLimit(1, reservesSpace: true)
-                            .multilineTextAlignment(.center)
-                    }
-
-                    Spacer()
-
-                    VStack(alignment: .center, spacing: 10) {
-                        Button {
-                            store.send(.cancelRequest, animation: .easeInOut)
-                        } label: {
-                            Text("key.cancel")
-                        }
-                        .buttonStyle(KPSheetButtonStyle())
-                    }
+                Button("key.cancel") {
+                    store.send(.cancelRequest, animation: .easeInOut)
                 }
+                .buttonStyle(KPSheetButtonStyle())
             } else {
-                VStack(alignment: .center, spacing: 25) {
-                    VStack(alignment: .center, spacing: 5) {
-                        Image(systemName: "person.circle")
-                            .font(.system(size: 30, weight: .semibold))
-                            .foregroundStyle(KP.sun)
+                KPSheetHeader(symbol: "person.circle", title: Text("key.sign_in.label"), subtitle: Text("key.sign_in.description"), lines: 2)
 
-                        Text("key.sign_in.label")
-                            .font(KP.font(24, .heavy))
-                            .foregroundStyle(KP.fg)
-
-                        Text("key.sign_in.description")
-                            .font(KP.font(14, .medium))
-                            .foregroundStyle(KP.fg55)
-                            .lineLimit(2, reservesSpace: true)
-                            .multilineTextAlignment(.center)
+                fields
+                    .onAppear {
+                        focusedField = .username
                     }
 
-                    VStack(spacing: 2.5) {
-                        HStack(alignment: .center, spacing: 8) {
-                            Text("key.username")
-
-                            TextField("key.username", text: $store.username, prompt: Text(String(localized: "key.username.full").lowercased()))
-                                .textFieldStyle(.plain)
-                                .multilineTextAlignment(.trailing)
-                                .focused($focusedField, equals: .username)
-                                .onSubmit {
-                                    focusedField = .password
-                                }
-                        }
-                        .padding(.vertical, 10)
-
-                        Divider()
-
-                        HStack(alignment: .center, spacing: 8) {
-                            Text("key.password")
-
-                            if showPassword {
-                                TextField("key.password", text: $store.password, prompt: Text(String(localized: "key.password").lowercased()))
-                                    .textFieldStyle(.plain)
-                                    .multilineTextAlignment(.trailing)
-                                    .focused($focusedField, equals: .password)
-                                    .onChange(of: store.password) {
-                                        withAnimation(.easeInOut(duration: 0.15)) {
-                                            passwordIsEmpty = store.password.isEmpty
-                                        }
-                                    }
-                                    .onSubmit {
-                                        if !store.username.isEmpty, !store.password.isEmpty {
-                                            store.send(.submit)
-                                        }
-                                    }
-                            } else {
-                                SecureField("key.password", text: $store.password, prompt: Text(String(localized: "key.password").lowercased()))
-                                    .textFieldStyle(.plain)
-                                    .multilineTextAlignment(.trailing)
-                                    .focused($focusedField, equals: .password)
-                                    .onChange(of: store.password) {
-                                        withAnimation(.easeInOut(duration: 0.15)) {
-                                            passwordIsEmpty = store.password.isEmpty
-                                        }
-                                    }
-                                    .onSubmit {
-                                        if !store.username.isEmpty, !store.password.isEmpty {
-                                            store.send(.submit)
-                                        }
-                                    }
-                            }
-
-                            if !passwordIsEmpty {
-                                Image(systemName: "eye")
-                                    .foregroundStyle(Color.accentColor.opacity(showPassword ? 0.5 : 1))
-                                    .simultaneousGesture(
-                                        DragGesture(minimumDistance: 0)
-                                            .onChanged { _ in
-                                                withAnimation(.easeInOut(duration: 0.15)) {
-                                                    showPassword = true
-                                                }
-                                            }
-                                            .onEnded { _ in
-                                                withAnimation(.easeInOut(duration: 0.15)) {
-                                                    showPassword = false
-                                                } completion: {
-                                                    focusedField = .password
-                                                }
-                                            },
-                                    )
-                            }
-                        }
-                        .padding(.vertical, 10)
+                VStack(alignment: .center, spacing: 10) {
+                    Button("key.sign_in") {
+                        store.send(.submit)
                     }
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 5)
-                    .kpField()
+                    .buttonStyle(KPSheetButtonStyle(primary: true))
+                    .disabled(!store.canSubmit)
+                    .animation(.easeInOut, value: store.canSubmit)
 
-                    VStack(alignment: .center, spacing: 10) {
-                        Button {
-                            store.send(.submit)
-                        } label: {
-                            Text("key.sign_in")
-                        }
-                        .buttonStyle(KPSheetButtonStyle(primary: true, enabled: !store.username.isEmpty && !store.password.isEmpty))
-                        .disabled(store.username.isEmpty || store.password.isEmpty)
-                        .animation(.easeInOut, value: !store.username.isEmpty && !store.password.isEmpty)
-
-                        Button {
-                            dismiss()
-                        } label: {
-                            Text("key.cancel")
-                        }
-                        .buttonStyle(KPSheetButtonStyle())
-                    }
-                }
-                .onAppear {
-                    focusedField = .username
+                    KPSheetCancelButton()
                 }
             }
         }
-        .padding(.horizontal, 35)
-        .padding(.top, 35)
-        .padding(.bottom, 25)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 520)
+        .kpSheetLayout()
         .background(KP.bg)
         .alert("key.ops", isPresented: Binding { store.status.error != nil } set: { _ in }) {
-            Button {
+            Button("key.retry") {
                 store.send(.retry, animation: .easeInOut)
-            } label: {
-                Text("key.retry")
             }
 
-            Button(role: .cancel) {
-                dismiss()
-            } label: {
-                Text("key.cancel")
-            }
+            Button("key.cancel", role: .cancel) { dismiss() }
         } message: {
             if let error = store.status.error {
                 Text(error.kpMessage)
             }
         }
         .dialogSeverity(.critical)
+    }
+
+    private var fields: some View {
+        VStack(spacing: 2.5) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("key.username")
+
+                TextField("key.username", text: $store.username, prompt: Text(String(localized: "key.username.full").lowercased()))
+                    .focused($focusedField, equals: .username)
+                    .onSubmit {
+                        focusedField = .password
+                    }
+            }
+            .padding(.vertical, 10)
+
+            Divider()
+
+            HStack(alignment: .center, spacing: 8) {
+                Text("key.password")
+
+                Group {
+                    let prompt = Text(String(localized: "key.password").lowercased())
+                    if showPassword {
+                        TextField("key.password", text: $store.password, prompt: prompt)
+                    } else {
+                        SecureField("key.password", text: $store.password, prompt: prompt)
+                    }
+                }
+                .focused($focusedField, equals: .password)
+                .onSubmit {
+                    store.send(.submit)
+                }
+
+                if !store.password.isEmpty {
+                    eye
+                }
+            }
+            .padding(.vertical, 10)
+            .animation(.easeInOut(duration: 0.15), value: store.password.isEmpty)
+        }
+        .textFieldStyle(.plain)
+        .multilineTextAlignment(.trailing)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 5)
+        .kpField()
+    }
+
+    /// Shows the password while it's held down.
+    private var eye: some View {
+        Image(systemName: "eye")
+            .foregroundStyle(Color.accentColor.opacity(showPassword ? 0.5 : 1))
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            showPassword = true
+                        }
+                    }
+                    .onEnded { _ in
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            showPassword = false
+                        } completion: {
+                            focusedField = .password
+                        }
+                    },
+            )
     }
 }

@@ -3,6 +3,7 @@ import Defaults
 import SQLiteData
 import SwiftUI
 
+/// The library: the sidebar's lists, and Home's «Продолжить просмотр» from the same titles.
 @Reducer
 struct WatchingLaterFeature {
     @ObservableState
@@ -23,6 +24,8 @@ struct WatchingLaterFeature {
         /// The site's «Новые серии»: series with an episode out past where you are go back to «Смотрю» even after a
         /// long pause.
         var updateGroups: [SeriesUpdateGroup] = []
+        /// «Продолжить просмотр» on Home: what's being watched now. Kept while the list is asked for again.
+        var continueWatching: [MovieWatchLater] = []
         /// «Скоро выйдет»: the next episodes of what's in «Смотрю», the nearest first.
         var releases: [SeriesReleases] = []
 
@@ -37,6 +40,14 @@ struct WatchingLaterFeature {
         /// The list through the chosen pills.
         var filtered: [MovieWatchLater] {
             (movies.data ?? []).filter { filter.includes($0) && (segment == nil || segments[$0.watchLaterId] == segment) }
+        }
+
+        /// The list has come, or won't: until then «Продолжить просмотр» keeps its place with a stand-in row.
+        var hasAnswer: Bool { movies.data != nil || movies.error != nil }
+
+        /// Of the series here and those the account follows, for the notifications.
+        var newEpisodes: [NewEpisode] {
+            NewEpisode.all(in: updateGroups, watchList: (movies.data ?? []).filter { !$0.isFromBookmarks }, watchedHere: watchedHere)
         }
 
         /// How many a list holds; nil until the titles are in.
@@ -76,6 +87,8 @@ struct WatchingLaterFeature {
     enum Action {
         case onAppear
         case reload
+        /// Home shows (`force`: is read anew): the list catches up quietly.
+        case refresh(force: Bool)
         case moviesLoaded(Result<[MovieWatchLater], any Error>)
         /// The library as this Mac has it now, without asking the site (see `WatchLibrary`).
         case libraryChanged([MovieWatchLater])
@@ -118,21 +131,23 @@ struct WatchingLaterFeature {
         Reduce { state, action in
             switch action {
             case .onAppear:
-                guard state.movies.needsLoad else {
-                    // Back on «Досмотреть» (something was just watched, or marked on Home): the list catches up
-                    // quietly, without the spinner.
-                    guard state.movies.data != nil else { return .none }
-
-                    guard !state.listFreshness.isFresh(for: SiteList.lifetime, now: now) else { return .none }
-
-                    return load(state)
-                }
-
-                return .send(.reload)
+                return .send(.refresh(force: false))
 
             case .reload:
                 state.movies = .loading
-                state.updatesCame = nil
+
+                return .send(.refresh(force: true))
+
+            case let .refresh(force):
+                // Signed out: a list still on its way is the previous account's.
+                guard Defaults[.isLoggedIn] else { return .cancel(id: CancelID.load) }
+
+                if force {
+                    state.updatesCame = nil
+                } else if state.movies == .loading || (!state.movies.needsLoad && state.listFreshness.isFresh(for: SiteList.lifetime, now: now)) {
+                    return .none
+                }
+                if state.movies.needsLoad { state.movies = .loading }
 
                 return load(state)
 
@@ -230,7 +245,7 @@ struct WatchingLaterFeature {
                 }
 
             case let .watchedSwitched(movie, .success(switched)):
-                guard switched, var movies = state.movies.data, let index = movies.firstIndex(of: movie) else { return .none }
+                guard switched, var movies = state.movies.data, let index = movies.firstIndex(where: { $0.id == movie.id }) else { return .none }
 
                 movies[index].watched.toggle()
 
@@ -316,6 +331,16 @@ struct WatchingLaterFeature {
             segments[movie.watchLaterId] = WatchingSegment.resolve(facts, override: id.flatMap { state.overrides[$0] }, now: now)
         }
         state.segments = segments
+        if state.movies.data != nil {
+            state.continueWatching = movies.filter { movie in
+                guard !movie.watched, !movie.isFromBookmarks else { return false }
+                let id = movie.watchLaterId.id ?? ""
+                if withNewEpisodes.contains(id) { return true }
+                // Nothing to continue until a new episode comes out, unless put in «Смотрю» by hand.
+                if state.overrides[id]?.segment != .watching, movie.hasNothingLeft(airing: seasons[id], entry: state.history[id], now: now) { return false }
+                return movie.day(now: now).map { WatchingSegment.isRecent($0, now: now) } ?? true
+            }
+        }
         state.releases = movies
             .filter { segments[$0.watchLaterId] == .watching }
             .compactMap { SeriesReleases($0, airing: $0.watchLaterId.id.flatMap { seasons[$0] }, now: now) }

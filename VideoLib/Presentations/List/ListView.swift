@@ -26,21 +26,13 @@ struct ListView<Intro: View>: View {
                         CardView(movie: movie)
                             .equatable()
                             .onAppear {
-                                if store.paginationState == .idle, movies.suffix(12).contains(where: { $0.id == movie.id }) {
-                                    store.send(.loadMore)
-                                }
+                                if store.paginationState == .idle, movies.isNearEnd(movie) { store.send(.loadMore) }
                             }
                     }
                 }
 
                 if store.paginationState == .loading {
-                    HStack(spacing: metrics.cardGap) {
-                        ForEach(0 ..< 6, id: \.self) { _ in KPPosterPlaceholder() }
-                    }
-                    .padding(.horizontal, KP.gutter)
-                    // As wide as the page and no wider: the cards that don't fit are cut off, nothing is pushed aside.
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                    .clipped()
+                    KPPosterPlaceholders(count: 6)
                 }
             }
             .kpBelowTopBar()
@@ -59,11 +51,7 @@ struct ListView<Intro: View>: View {
                 KPLoadingView()
             }
         }
-        .background {
-            Button("") { store.send(.reload) }
-                .keyboardShortcut("r", modifiers: .command)
-                .opacity(0)
-        }
+        .kpReloads { store.send(.reload) }
         .onAppear {
             store.send(.onAppear)
         }

@@ -19,11 +19,7 @@ struct NewEpisodesView: View {
             .padding(.bottom, metrics.screenBottom)
         }
         .kpReportsScrolling()
-        .background {
-            Button("") { store.send(.onAppear) }
-                .keyboardShortcut("r", modifiers: .command)
-                .opacity(0)
-        }
+        .kpReloads { store.send(.onAppear) }
         .onAppear { store.send(.onAppear) }
         .kpScreenBackground()
     }

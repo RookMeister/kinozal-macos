@@ -1,93 +1,33 @@
 import ComposableArchitecture
-import Dependencies
 import SwiftUI
 
 struct WatchSheetView: View {
-    @Bindable var store: StoreOf<MovieSelectionFeature>
-
-    private var details: MovieDetailed? { store.details }
-    private var error: (any Error)? { store.error?.base }
-
-    private var selectedQuality: String? { store.selectedQuality }
+    let store: StoreOf<MovieSelectionFeature>
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
-    @Dependency(\.appRouter) private var appRouter
-
-
-    @State private var isLoginPresented: Bool = false
-
     var body: some View {
-        VStack(alignment: .center, spacing: 25) {
+        MovieSelectionSheet(store: store, sharesLinks: true) {
             VStack(alignment: .center, spacing: 8) {
                 Image(.kinoZalMark)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 54, height: 54)
 
-                Text(verbatim: details?.nameRussian ?? "Прежде чем начать")
+                Text(verbatim: store.details?.nameRussian ?? "Прежде чем начать")
                     .font(KP.font(26, .heavy))
                     .foregroundStyle(KP.fg)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
 
-                Text(verbatim: details?.series != nil ? "Выберите озвучку, сезон и серию" : "Выберите озвучку и качество")
+                Text(verbatim: store.details?.series != nil ? "Выберите озвучку, сезон и серию" : "Выберите озвучку и качество")
                     .font(KP.font(15, .medium))
                     .foregroundStyle(KP.fg55)
                     .multilineTextAlignment(.center)
             }
-
-            MovieSelectionFields(store: store, sharesLinks: true, isLoginPresented: $isLoginPresented)
-
-            actions
-        }
-        .alert("key.ops", isPresented: $store.isErrorPresented) {
-            if let videolibError = error as? VideoLibError, case .loginRequired = videolibError {
-                Button(role: .destructive) {
-                    dismiss()
-
-                    appRouter.present(.signIn)
-                } label: {
-                    Text("key.sign_in")
-                }
-            }
-
-            Button(role: .cancel) {
-                dismiss()
-            } label: {
-                Text("key.ok")
-            }
-        } message: {
-            if let error {
-                Text(error.kpMessage)
-            }
-        }
-        .dialogSeverity(.critical)
-        .confirmationDialog("key.sign_in.label", isPresented: $isLoginPresented) {
-            Button {
-                dismiss()
-
-                appRouter.present(.signIn)
-            } label: {
-                Text("key.sign_in")
-            }
-        } message: {
-            Text("key.sign_in.access")
-        }
-        .padding(.horizontal, 35)
-        .padding(.top, 35)
-        .padding(.bottom, 25)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 520)
-        .onAppear {
-            store.send(.onAppear)
-        }
-    }
-
-    private var actions: some View {
-        VStack(alignment: .center, spacing: 10) {
+        } actions: {
             Button {
                 startWatching()
             } label: {
@@ -95,8 +35,8 @@ struct WatchSheetView: View {
                     .frame(width: 220)
             }
             .buttonStyle(KPPrimaryButtonStyle(size: 15))
-            .opacity(selectedQuality != nil ? 1 : 0.45)
-            .disabled(selectedQuality == nil)
+            .opacity(store.selectedQuality != nil ? 1 : 0.45)
+            .disabled(store.selectedQuality == nil)
             .keyboardShortcut(.defaultAction)
 
             Button {

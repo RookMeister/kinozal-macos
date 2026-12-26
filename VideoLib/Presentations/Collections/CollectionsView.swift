@@ -18,9 +18,7 @@ struct CollectionsView: View {
                         CollectionCardView(collection: collection)
                             .equatable()
                             .onAppear {
-                                if store.paginationState == .idle, collections.suffix(8).contains(where: { $0.id == collection.id }) {
-                                    store.send(.loadMore)
-                                }
+                                if store.paginationState == .idle, collections.isNearEnd(collection, within: 8) { store.send(.loadMore) }
                             }
                     }
                 }
@@ -45,11 +43,7 @@ struct CollectionsView: View {
                 KPLoadingView()
             }
         }
-        .background {
-            Button("") { store.send(.reload) }
-                .keyboardShortcut("r", modifiers: .command)
-                .opacity(0)
-        }
+        .kpReloads { store.send(.reload) }
         .onAppear {
             store.send(.onAppear)
         }

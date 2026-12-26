@@ -107,3 +107,21 @@ extension KP {
         String(format: "%.1f", value)
     }
 }
+
+extension View {
+    /// ⌘R loads the page again.
+    func kpReloads(_ reload: @escaping () -> Void) -> some View {
+        background {
+            Button("", action: reload)
+                .keyboardShortcut("r", modifiers: .command)
+                .opacity(0)
+        }
+    }
+}
+
+extension Array where Element: Identifiable {
+    /// Among the last ones: time to load the next page.
+    func isNearEnd(_ element: Element, within count: Int = 12) -> Bool {
+        suffix(count).contains { $0.id == element.id }
+    }
+}

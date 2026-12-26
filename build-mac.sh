@@ -57,7 +57,7 @@ ditto "$BUILT" "$DEST"
 # The executable keeps a Latin name (codesign trips over Cyrillic ones); the menu bar shows CFBundleName.
 /usr/libexec/PlistBuddy -c "Set :CFBundleName $APP_NAME" "$DEST/Contents/Info.plist"
 if [ $TEST = 1 ]; then
-  # The name shown in the Dock, the menu bar and Finder, in every language the app has.
+  # The name shown in the Dock, the menu bar and Finder.
   /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $APP_NAME" "$DEST/Contents/Info.plist"
   for strings in "$DEST"/Contents/Resources/*.lproj/InfoPlist.strings; do
     [ -f "$strings" ] || continue
@@ -75,16 +75,6 @@ SIGN_IDENTITY=${SIGN_IDENTITY:--}
 # --generate-entitlement-der as Xcode does: without the DER copy the sandbox ignores the entitlements (no network).
 codesign --force --sign "$SIGN_IDENTITY" --generate-entitlement-der --entitlements "$DERIVED/entitlements.plist" "$DEST" 2>/dev/null \
   || codesign --force --sign - --generate-entitlement-der --entitlements "$DERIVED/entitlements.plist" "$DEST"
-
-# Russian whatever the system's first language is (the app has its own strings in Russian).
-PREFS="$HOME/Library/Containers/$APP_ID/Data/Library/Preferences/$APP_ID"
-# With a stable signature macOS guards the app's container from other programs: there the write can be refused (the
-# setting is already in place from an earlier install), which isn't a reason to stop.
-if [ -d "$(dirname "$PREFS")" ]; then
-  defaults write "$PREFS" AppleLanguages -array ru 2>/dev/null || true
-else
-  defaults write "$APP_ID" AppleLanguages -array ru
-fi
 
 # Over an older copy the Dock and Finder keep the old icon from their cache: re-register the app so they read the new one.
 touch "$DEST"

@@ -41,10 +41,7 @@ extension DataState {
         case (.idle, .idle), (.loading, .loading):
             return true
         case let (.error(lhsError), .error(rhsError)):
-            let lhsNSError = lhsError as NSError?
-            let rhsNSError = rhsError as NSError?
-
-            return lhsNSError == rhsNSError
+            return EquatableError(lhsError) == EquatableError(rhsError)
         default:
             return false
         }
@@ -98,10 +95,7 @@ extension DataPaginationState {
              (.loading, .loading):
             return true
         case let (.error(lhsError), .error(rhsError)):
-            let lhsNSError = lhsError as NSError?
-            let rhsNSError = rhsError as NSError?
-
-            return lhsNSError == rhsNSError
+            return EquatableError(lhsError) == EquatableError(rhsError)
         default:
             return false
         }
@@ -133,10 +127,7 @@ extension EmptyState {
              (.loading, .loading):
             return true
         case let (.error(lhsError), .error(rhsError)):
-            let lhsNSError = lhsError as NSError?
-            let rhsNSError = rhsError as NSError?
-
-            return lhsNSError == rhsNSError
+            return EquatableError(lhsError) == EquatableError(rhsError)
         default:
             return false
         }

@@ -1,98 +1,32 @@
 import ComposableArchitecture
-import Dependencies
 import SwiftUI
 
 struct DownloadSheetView: View {
-    @Bindable var store: StoreOf<MovieSelectionFeature>
-
-    private var details: MovieDetailed? { store.details }
-    private var movie: MovieVideo? { store.movie }
-    private var error: (any Error)? { store.error?.base }
-
-    private var selectedActing: MovieVoiceActing? { store.selectedActing }
-    private var selectedSeason: MovieSeason? { store.selectedSeason }
-    private var selectedEpisode: MovieEpisode? { store.selectedEpisode }
-    private var selectedQuality: String? { store.selectedQuality }
-    private var selectedSubtitles: MovieSubtitles? { store.selectedSubtitles }
+    let store: StoreOf<MovieSelectionFeature>
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-
-    @Dependency(\.appRouter) private var appRouter
     @Environment(Downloader.self) private var downloader
 
-
-    @State private var isLoginPresented: Bool = false
+    private var isSeries: Bool { store.details?.series != nil }
 
     private var selection: DownloadData? {
-        guard let details, let selectedActing, let selectedQuality else { return nil }
-        return .init(details: details, acting: selectedActing, season: selectedSeason, episode: selectedEpisode, quality: selectedQuality, subtitles: selectedSubtitles)
+        guard let details = store.details, let acting = store.selectedActing, let quality = store.selectedQuality else { return nil }
+        return .init(details: details, acting: acting, season: store.selectedSeason, episode: store.selectedEpisode, quality: quality, subtitles: store.selectedSubtitles)
     }
 
     var body: some View {
-        VStack(alignment: .center, spacing: 25) {
-            VStack(alignment: .center, spacing: 5) {
-                Image(systemName: "arrow.down.circle")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(KP.sun)
-
-                Text("key.before_starting")
-                    .font(KP.font(24, .heavy))
-                    .foregroundStyle(KP.fg)
-
-                Text(details?.series == nil ? "Выберите озвучку и качество." : "key.download.description")
-                    .font(KP.font(14, .medium))
-                    .foregroundStyle(KP.fg55)
-                    .lineLimit(2, reservesSpace: true)
-                    .multilineTextAlignment(.center)
-            }
-
-            MovieSelectionFields(store: store, choosesSubtitles: true, isLoginPresented: $isLoginPresented)
-
+        MovieSelectionSheet(store: store, choosesSubtitles: true) {
+            KPSheetHeader(
+                symbol: "arrow.down.circle",
+                title: Text("key.before_starting"),
+                subtitle: Text(isSeries ? "key.download.description" : "Выберите озвучку и качество."),
+                lines: 2
+            )
+        } actions: {
             actions
         }
-        .alert("key.ops", isPresented: $store.isErrorPresented) {
-            if let videolibError = error as? VideoLibError, case .loginRequired = videolibError {
-                Button(role: .destructive) {
-                    dismiss()
-
-                    appRouter.present(.signIn)
-                } label: {
-                    Text("key.sign_in")
-                }
-            }
-
-            Button(role: .cancel) {
-                dismiss()
-            } label: {
-                Text("key.ok")
-            }
-        } message: {
-            if let error {
-                Text(error.kpMessage)
-            }
-        }
-        .dialogSeverity(.critical)
-        .confirmationDialog("key.sign_in.label", isPresented: $isLoginPresented) {
-            Button {
-                dismiss()
-
-                appRouter.present(.signIn)
-            } label: {
-                Text("key.sign_in")
-            }
-        } message: {
-            Text("key.sign_in.access")
-        }
-        .padding(.horizontal, 35)
-        .padding(.top, 35)
-        .padding(.bottom, 25)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 520)
         .background(KP.bg)
-        .onAppear {
-            store.send(.onAppear)
-        }
         .onChange(of: downloader.isRunning) {
             if !downloader.isRunning {
                 dismiss()
@@ -103,89 +37,49 @@ struct DownloadSheetView: View {
     /// «Скачать» starts the episode and keeps the window open, so several episodes can be queued one after another (it
     /// greys out for one already downloading); the others start their download and close it. How it goes is in
     /// «Загрузки».
+    @ViewBuilder
     private var actions: some View {
-        VStack(alignment: .center, spacing: 10) {
-            Button {
-                if let selection {
-                    downloader.download(selection)
-                    // A film has nothing more to pick: the window goes.
-                    if selection.details.series == nil { dismiss() }
-                }
-            } label: {
-                Text("key.download")
-            }
-            .buttonStyle(KPSheetButtonStyle(primary: true, enabled: selectedQuality != nil))
-            .disabled(selectedQuality == nil
-                || downloader.downloads.contains { $0.data.notificationId == selection?.notificationId })
+        let selection = selection
+        let downloads = downloader.downloads
 
-            if NSWorkspace.shared.urlForApplication(toOpen: ExternalDownloaders.folx.url) != nil {
-                Button {
-                    if let selectedQuality, let movie, let movieURL = movie.getClosestTo(quality: selectedQuality)?.first, let selectedSubtitles, let subtitlesURL = URL(string: selectedSubtitles.link) {
-                        openURL(
-                            ExternalDownloaders.folx.url.appending(queryItems: [
-                                .init(name: "urls", value: "\(movieURL.absoluteString)||\(subtitlesURL.absoluteString)"),
-                                .init(name: "urlsCount", value: "2"),
-                            ])
-                        )
-                    } else if let selectedQuality, let movie, let movieURL = movie.getClosestTo(quality: selectedQuality)?.first {
-                        openURL(
-                            ExternalDownloaders.folx.url.appending(queryItems: [
-                                .init(name: "urls", value: movieURL.absoluteString),
-                                .init(name: "urlsCount", value: "1"),
-                            ])
-                        )
-                    }
-                    dismiss()
-                } label: {
-                    Text(ExternalDownloaders.folx.localizedKey)
-                }
-                .buttonStyle(KPSheetButtonStyle(primary: true, enabled: selectedQuality != nil))
-                .disabled(selectedQuality == nil)
+        Button("key.download") {
+            if let selection {
+                downloader.download(selection)
+                // A film has nothing more to pick: the window goes.
+                if !isSeries { dismiss() }
             }
-
-            if NSWorkspace.shared.urlForApplication(toOpen: ExternalDownloaders.motrix.url) != nil {
-                Button {
-                    if let selectedQuality, let movie, let movieURL = movie.getClosestTo(quality: selectedQuality)?.first, let selectedSubtitles, let subtitlesURL = URL(string: selectedSubtitles.link) {
-                        openURL(
-                            ExternalDownloaders.motrix.url.appending(queryItems: [
-                                .init(name: "uris", value: "\(movieURL.absoluteString)\n\(subtitlesURL.absoluteString)"),
-                            ])
-                        )
-                    } else if let selectedQuality, let movie, let movieURL = movie.getClosestTo(quality: selectedQuality)?.first {
-                        openURL(
-                            ExternalDownloaders.motrix.url.appending(queryItems: [
-                                .init(name: "uri", value: movieURL.absoluteString),
-                            ])
-                        )
-                    }
-                    dismiss()
-                } label: {
-                    Text(ExternalDownloaders.motrix.localizedKey)
-                }
-                .buttonStyle(KPSheetButtonStyle(primary: true, enabled: selectedQuality != nil))
-                .disabled(selectedQuality == nil)
-            }
-
-            if let details, details.series != nil {
-                Button {
-                    if let selectedActing, let selectedQuality, let selectedSeason {
-                        downloader.download(.init(details: details, acting: selectedActing, season: selectedSeason, episode: selectedEpisode, quality: selectedQuality, subtitles: selectedSubtitles, all: true))
-                        dismiss()
-                    }
-                } label: {
-                    Text("key.download.season")
-                }
-                .buttonStyle(KPSheetButtonStyle(primary: true, enabled: selectedQuality != nil))
-                .disabled(selectedQuality == nil
-                    || downloader.downloads.contains { download in selection.map(download.data.isSeason) ?? false })
-            }
-
-            Button {
-                dismiss()
-            } label: {
-                Text("key.cancel")
-            }
-            .buttonStyle(KPSheetButtonStyle())
         }
+        .buttonStyle(KPSheetButtonStyle(primary: true))
+        .disabled(selection == nil || downloads.contains { $0.data.notificationId == selection?.notificationId })
+
+        ForEach(ExternalDownloader.allCases.filter(\.isInstalled)) { app in
+            Button(app.title) {
+                handOver(to: app)
+            }
+            .buttonStyle(KPSheetButtonStyle(primary: true))
+            .disabled(selection == nil)
+        }
+
+        if isSeries {
+            Button("key.download.season") {
+                if let details = store.details, let selection, let season = store.selectedSeason {
+                    downloader.download(.init(details: details, acting: selection.acting, season: season, episode: selection.episode, quality: selection.quality, subtitles: selection.subtitles, all: true))
+                    dismiss()
+                }
+            }
+            .buttonStyle(KPSheetButtonStyle(primary: true))
+            .disabled(selection == nil || downloads.contains { download in selection.map(download.data.isSeason) ?? false })
+        }
+
+        KPSheetCancelButton()
+    }
+
+    /// The video, and the subtitles if chosen, to another app.
+    private func handOver(to app: ExternalDownloader) {
+        if let quality = store.selectedQuality, let video = store.movie?.getClosestTo(quality: quality)?.first {
+            let subtitles = store.selectedSubtitles.flatMap { URL(string: $0.link) }
+            openURL(app.link(for: [video, subtitles].compactMap { $0?.absoluteString }))
+        }
+        dismiss()
     }
 }

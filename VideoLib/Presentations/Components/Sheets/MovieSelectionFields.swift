@@ -14,33 +14,12 @@ struct MovieSelectionFields: View {
     /// A choice needs an account: the sheet asks to sign in.
     @Binding var isLoginPresented: Bool
 
-    private var details: MovieDetailed? { store.details }
-    private var seasons: [MovieSeason]? { store.seasons }
     private var movie: MovieVideo? { store.movie }
 
-    private var selectedActing: MovieVoiceActing? {
-        get { store.selectedActing }
-        nonmutating set { store.selectedActing = newValue }
-    }
-
-    private var selectedSeason: MovieSeason? {
-        get { store.selectedSeason }
-        nonmutating set { store.selectedSeason = newValue }
-    }
-
-    private var selectedEpisode: MovieEpisode? {
-        get { store.selectedEpisode }
-        nonmutating set { store.selectedEpisode = newValue }
-    }
-
-    private var selectedQuality: String? {
-        get { store.selectedQuality }
-        nonmutating set { store.selectedQuality = newValue }
-    }
-
-    private var selectedSubtitles: MovieSubtitles? {
-        get { store.selectedSubtitles }
-        nonmutating set { store.selectedSubtitles = newValue }
+    /// The voice-overs, unless the only one has no name: then there's nothing to choose.
+    private var actings: [MovieVoiceActing] {
+        let all = store.details?.voiceActing ?? []
+        return all.contains { !$0.name.isEmpty } ? all : []
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -53,175 +32,25 @@ struct MovieSelectionFields: View {
     @State private var showRating: Bool = false
 
     var body: some View {
-        if let details {
+        if let details = store.details {
+            let isSeries = details.series != nil
             VStack(spacing: 18) {
-                if details.series != nil || (details.voiceActing ?? []).contains(where: { !$0.name.isEmpty }) {
+                if isSeries || !actings.isEmpty {
                     VStack(spacing: 2.5) {
-                        if let acting = details.voiceActing, acting.contains(where: { !$0.name.isEmpty }) {
-                            HStack {
-                                Text("key.acting")
-
-                                if let rating = details.voiceActingRating?.sorted(by: { $0.percent > $1.percent }), !rating.isEmpty {
-                                    Button {
-                                        showRating = true
-                                    } label: {
-                                        Image(systemName: "questionmark.circle")
-                                            .foregroundStyle(KP.sun)
-                                            .font(KP.font(13, .medium))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .popover(isPresented: $showRating, arrowEdge: .trailing) {
-                                        ScrollView(.vertical) {
-                                            LazyVStack(alignment: .leading, spacing: 5) {
-                                                ForEach(rating) { rate in
-                                                    ProgressView(value: rate.percent / 100.0) {
-                                                        Text(rate.name)
-                                                    } currentValueLabel: {
-                                                        Text(verbatim: "\(rate.percent)%")
-                                                    }
-                                                }
-                                            }
-                                            .padding(15)
-                                            .progressViewStyle(.linear)
-                                        }
-                                        .scrollIndicators(.visible, axes: .vertical)
-                                        .frame(width: 300)
-                                        .frame(maxHeight: 300)
-                                    }
-                                }
-
-                                Spacer()
-
-                                Menu {
-                                    if acting.contains(where: \.isPremium) {
-                                        Section {
-                                            ForEach(acting.filter(\.isPremium)) { acting in
-                                                Choice(isSelected: acting == selectedActing) {
-                                                    if isUserPremium != nil {
-                                                        withAnimation(.easeInOut) {
-                                                            selectedActing = acting
-                                                        }
-                                                    } else {
-                                                        dismiss()
-
-                                                        appRouter.present(.premium)
-                                                    }
-                                                } label: {
-                                                    Label {
-                                                        Text(acting.name)
-                                                    } icon: {
-                                                        Image(systemName: "crown.fill")
-                                                    }
-                                                }
-                                            }
-                                        } header: {
-                                            Text("key.premium")
-                                        }
-
-                                        Divider()
-                                    }
-
-                                    ForEach(acting.filter { !$0.isPremium }) { acting in
-                                        Choice(isSelected: acting == selectedActing) {
-                                            withAnimation(.easeInOut) {
-                                                selectedActing = acting
-                                            }
-                                        } label: {
-                                            Text(acting.name)
-                                        }
-                                    }
-                                } label: {
-                                    let name = if let selectedActing {
-                                        if selectedActing.name.isEmpty {
-                                            String(localized: "key.default")
-                                        } else {
-                                            selectedActing.name
-                                        }
-                                    } else {
-                                        String(localized: "key.acting.select")
-                                    }
-
-                                    Label(name, systemImage: "chevron.up.chevron.down")
-                                }
-                                .menuStyle(.button)
-                                .menuIndicator(.hidden)
-                                .buttonStyle(.plain)
-                                .labelStyle(CustomLabelStyle(iconVisible: acting.count > 1))
-                                .disabled(acting.isEmpty != false)
-                            }
-                            .padding(.vertical, 10)
-                            .overlay {
-                                if acting.isEmpty != false {
-                                    ProgressView().scaleEffect(0.6)
-                                }
-                            }
+                        if !actings.isEmpty {
+                            acting(rating: details.voiceActingRating ?? [])
                         }
 
-                        if details.series != nil, selectedActing != nil {
-                            if (details.voiceActing ?? []).contains(where: { !$0.name.isEmpty }) {
+                        if isSeries, store.selectedActing != nil {
+                            if !actings.isEmpty {
                                 Divider()
                             }
 
-                            HStack {
-                                Text("key.season")
-
-                                Spacer()
-
-                                Picker("key.season", selection: Binding(
-                                    get: { selectedSeason },
-                                    set: { season in withAnimation(.easeInOut) { selectedSeason = season } }
-                                )) {
-                                    if selectedSeason == nil {
-                                        Text("key.season.select").tag(MovieSeason?.none)
-                                    }
-                                    ForEach(seasons ?? []) { season in
-                                        Text(Self.seasonName(season)).tag(Optional(season))
-                                    }
-                                }
-                                .pickerStyle(.menu)
-                                .labelsHidden()
-                                .buttonStyle(.borderless)
-                                .fixedSize()
-                                .disabled(seasons?.isEmpty != false)
-                            }
-                            .padding(.vertical, 10)
-                            .overlay {
-                                if seasons?.isEmpty != false {
-                                    ProgressView().scaleEffect(0.6)
-                                }
-                            }
+                            picker("key.season", choose: "key.season.select", from: store.seasons ?? [], selection: $store.selectedSeason, name: Self.seasonName)
 
                             Divider()
 
-                            HStack {
-                                Text("key.episode")
-
-                                Spacer()
-
-                                // A pop-up, not a menu: it opens on the chosen episode (a season may have hundreds).
-                                Picker("key.episode", selection: Binding(
-                                    get: { selectedEpisode },
-                                    set: { episode in withAnimation(.easeInOut) { selectedEpisode = episode } }
-                                )) {
-                                    if selectedEpisode == nil {
-                                        Text("key.episode.select").tag(MovieEpisode?.none)
-                                    }
-                                    ForEach(selectedSeason?.episodes ?? []) { episode in
-                                        Text(Self.episodeName(episode)).tag(Optional(episode))
-                                    }
-                                }
-                                .pickerStyle(.menu)
-                                .labelsHidden()
-                                .buttonStyle(.borderless)
-                                .fixedSize()
-                                .disabled(selectedSeason?.episodes.isEmpty != false)
-                            }
-                            .padding(.vertical, 10)
-                            .overlay {
-                                if selectedSeason?.episodes.isEmpty != false {
-                                    ProgressView().scaleEffect(0.6)
-                                }
-                            }
+                            picker("key.episode", choose: "key.episode.select", from: store.selectedSeason?.episodes ?? [], selection: $store.selectedEpisode, name: Self.episodeName)
                         }
                     }
                     .padding(.horizontal, 15)
@@ -229,193 +58,122 @@ struct MovieSelectionFields: View {
                     .kpField()
                 }
 
-                if (details.series == nil && selectedActing != nil) || selectedEpisode != nil {
-                    HStack {
-                        Text("key.quality")
-
-                        if sharesLinks, let selectedQuality, let movie, let links = movie.getClosestTo(quality: selectedQuality) {
-                            ForEach(links, id: \.self) { link in
-                                ShareLink(item: link) {
-                                    Image(systemName: "square.and.arrow.up")
-                                        .foregroundStyle(.secondary)
-                                        .font(KP.font(13, .medium))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-
-                        Spacer()
-
-                        Menu {
-                            if !(movie?.getAccountQualities() ?? []).isEmpty {
-                                Section {
-                                    ForEach(movie?.getAccountQualities() ?? [], id: \.self) { quality in
-                                        Choice(isSelected: quality == selectedQuality) {
-                                            if isLoggedIn {
-                                                withAnimation(.easeInOut) {
-                                                    selectedQuality = quality
-                                                }
-                                            } else {
-                                                isLoginPresented = true
-                                            }
-                                        } label: {
-                                            Text(quality)
-                                        }
-                                    }
-                                } header: {
-                                    Text("key.sign_in.access")
-                                }
-
-                                Divider()
-                            }
-
-                            if !(movie?.getPremiumQualities() ?? []).isEmpty {
-                                Section {
-                                    ForEach(movie?.getPremiumQualities() ?? [], id: \.self) { quality in
-                                        Choice(isSelected: quality == selectedQuality) {
-                                            if isUserPremium != nil {
-                                                withAnimation(.easeInOut) {
-                                                    selectedQuality = quality
-                                                }
-                                            } else {
-                                                dismiss()
-
-                                                appRouter.present(.premium)
-                                            }
-                                        } label: {
-                                            Text(quality)
-                                        }
-                                    }
-                                } header: {
-                                    Text("key.premium")
-                                }
-
-                                Divider()
-                            }
-
-                            if !(movie?.getLockedQualities() ?? []).isEmpty {
-                                Section {
-                                    ForEach(movie?.getLockedQualities() ?? [], id: \.self) { quality in
-                                        Choice(isSelected: quality == selectedQuality) {
-                                            if isUserPremium != nil, isLoggedIn {
-                                                withAnimation(.easeInOut) {
-                                                    selectedQuality = quality
-                                                }
-                                            } else if isLoggedIn {
-                                                dismiss()
-
-                                                appRouter.present(.premium)
-                                            } else if isUserPremium != nil {
-                                                isLoginPresented = true
-                                            }
-                                        } label: {
-                                            Text(quality)
-                                        }
-                                    }
-                                } header: {
-                                    Text("key.locked")
-                                }
-
-                                Divider()
-                            }
-
-                            ForEach(movie?.getAvailableQualities() ?? [], id: \.self) { quality in
-                                Choice(isSelected: quality == selectedQuality) {
-                                    withAnimation(.easeInOut) {
-                                        selectedQuality = quality
-                                    }
-                                } label: {
-                                    Text(quality)
-                                }
-                            }
-                        } label: {
-                            let name = if let selectedQuality {
-                                if selectedQuality.isEmpty {
-                                    String(localized: "key.default")
-                                } else {
-                                    selectedQuality
-                                }
-                            } else {
-                                String(localized: "key.quality.select")
-                            }
-
-                            Label(name, systemImage: "chevron.up.chevron.down")
-                        }
-                        .menuStyle(.button)
-                        .menuIndicator(.hidden)
-                        .buttonStyle(.plain)
-                        .labelStyle(CustomLabelStyle(iconVisible: ((movie?.getAvailableQualities().count ?? 0) + (movie?.getAccountQualities().count ?? 0) + (movie?.getPremiumQualities().count ?? 0) + (movie?.getLockedQualities().count ?? 0)) > 1))
-                        .disabled(movie?.getAvailableQualities().isEmpty != false)
-                    }
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 15)
-                    .kpField()
-                    .overlay {
-                        if movie?.getAvailableQualities().isEmpty != false {
-                            ProgressView().scaleEffect(0.6)
-                        }
-                    }
+                if isSeries ? store.selectedEpisode != nil : store.selectedActing != nil {
+                    quality
                 }
 
                 if choosesSubtitles, let movie, !movie.subtitles.isEmpty {
-                    HStack {
-                        Text("key.subtitles")
-
-                        if let selectedSubtitles, let subtitles = movie.subtitles.first(where: { $0 == selectedSubtitles }), let url = URL(string: subtitles.link) {
-                            ShareLink(item: url) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .foregroundStyle(.secondary)
-                                    .font(KP.font(13, .medium))
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        Spacer()
-
-                        Menu {
-                            Choice(isSelected: selectedSubtitles == nil) {
-                                withAnimation(.easeInOut) {
-                                    selectedSubtitles = nil
-                                }
-                            } label: {
-                                Text("key.none")
-                            }
-
-                            ForEach(movie.subtitles) { subtitles in
-                                Choice(isSelected: subtitles == selectedSubtitles) {
-                                    withAnimation(.easeInOut) {
-                                        selectedSubtitles = subtitles
-                                    }
-                                } label: {
-                                    Text(subtitles.name)
-                                }
-                            }
-                        } label: {
-                            let name = if let selectedSubtitles {
-                                if selectedSubtitles.name.isEmpty {
-                                    String(localized: "key.default")
-                                } else {
-                                    selectedSubtitles.name
-                                }
-                            } else {
-                                String(localized: "key.subtitles.select")
-                            }
-
-                            Label(name, systemImage: "chevron.up.chevron.down")
-                        }
-                        .menuStyle(.button)
-                        .menuIndicator(.hidden)
-                        .buttonStyle(.plain)
-                        .labelStyle(CustomLabelStyle(iconVisible: movie.subtitles.count > 0))
-                    }
-                    .padding(.horizontal, 15)
-                    .padding(.vertical, 15)
-                    .kpField()
+                    subtitles(movie.subtitles)
                 }
             }
         } else {
             ProgressView()
         }
+    }
+
+    // MARK: - The voice-over
+
+    private func acting(rating: [MovieVoiceActingRating]) -> some View {
+        HStack {
+            Text("key.acting")
+
+            if !rating.isEmpty {
+                Button {
+                    showRating = true
+                } label: {
+                    Image(systemName: "questionmark.circle")
+                        .foregroundStyle(KP.sun)
+                        .font(KP.font(13, .medium))
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $showRating, arrowEdge: .trailing) {
+                    ratings(rating.sorted { $0.percent > $1.percent })
+                }
+            }
+
+            Spacer()
+
+            Menu {
+                let premium = actings.filter(\.isPremium)
+                if !premium.isEmpty {
+                    Section("key.premium") {
+                        ForEach(premium) { acting in
+                            Choice(isSelected: acting == store.selectedActing) {
+                                choose(needsPremium: true) { store.selectedActing = acting }
+                            } label: {
+                                Label(acting.name, systemImage: "crown.fill")
+                            }
+                        }
+                    }
+
+                    Divider()
+                }
+
+                ForEach(actings.filter { !$0.isPremium }) { acting in
+                    Choice(isSelected: acting == store.selectedActing) {
+                        choose { store.selectedActing = acting }
+                    } label: {
+                        Text(acting.name)
+                    }
+                }
+            } label: {
+                chosen(store.selectedActing?.name, or: "key.acting.select")
+            }
+            .selectionMenu(hasChoice: actings.count > 1)
+        }
+        .padding(.vertical, 10)
+    }
+
+    private func ratings(_ rating: [MovieVoiceActingRating]) -> some View {
+        ScrollView(.vertical) {
+            LazyVStack(alignment: .leading, spacing: 5) {
+                ForEach(rating) { rate in
+                    ProgressView(value: rate.percent / 100.0) {
+                        Text(rate.name)
+                    } currentValueLabel: {
+                        Text(verbatim: "\(rate.percent)%")
+                    }
+                }
+            }
+            .padding(15)
+            .progressViewStyle(.linear)
+        }
+        .scrollIndicators(.visible, axes: .vertical)
+        .frame(width: 300)
+        .frame(maxHeight: 300)
+    }
+
+    // MARK: - The season and the episode
+
+    /// A pop-up, not a menu: it opens on the chosen one (a season may have hundreds of episodes).
+    private func picker<Value: Identifiable & Hashable>(
+        _ title: LocalizedStringKey,
+        choose: LocalizedStringKey,
+        from values: [Value],
+        selection: Binding<Value?>,
+        name: @escaping (Value) -> String
+    ) -> some View {
+        HStack {
+            Text(title)
+
+            Spacer()
+
+            Picker(title, selection: selection.animation(.easeInOut)) {
+                if selection.wrappedValue == nil {
+                    Text(choose).tag(Value?.none)
+                }
+                ForEach(values) { value in
+                    Text(name(value)).tag(Optional(value))
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .disabled(values.isEmpty)
+        }
+        .padding(.vertical, 10)
+        .waiting(values.isEmpty)
     }
 
     /// «Сезон 2», or the site's own name for it.
@@ -430,6 +188,120 @@ struct MovieSelectionFields: View {
         return episode.name.contains(/^\d/) ? String(localized: "key.episode-\(episode.name)") : episode.name
     }
 
+    // MARK: - The quality
+
+    private var quality: some View {
+        HStack {
+            Text("key.quality")
+
+            if sharesLinks, let selected = store.selectedQuality, let links = movie?.getClosestTo(quality: selected) {
+                ForEach(links, id: \.self) { ShareIcon(url: $0) }
+            }
+
+            Spacer()
+
+            Menu {
+                qualities(movie?.getAccountQualities(), "key.sign_in.access", needsAccount: true)
+                qualities(movie?.getPremiumQualities(), "key.premium", needsPremium: true)
+                qualities(movie?.getLockedQualities(), "key.locked", needsAccount: true, needsPremium: true)
+                qualities(movie?.getAvailableQualities())
+            } label: {
+                chosen(store.selectedQuality, or: "key.quality.select")
+            }
+            .selectionMenu(hasChoice: (movie?.videos.count ?? 0) > 1)
+            .disabled(hasNoQuality)
+        }
+        .padding(15)
+        .kpField()
+        .waiting(hasNoQuality)
+    }
+
+    private var hasNoQuality: Bool { movie?.getAvailableQualities().isEmpty != false }
+
+    /// The qualities that need the same of you, under their own title; the open ones have none and go last.
+    @ViewBuilder
+    private func qualities(_ values: [String]?, _ title: LocalizedStringKey? = nil, needsAccount: Bool = false, needsPremium: Bool = false) -> some View {
+        let choices = ForEach(values ?? [], id: \.self) { quality in
+            Choice(isSelected: quality == store.selectedQuality) {
+                choose(needsAccount: needsAccount, needsPremium: needsPremium) { store.selectedQuality = quality }
+            } label: {
+                Text(quality)
+            }
+        }
+
+        if let title {
+            if values?.isEmpty == false {
+                Section(title) { choices }
+
+                Divider()
+            }
+        } else {
+            choices
+        }
+    }
+
+    // MARK: - The subtitles
+
+    private func subtitles(_ all: [MovieSubtitles]) -> some View {
+        HStack {
+            Text("key.subtitles")
+
+            if let selected = store.selectedSubtitles, all.contains(selected), let url = URL(string: selected.link) {
+                ShareIcon(url: url)
+            }
+
+            Spacer()
+
+            Menu {
+                Choice(isSelected: store.selectedSubtitles == nil) {
+                    choose { store.selectedSubtitles = nil }
+                } label: {
+                    Text("key.none")
+                }
+
+                ForEach(all) { subtitles in
+                    Choice(isSelected: subtitles == store.selectedSubtitles) {
+                        choose { store.selectedSubtitles = subtitles }
+                    } label: {
+                        Text(subtitles.name)
+                    }
+                }
+            } label: {
+                chosen(store.selectedSubtitles?.name, or: "key.subtitles.select")
+            }
+            .selectionMenu(hasChoice: true)
+        }
+        .padding(15)
+        .kpField()
+    }
+
+    // MARK: - What the menus share
+
+    /// Takes the choice, or asks for what it needs first: an account, then premium.
+    private func choose(needsAccount: Bool = false, needsPremium: Bool = false, _ take: () -> Void) {
+        if needsAccount, !isLoggedIn {
+            isLoginPresented = true
+        } else if needsPremium, isUserPremium == nil {
+            dismiss()
+            appRouter.present(.premium)
+        } else {
+            withAnimation(.easeInOut, take)
+        }
+    }
+
+    /// A menu's own label: what's chosen, or what to choose.
+    private func chosen(_ name: String?, or prompt: LocalizedStringKey) -> some View {
+        Label {
+            if let name {
+                if name.isEmpty { Text("key.default") } else { Text(name) }
+            } else {
+                Text(prompt)
+            }
+        } icon: {
+            Image(systemName: "chevron.up.chevron.down")
+        }
+    }
+
     /// A line of a menu, ticked when it's the chosen one.
     private struct Choice<Title: View>: View {
         let isSelected: Bool
@@ -441,20 +313,47 @@ struct MovieSelectionFields: View {
         }
     }
 
-    private struct CustomLabelStyle: LabelStyle {
-        private let iconVisible: Bool
+    private struct ShareIcon: View {
+        let url: URL
 
-        init(iconVisible: Bool = true) {
-            self.iconVisible = iconVisible
+        var body: some View {
+            ShareLink(item: url) {
+                Image(systemName: "square.and.arrow.up")
+                    .foregroundStyle(.secondary)
+                    .font(KP.font(13, .medium))
+            }
+            .buttonStyle(.plain)
         }
+    }
+}
 
-        func makeBody(configuration: LabelStyle.Configuration) -> some View {
-            HStack(alignment: .center, spacing: 8) {
-                configuration.title
+private extension View {
+    /// Plain text with arrows at its right, while there is something to choose from.
+    func selectionMenu(hasChoice: Bool) -> some View {
+        menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .labelStyle(TitleThenIcon(showsIcon: hasChoice))
+    }
 
-                if iconVisible {
-                    configuration.icon
-                }
+    func waiting(_ isWaiting: Bool) -> some View {
+        overlay {
+            if isWaiting {
+                ProgressView().scaleEffect(0.6)
+            }
+        }
+    }
+}
+
+private struct TitleThenIcon: LabelStyle {
+    let showsIcon: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            configuration.title
+
+            if showsIcon {
+                configuration.icon
             }
         }
     }

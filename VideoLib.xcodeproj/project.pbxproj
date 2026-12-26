@@ -143,11 +143,9 @@
 				};
 			};
 			buildConfigurationList = 04B3CA6F2BA06C9C0039F76E /* Build configuration list for PBXProject "VideoLib" */;
-			developmentRegion = en;
+			developmentRegion = ru;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				en,
-				uk,
 				ru,
 				Base,
 			);

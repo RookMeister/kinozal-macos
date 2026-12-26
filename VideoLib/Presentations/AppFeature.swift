@@ -117,23 +117,23 @@ struct AppFeature {
 
                 return .none
 
-            // Home asks for the continue list at launch and on every visit: the library (its counts in the sidebar) is
-            // sorted from the same answer, without waiting for its page to open.
-            case let .home(.continueLoaded(.success(movies))):
-                return .send(.watchingLater(.moviesLoaded(.success(movies))))
+            // Home asks for the library at launch and on every visit: its counts in the sidebar don't wait for its page.
+            // At first Home goes on to `reload`, which asks for it too.
+            case .home(.onAppear):
+                return state.home.categories.needsLoad ? .none : .send(.watchingLater(.refresh(force: false)))
 
-            case let .home(.updatesLoaded(.success(groups))):
+            case .home(.reload):
+                return .send(.watchingLater(.refresh(force: true)))
+
+            case let .watchingLater(.updatesLoaded(groups)):
                 state.seriesUpdates.seriesUpdates = .data(groups)
                 // Not the ones put in «Перестал смотреть» by hand.
-                let episodes = state.home.newEpisodes.filter { state.watchingLater.overrides[$0.id]?.segment != .dropped }
+                let episodes = state.watchingLater.newEpisodes.filter { state.watchingLater.overrides[$0.id]?.segment != .dropped }
 
-                return .merge(
-                    .send(.watchingLater(.updatesLoaded(groups))),
-                    .send(.upcoming(.episodesMatched(episodes, groups: groups)))
-                )
+                return .send(.upcoming(.episodesMatched(episodes, groups: groups)))
 
             case let .upcoming(.feedLoaded(groups)):
-                return .send(.home(.updatesLoaded(.success(groups))))
+                return .send(.watchingLater(.updatesLoaded(groups)))
 
             // A title's page came in: its schedule is taken from it, without another request.
             case let .path(.element(id, .details(.detailsLoaded(.success(details))))):
@@ -156,9 +156,6 @@ struct AppFeature {
 
                 return .send(.upcoming(.planAiringDays(state.watchingLater.releases)))
 
-            case let .watchingLater(.historyChanged(history)):
-                return .send(.home(.historyChanged(history)))
-
             // A series' last episode (see TitleMark) unmarked on its page puts it back in «Смотрю»; marked, it's sorted on
             // its own again.
             case let .path(.element(id, .details(.selection(.setWatched(watched, season?, episode?))))):
@@ -169,9 +166,6 @@ struct AppFeature {
                 else { return .none }
 
                 return .send(.watchingLater(.moveTo(movie, watched ? nil : .watching)))
-
-            case .watchingLater(.moveTo), .watchingLater(.seasonChecked):
-                return .run { send in await send(.home(.seasonChecked), animation: .easeInOut) }
 
             // «В закладки» on a title's page: its folder may be the «Буду смотреть» one (see PlannedFolder).
             case .path(.element(_, .details(.bookmarkSaved(_, _, .success(true))))):
@@ -219,7 +213,6 @@ struct AppFeature {
                     // Before the site has ever answered there's nothing to show for it yet.
                     guard Defaults[.isLoggedIn], !list.isEmpty else { return }
                     await send(.watchingLater(.libraryChanged(list)), animation: .easeInOut)
-                    await send(.home(.libraryChanged(list)), animation: .easeInOut)
                 }
                 .cancellable(id: CancelID.journal, cancelInFlight: true)
 
@@ -304,9 +297,10 @@ struct AppFeature {
                 state.bookmarks = BookmarksFeature.State()
 
                 // Another account's library: nothing is left of the last one's.
-                let history = state.watchingLater.history
+                let (history, watchedHere) = (state.watchingLater.history, state.watchingLater.watchedHere)
                 state.watchingLater = WatchingLaterFeature.State()
                 state.watchingLater.history = history
+                state.watchingLater.watchedHere = watchedHere
                 state.seriesUpdates = SeriesUpdatesFeature.State()
                 Defaults[.seenReleases] = nil
                 Defaults[.titleMarks] = [:]

@@ -27,11 +27,7 @@ struct DetailsView: View {
                 }
             }
         }
-        .background {
-            Button("") { store.send(.reload) }
-                .keyboardShortcut("r", modifiers: .command)
-                .opacity(0)
-        }
+        .kpReloads { store.send(.reload) }
         .onAppear {
             store.send(.onAppear)
         }

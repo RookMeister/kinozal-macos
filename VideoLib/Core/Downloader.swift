@@ -200,10 +200,7 @@ class Downloader {
 
         // The downloader has just been started: until it answers, nothing can be handed to it.
         for _ in 0 ..< 20 {
-            let answer: Aria2Response<GlobalStatusResult>? = try? await aria2Repository.call(
-                data: Aria2Request(method: .getGlobalStat, params: EmptyTokenParams(token: Const.token))
-            )
-            if answer?.result != nil { break }
+            if await aria2Repository.statuses() != nil { break }
             try? await Task.sleep(for: .milliseconds(500))
         }
 
@@ -239,126 +236,59 @@ class Downloader {
     private func poll() async {
         guard !downloads.isEmpty else { return }
 
-        guard let response: Aria2Response<GlobalStatusResult> = try? await aria2Repository.call(
-            data: Aria2Request(
-                method: .getGlobalStat,
-                params: EmptyTokenParams(
-                    token: Const.token
-                )
-            )
-        ),
-            let result = response.result,
-            result.numActive > 0 || result.numWaiting > 0 || result.numStopped > 0
-        else {
-            return
-        }
-
-        let keys = [
-            "gid",
-            "status",
-            "totalLength",
-            "completedLength",
-            "downloadSpeed",
-            "errorCode",
-        ]
-
-        var data: [Aria2Request<OffsetParams>] = []
-
-        if result.numActive > 0 {
-            data.append(
-                Aria2Request(
-                    method: .tellActive,
-                    params: OffsetParams(
-                        token: Const.token,
-                        keys: keys
-                    )
-                )
-            )
-        }
-
-        if result.numWaiting > 0 {
-            data.append(
-                Aria2Request(
-                    method: .tellWaiting,
-                    params: OffsetParams(
-                        token: Const.token,
-                        offset: 0,
-                        num: result.numWaiting,
-                        keys: keys
-                    )
-                )
-            )
-        }
-
-        if result.numStopped > 0 {
-            data.append(
-                Aria2Request(
-                    method: .tellStopped,
-                    params: OffsetParams(
-                        token: Const.token,
-                        offset: 0,
-                        num: result.numStopped,
-                        keys: keys
-                    )
-                )
-            )
-        }
-
-        guard let responses: [Aria2Response<[StatusResult]>] = try? await aria2Repository.multicall(data: data) else { return }
-
-        for response in responses {
-            guard let statuses = response.result else { continue }
-
-            for status in statuses {
-                if status.status == .complete || status.status == .removed || status.status == .error {
-                    if status.status == .complete,
-                       let download = downloads.first(where: { $0.gid == status.gid })
-                    {
-                        addToHistory(download, size: status.totalLength)
-
-                        notificate(download.data.notificationId, String(localized: "key.download.success"), String(localized: "key.download.success.notification-\(download.data.name)"), "open", ["url": download.fileURL.absoluteString])
-
-                        if download.data.all, let episode = download.data.episode, let nextEpisode = download.data.season?.episodes.element(after: episode) {
-                            self.download(download.data.newEpisede(nextEpisode))
-                        }
-                    }
-
-                    if status.status == .error,
-                       let download = downloads.first(where: { $0.gid == status.gid }),
-                       relinked.insert(download.data.notificationId).inserted
-                    {
-                        // The site's links run out after a while: once more with a new one, from the same place.
-                        removeDownloadResult(status.gid)
-                        downloads.removeAll { $0.gid == status.gid }
-                        self.download(download.data, resuming: UnfinishedDownload(data: download.data))
-                        continue
-                    }
-
-                    if status.status == .error,
-                       let download = downloads.first(where: { $0.gid == status.gid })
-                    {
-                        relinked.remove(download.data.notificationId)
-                        let errorCode = status.errorCode.flatMap(Aria2ErrorCode.init(rawValue:)) ?? .unknownError
-
-                        if let retryData = download.data.retryData {
-                            notificate(download.data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(download.data.name)-\(errorCode.description)"), "retry", ["data": retryData])
-                        } else {
-                            notificate(download.data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(download.data.name)-\(errorCode.description)"))
-                        }
-                    }
-
-                    removeDownloadResult(status.gid)
-
-                    // One that failed is tried again on the next launch.
-                    if status.status != .error, let download = downloads.first(where: { $0.gid == status.gid }) {
-                        forget(download.data)
-                        relinked.remove(download.data.notificationId)
-                    }
-                    downloads.removeAll(where: { $0.gid == status.gid })
-                } else if let index = downloads.firstIndex(where: { $0.gid == status.gid }), downloads[index].status != status {
+        for status in await aria2Repository.statuses() ?? [] {
+            guard [.complete, .removed, .error].contains(status.status) else {
+                if let index = downloads.firstIndex(where: { $0.gid == status.gid }), downloads[index].status != status {
                     downloads[index].updateStatus(status)
                 }
+                continue
             }
+
+            let download = downloads.first { $0.gid == status.gid }
+            downloads.removeAll { $0.gid == status.gid }
+            removeDownloadResult(status.gid)
+
+            guard let download else { continue }
+            let data = download.data
+
+            if status.status == .error {
+                if relinked.insert(data.notificationId).inserted {
+                    // The site's links run out after a while: once more with a new one, from the same place.
+                    self.download(data, resuming: UnfinishedDownload(data: data))
+                } else {
+                    // Tried again on the next launch.
+                    relinked.remove(data.notificationId)
+                    notifyFailure(data, Aria2Failure.text(status.errorCode))
+                }
+                continue
+            }
+
+            if status.status == .complete {
+                addToHistory(download, size: status.totalLength)
+                notificate(data.notificationId, String(localized: "key.download.success"), String(localized: "key.download.success.notification-\(data.name)"), "open", ["url": download.fileURL.absoluteString])
+
+                if data.all, let episode = data.episode, let nextEpisode = data.season?.episodes.element(after: episode) {
+                    self.download(data.newEpisede(nextEpisode))
+                }
+            }
+
+            forget(data)
+            relinked.remove(data.notificationId)
+        }
+    }
+
+    /// With «Повторить» on it. `reason`: nil when there's nothing to say beyond that it failed.
+    private func notifyFailure(_ data: DownloadData, _ reason: String? = nil) {
+        let text = reason.map { String(localized: "key.download.failed.notification-\(data.name)-\($0)") }
+            ?? String(localized: "key.download.failed.notification-\(data.name)")
+        notifyRetry(data, String(localized: "key.download.failed"), text)
+    }
+
+    private func notifyRetry(_ data: DownloadData, _ title: String, _ subtitle: String) {
+        if let retryData = data.retryData {
+            notificate(data.notificationId, title, subtitle, "retry", ["data": retryData])
+        } else {
+            notificate(data.notificationId, title, subtitle)
         }
     }
 
@@ -391,14 +321,6 @@ class Downloader {
 
     /// `resuming`: left unfinished by the last launch. One that can't start now (no connection) is kept for the next.
     func download(_ data: DownloadData, resuming: UnfinishedDownload? = nil) {
-        guard let retryData = data.retryData else {
-            notificate(UUID().uuidString, String(localized: "key.download.failed"))
-
-            return
-        }
-
-        let name = data.details.nameRussian
-
         if data.episode == nil, let season = data.season, let episode = season.episodes.first {
             download(data.newEpisede(episode), resuming: resuming)
 
@@ -406,46 +328,47 @@ class Downloader {
         }
 
         guard let root = folder(for: data) else {
-            notificate(data.notificationId, "Папка загрузок недоступна", "Подключите диск или выберите другую папку в настройках", "retry", ["data": retryData])
+            notifyRetry(data, "Папка загрузок недоступна", "Подключите диск или выберите другую папку в настройках")
 
             return
         }
 
         remember(data, in: root)
 
-        if let season = data.season, let episode = data.episode {
-            let (seasonName, episodeName) = (season.nameOnDisk, episode.nameOnDisk)
+        let (directory, file) = place(of: data, in: root)
 
-            var path = DownloadPath(title: name, acting: data.acting.name, season: seasonName, episode: episodeName, quality: data.quality)
-            // Begun under the former layout (aria2 keeps its «.aria2» beside an unfinished file): it goes on there.
-            let former = DownloadPath.former(title: name, acting: data.acting.name, season: seasonName, episode: episodeName, quality: data.quality)
-            if FileManager.default.fileExists(atPath: former.directory(in: root).appending(path: former.file + ".aria2").path(percentEncoded: false)) {
-                path = former
-            }
-            let (movieDestination, movieFile) = (path.directory(in: root), path.file)
-
-            Task {
-                let started = await start(data, retryData: retryData, season: season, episode: episode, destination: movieDestination, file: movieFile, paused: resuming?.isPaused == true)
-                if !started, resuming == nil { forget(data) }
-            }
-        } else {
-            let file = DownloadPath.film(title: name, acting: data.acting.name, quality: data.quality)
-
-            Task {
-                let started = await start(data, retryData: retryData, season: nil, episode: nil, destination: root, file: file, paused: resuming?.isPaused == true)
-                if !started, resuming == nil { forget(data) }
-            }
+        Task {
+            let started = await start(data, in: directory, file: file, paused: resuming?.isPaused == true)
+            if !started, resuming == nil { forget(data) }
         }
     }
 
+    private func place(of data: DownloadData, in root: URL) -> (directory: URL, file: String) {
+        let title = data.details.nameRussian
+        guard let season = data.season?.nameOnDisk, let episode = data.episode?.nameOnDisk else {
+            return (root, DownloadPath.film(title: title, acting: data.acting.name, quality: data.quality))
+        }
+
+        // Begun under the former layout (aria2 keeps its «.aria2» beside an unfinished file): it goes on there.
+        let former = DownloadPath.former(title: title, acting: data.acting.name, season: season, episode: episode, quality: data.quality)
+        let formerDirectory = former.directory(in: root)
+        if FileManager.default.fileExists(atPath: formerDirectory.appending(path: former.file + ".aria2").path(percentEncoded: false)) {
+            return (formerDirectory, former.file)
+        }
+
+        let path = DownloadPath(title: title, acting: data.acting.name, season: season, episode: episode, quality: data.quality)
+        return (path.directory(in: root), path.file)
+    }
+
     /// Whether the downloader took it.
-    private func start(_ data: DownloadData, retryData: Data, season: MovieSeason?, episode: MovieEpisode?, destination: URL, file: String, paused: Bool) async -> Bool {
+    private func start(_ data: DownloadData, in directory: URL, file: String, paused: Bool) async -> Bool {
         let movie: MovieVideo
 
         do {
-            movie = try await movieDetailsRepository.getMovieVideo(voiceActing: data.acting, season: season, episode: episode, favs: data.details.favs)
+            let episode = data.season == nil ? nil : data.episode
+            movie = try await movieDetailsRepository.getMovieVideo(voiceActing: data.acting, season: episode == nil ? nil : data.season, episode: episode, favs: data.details.favs)
         } catch {
-            notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)-\(error.localizedDescription)"), "retry", ["data": retryData])
+            notifyFailure(data, error.localizedDescription)
 
             return false
         }
@@ -460,110 +383,51 @@ class Downloader {
         // КиноЗал: скачивание не считается просмотром — ни на сайте, ни в памяти выбора серии.
 
         guard let movieUrls = movie.getClosestTo(quality: data.quality) else { return false }
+        let path = directory.path(percentEncoded: false)
 
         if let subtitles = data.subtitles,
            let sub = movie.subtitles.first(where: { $0.name == subtitles.name }),
-           let subtitlesUrl = URL(string: sub.link)
+           let url = URL(string: sub.link)
         {
+            let name = file.replacingOccurrences(of: ".mp4", with: " [\(sub.name)].\(url.pathExtension)")
             Task {
-                let _: Aria2Response<String>? = try? await aria2Repository.call(
-                    data: Aria2Request(
-                        method: .addUri,
-                        params: AddUriParams(
-                            token: Const.token,
-                            uris: [subtitlesUrl.absoluteString],
-                            options: [
-                                "dir": destination.path(percentEncoded: false),
-                                "out": file.replacingOccurrences(of: ".mp4", with: " [\(sub.name)].\(subtitlesUrl.pathExtension)"),
-                            ]
-                        )
-                    )
-                )
+                _ = await aria2Repository.call(Aria2Request(.addUri, .list([url.absoluteString]), .options(["dir": path, "out": name])))
             }
         }
 
-        guard let response: Aria2Response<String> = try? await aria2Repository.call(
-            data: Aria2Request(
-                method: .addUri,
-                params: AddUriParams(
-                    token: Const.token,
-                    uris: movieUrls.map(\.absoluteString),
-                    options: [
-                        "dir": destination.path(percentEncoded: false),
-                        "out": file,
-                        "pause": paused ? "true" : "false",
-                    ]
-                )
-            )
-        ) else {
+        guard let response = await aria2Repository.call(Aria2Request(
+            .addUri,
+            .list(movieUrls.map(\.absoluteString)),
+            .options(["dir": path, "out": file, "pause": paused ? "true" : "false"])
+        )) else { return false }
+
+        guard let gid = response.result else {
+            notifyFailure(data, response.error.map { Aria2Failure.text($0.code) })
+
             return false
         }
 
-        if let gid = response.result {
-            downloads.append(
-                .init(
-                    gid: gid,
-                    data: data,
-                    fileURL: destination.appending(path: file, directoryHint: .notDirectory)
-                )
-            )
+        downloads.append(Download(gid: gid, data: data, fileURL: directory.appending(path: file, directoryHint: .notDirectory)))
+        notificate(data.notificationId, String(localized: "key.download.downloading"), String(localized: "key.download.downloading.notification-\(data.name)"), "cancel", ["gid": gid])
 
-            notificate(data.notificationId, String(localized: "key.download.downloading"), String(localized: "key.download.downloading.notification-\(data.name)"), "cancel", ["gid": gid])
-
-            return true
-        } else if let error = response.error {
-            notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)-\(error.code.description)"), "retry", ["data": retryData])
-        } else {
-            notificate(data.notificationId, String(localized: "key.download.failed"), String(localized: "key.download.failed.notification-\(data.name)"), "retry", ["data": retryData])
-        }
-
-        return false
+        return true
     }
 
     func maxConcurrentDownloadsChange() {
-        Task {
-            let _: Aria2Response<String>? = try? await aria2Repository.call(
-                data: Aria2Request(
-                    method: .changeGlobalOption,
-                    params: OptionsParams(
-                        token: Const.token,
-                        options: [
-                            "max-concurrent-downloads": Defaults[.maxConcurrentDownloads],
-                        ]
-                    )
-                )
-            )
-        }
+        let limit = String(Defaults[.maxConcurrentDownloads])
+        Task { _ = await aria2Repository.call(Aria2Request(.changeGlobalOption, .options(["max-concurrent-downloads": limit]))) }
     }
 
     func remove(_ gid: String) {
         Task {
-            guard let response: Aria2Response<String> = try? await aria2Repository.call(
-                data: Aria2Request(
-                    method: .remove,
-                    params: GidParams(
-                        token: Const.token,
-                        gid: gid
-                    )
-                )
-            ),
-                let gid = response.result
-            else {
-                return
+            guard await aria2Repository.call(Aria2Request(.remove, .text(gid)))?.result != nil else { return }
+
+            if let data = downloads.first(where: { $0.gid == gid })?.data {
+                forget(data)
+                notifyRetry(data, String(localized: "key.download.canceled"), String(localized: "key.download.canceled.notification-\(data.name)"))
             }
 
-            if let download = downloads.first(where: { $0.gid == gid }) {
-                forget(download.data)
-
-                if let retryData = download.data.retryData {
-                    notificate(download.data.notificationId, String(localized: "key.download.canceled"), String(localized: "key.download.canceled.notification-\(download.data.name)"), "retry", ["data": retryData])
-                } else {
-                    notificate(download.data.notificationId, String(localized: "key.download.canceled"), String(localized: "key.download.canceled.notification-\(download.data.name)"))
-                }
-            }
-
-            downloads.removeAll(where: { $0.gid == gid })
-
+            downloads.removeAll { $0.gid == gid }
             removeDownloadResult(gid)
         }
     }
@@ -571,61 +435,26 @@ class Downloader {
     /// At once: aria2's own pause waits for the connections to wind down, which with a slow video server takes up to
     /// its timeouts, and meanwhile the download goes on showing as active.
     func pause(_ gid: String) {
-        Task {
-            guard let response: Aria2Response<String> = try? await aria2Repository.call(
-                data: Aria2Request(
-                    method: .forcePause,
-                    params: GidParams(
-                        token: Const.token,
-                        gid: gid
-                    )
-                )
-            ),
-                let gid = response.result,
-                let index = downloads.firstIndex(where: { $0.gid == gid })
-            else {
-                return
-            }
-
-            downloads[index].pause()
-            rememberPause(downloads[index].data, true)
-        }
+        setPaused(gid, true)
     }
 
     func unpause(_ gid: String) {
-        Task {
-            guard let response: Aria2Response<String> = try? await aria2Repository.call(
-                data: Aria2Request(
-                    method: .unpause,
-                    params: GidParams(
-                        token: Const.token,
-                        gid: gid
-                    )
-                )
-            ),
-                let gid = response.result,
-                let index = downloads.firstIndex(where: { $0.gid == gid })
-            else {
-                return
-            }
+        setPaused(gid, false)
+    }
 
-            downloads[index].unpause()
-            rememberPause(downloads[index].data, false)
+    private func setPaused(_ gid: String, _ isPaused: Bool) {
+        Task {
+            guard await aria2Repository.call(Aria2Request(isPaused ? .forcePause : .unpause, .text(gid)))?.result != nil,
+                  let index = downloads.firstIndex(where: { $0.gid == gid })
+            else { return }
+
+            if isPaused { downloads[index].pause() } else { downloads[index].unpause() }
+            rememberPause(downloads[index].data, isPaused)
         }
     }
 
     private func removeDownloadResult(_ gid: String) {
-        Task {
-            let _: Aria2Response<String>? = try? await aria2Repository.call(
-                data: Aria2Request(
-                    method: .removeDownloadResult,
-                    params: GidParams(
-                        token: Const.token,
-                        gid: gid
-                    )
-                )
-            )
-        }
+        Task { _ = await aria2Repository.call(Aria2Request(.removeDownloadResult, .text(gid))) }
     }
 
     func terminate() {

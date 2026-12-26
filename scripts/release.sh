@@ -177,13 +177,11 @@ BUILT="$DERIVED/Build/Products/Release/$PRODUCT.app"
 HOME_PATHS=$(strings -a "$BUILT/Contents/MacOS/$PRODUCT" | grep -cF "$HOME/" || true)
 [ "$HOME_PATHS" = 0 ] || die "the binary carries $HOME_PATHS paths from the home folder: set BUILD_ROOT outside $HOME"
 
-# ── 3. Stage: Russian only, signature ───────────────────────────────────────────────────────────────────────────
+# ── 3. Stage: signature ─────────────────────────────────────────────────────────────────────────────────────────
 step "Staging $APP_NAME.app"
 APP="$OUT/stage/$APP_NAME.app"
 ditto "$BUILT" "$APP"
-/usr/libexec/PlistBuddy -c "Set :CFBundleDevelopmentRegion ru" "$APP/Contents/Info.plist"
 [ -d "$APP/Contents/Resources/ru.lproj" ] || die "the build has no ru.lproj"
-find "$APP/Contents/Resources" -maxdepth 1 -name '*.lproj' ! -name 'ru.lproj' ! -name 'Base.lproj' -exec rm -rf {} +
 xattr -cr "$APP"
 
 codesign -d --entitlements - --xml "$BUILT" > "$OUT/entitlements.plist" 2>/dev/null

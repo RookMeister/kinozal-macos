@@ -6,7 +6,9 @@ import SwiftUI
 /// The banner under the top bar, turning every 10 s through the trends; when signed in «Продолжить просмотр» (a click opens the page); then the site's rows, each scrolling sideways, more loading as the last one comes
 /// into view.
 struct HomeView: View {
-    @Bindable var store: StoreOf<HomeFeature>
+    let store: StoreOf<HomeFeature>
+    /// For «Продолжить просмотр».
+    @Bindable var library: StoreOf<WatchingLaterFeature>
 
     @Environment(\.kpMetrics) private var metrics
     @Environment(\.appearsActive) private var appearsActive
@@ -27,21 +29,21 @@ struct HomeView: View {
                 hero
                     .onScrollVisibilityChange(threshold: 0.2) { heroOnScreen = $0 }
 
-                if !store.continueWatching.isEmpty {
+                if !library.continueWatching.isEmpty {
                     // «Продолжить просмотр», as in the TV app: wide cards with the progress; a click opens the page, never the player.
-                    KPRow(title: "Продолжить просмотр", items: store.continueWatching, seeAll: {
+                    KPRow(title: "Продолжить просмотр", items: library.continueWatching, seeAll: {
                         store.send(.delegate(.showWatchingLater), animation: .spring(response: 0.38, dampingFraction: 0.82))
                     }) { movie in
                         WatchingLaterCardView(movie: movie)
                             .equatable()
                             .kpWatchingMenu(movie) {
-                                store.send(.switchWatched(movie))
+                                library.send(.switchWatched(movie))
                             } remove: {
-                                store.send(.remove(movie))
+                                library.send(.remove(movie))
                             }
                     }
                     .transition(.opacity)
-                } else if !store.continueReady, isLoggedIn {
+                } else if !library.hasAnswer, isLoggedIn {
                     // «Продолжить просмотр» keeps its place while the list loads: the rows under it don't jump down when it comes.
                     // With the title's chevron, as the real row has (nothing to open yet: the row takes no clicks).
                     KPRow(title: "Продолжить просмотр", items: (0 ..< 10).map(HomeRowSlot.init), seeAll: {}) { _ in
@@ -85,13 +87,7 @@ struct HomeView: View {
                     }
                     .padding(.horizontal, KP.gutter)
                 } else if store.paginationState == .loading {
-                    HStack(spacing: metrics.cardGap) {
-                        ForEach(0 ..< 7, id: \.self) { _ in KPPosterPlaceholder() }
-                    }
-                    .padding(.horizontal, KP.gutter)
-                    // As wide as the page and no wider: the cards that don't fit are cut off, nothing is pushed aside.
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                    .clipped()
+                    KPPosterPlaceholders(count: 7)
                 }
             }
             .padding(.bottom, metrics.screenBottom)
@@ -112,15 +108,11 @@ struct HomeView: View {
                 KPEmptyView(message: "На главной пока ничего нет")
             }
         }
-        .background {
-            Button("") { store.send(.reload) }
-                .keyboardShortcut("r", modifiers: .command)
-                .opacity(0)
-        }
+        .kpReloads { store.send(.reload) }
         .onAppear {
             store.send(.onAppear)
         }
-        .alert($store.scope(state: \.alert, action: \.alert))
+        .alert($library.scope(state: \.alert, action: \.alert))
         .dialogSeverity(.critical)
         .kpScreenBackground()
     }

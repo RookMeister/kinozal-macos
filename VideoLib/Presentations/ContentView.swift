@@ -282,7 +282,7 @@ struct ContentView: View {
     private func page(for tab: Tabs) -> some View {
         switch tab {
         case .home:
-            HomeView(store: store.scope(state: \.home, action: \.home))
+            HomeView(store: store.scope(state: \.home, action: \.home), library: store.scope(state: \.watchingLater, action: \.watchingLater))
         case .search:
             SearchView(store: store.scope(state: \.search, action: \.search))
         case let .catalog(section):

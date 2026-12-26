@@ -102,6 +102,21 @@ struct KPPosterCard<Poster: View>: View {
     }
 }
 
+/// A row of them, as wide as the page and no wider: those that don't fit are cut off, nothing is pushed aside.
+struct KPPosterPlaceholders: View {
+    let count: Int
+    @Environment(\.kpMetrics) private var metrics
+
+    var body: some View {
+        HStack(alignment: .top, spacing: metrics.cardGap) {
+            ForEach(0 ..< count, id: \.self) { _ in KPPosterPlaceholder() }
+        }
+        .padding(.horizontal, KP.gutter)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .clipped()
+    }
+}
+
 /// A grey poster-sized block while a row or a grid loads.
 struct KPPosterPlaceholder: View {
     var width: CGFloat?

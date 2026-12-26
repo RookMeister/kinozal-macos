@@ -14,7 +14,7 @@ struct UpcomingFeature {
         case tick(isFirst: Bool)
         /// The site's «Новые серии», asked for again (Home and the library take them from here).
         case feedLoaded([SeriesUpdateGroup])
-        case episodesMatched([HomeFeature.NewEpisode], groups: [SeriesUpdateGroup])
+        case episodesMatched([NewEpisode], groups: [SeriesUpdateGroup])
         case reminderChecked(String, MovieDetailed)
         /// A title's page was opened: an awaited one that's out has done its job.
         case pageOpened(String, MovieDetailed)
@@ -98,22 +98,5 @@ struct UpcomingFeature {
                 return .none
             }
         }
-    }
-}
-
-extension SeriesUpdateItem {
-    /// One episode in the feed: the series' number and «(2 сезон)5 серия».
-    var releaseKey: String { HomeFeature.NewEpisode.releaseKey(id: seriesId.id ?? seriesId, place: HomeFeature.NewEpisode.place(of: self)) }
-}
-
-extension HomeFeature.NewEpisode {
-    var releaseKey: String { Self.releaseKey(id: id, place: place) }
-
-    static func releaseKey(id: String, place: String) -> String { "\(id)|\(place)" }
-
-    /// «5 сезон, 8 серия».
-    static func place(of item: SeriesUpdateItem) -> String {
-        [item.season.withoutBrackets, item.releasedEpisode.trimmingCharacters(in: .whitespacesAndNewlines)]
-            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

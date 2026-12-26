@@ -22,9 +22,7 @@ struct SearchView: View {
                         }
                         .equatable()
                         .onAppear {
-                            if store.paginationState == .idle, movies.suffix(12).contains(where: { $0.id == movie.id }) {
-                                store.send(.loadMore)
-                            }
+                            if store.paginationState == .idle, movies.isNearEnd(movie) { store.send(.loadMore) }
                         }
                     }
                 } else if let error = store.movies.error {
@@ -40,7 +38,7 @@ struct SearchView: View {
                 }
 
                 if store.paginationState == .loading {
-                    placeholders(6)
+                    KPPosterPlaceholders(count: 6)
                 }
             }
             .kpBelowTopBar()
@@ -135,23 +133,13 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: metrics.stackGap) {
                     KPSectionTitle(title: "Популярно сейчас")
                         .padding(.horizontal, KP.gutter)
-                    placeholders(6)
+                    KPPosterPlaceholders(count: 6)
                 }
             } else if store.recent.isEmpty {
                 KPEmptyView(message: "Начните вводить название — результаты появятся сразу", symbol: "text.magnifyingglass")
                     .frame(height: 300)
             }
         }
-    }
-
-    private func placeholders(_ count: Int) -> some View {
-        HStack(alignment: .top, spacing: metrics.cardGap) {
-            ForEach(0 ..< count, id: \.self) { _ in KPPosterPlaceholder() }
-        }
-        .padding(.horizontal, KP.gutter)
-        // As wide as the page and no wider: the cards that don't fit are cut off, nothing is pushed aside.
-        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .clipped()
     }
 }
 
