@@ -34,7 +34,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .downloads: "Куда и сколько загружать одновременно"
         case .myShows: "Автоотметки просмотренного на myshows.me"
         case .updates: "Новые версии приходят сами или по кнопке"
-        case .data: "Кэш картинок, места просмотра и история"
+        case .data: "Кэш картинок"
         case .about: ""
         }
     }

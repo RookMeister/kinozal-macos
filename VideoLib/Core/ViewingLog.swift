@@ -8,7 +8,8 @@ extension Defaults.Keys {
     /// By title number, when it was taken off the lists (or a film's tick, on the site): where it was left before
     /// that doesn't count, though the journal keeps the viewings.
     static let placesForgottenAt = Key<[String: Double]>("places_forgotten_at", default: [:])
-    /// «Очистить»: what the site has from before that isn't taken into the journal again.
+    /// When the history was cleared, by a button the settings had: what the site has from before that isn't taken into
+    /// the journal again.
     static let viewingsClearedAt = Key<Date?>("viewings_cleared_at", default: nil)
     /// What was put right in «История» by hand, by `HistoryEdit.key`.
     static let historyEdits = Key<[String: HistoryEdit]>("history_edits", default: [:])
@@ -203,54 +204,6 @@ enum ViewingLog {
                 ), db)
             }
         }
-    }
-
-    /// «Очистить» in the settings.
-    static func clear(_ db: Database) throws {
-        try Viewing.delete().execute(db)
-        try PastViewing.delete().execute(db)
-        // What it was before the journal, kept since the move (see the migration «v4»), and what was once imported.
-        try db.execute(sql: "DELETE FROM player_positions; DELETE FROM watch_history; DELETE FROM imported_titles; DELETE FROM imported_episodes")
-        Defaults[.viewingsClearedAt] = .now
-        Defaults[.placesForgottenAt] = [:]
-        Defaults[.historyEdits] = [:]
-        // Known of the site's titles, whoever watched them: other accounts' stay.
-        let others = try Set(String.fetchAll(db, sql: AccountShelf.othersTitles))
-        Defaults[.titleGenres] = Defaults[.titleGenres].filter { others.contains($0.key) }
-        Defaults[.originalNames] = Defaults[.originalNames].filter { others.contains($0.key) }
-    }
-
-    // MARK: A copy in a file
-
-    private struct Copy: Codable {
-        var version = 1
-        let viewings: [Viewing]
-        /// Not in the copies of 1.3.0 and before.
-        var edits: [String: HistoryEdit]?
-        var past: [PastViewing]?
-    }
-
-    static func copy() async throws -> Data {
-        let (viewings, past) = try await database.read { db in try (Viewing.fetchAll(db), PastViewing.fetchAll(db)) }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(Copy(viewings: viewings, edits: Defaults[.historyEdits], past: past))
-    }
-
-    /// Adds what the journal doesn't have; nothing in it is changed. How many were added.
-    static func restore(_ data: Data) async throws -> Int {
-        let copy = try JSONDecoder().decode(Copy.self, from: data)
-        let added = try await database.write { db in
-            let here = Set(try Viewing.fetchAll(db).map(\.id))
-            let new = copy.viewings.filter { !here.contains($0.id) }
-            for viewing in new { try save(viewing, db) }
-            let pastHere = Set(try PastViewing.fetchAll(db).map(\.id))
-            let newPast = (copy.past ?? []).filter { !pastHere.contains($0.id) }
-            for viewing in newPast { try viewing.save(db) }
-            return new.count { !$0.isDeleted && $0.source != .place } + newPast.count { $0.standing != .length }
-        }
-        Defaults[.historyEdits].merge(copy.edits ?? [:]) { here, _ in here }
-        return added
     }
 
     // MARK: Rows

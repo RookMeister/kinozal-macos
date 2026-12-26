@@ -4,9 +4,9 @@ import SQLiteData
 /// A viewing from a file of another service, taken once into «История»: what and on which day. It's apart from the journal
 /// (`Viewing`), so nothing else goes by it: no ticks, no place to go on from, nothing for the site or MyShows.
 @Table("past_viewings")
-struct PastViewing: Identifiable, Hashable, Sendable, Codable {
+struct PastViewing: Identifiable, Hashable, Sendable {
     /// Which line stands for a film or an episode that the site's list has too.
-    enum Standing: String, Codable, Sendable, QueryBindable {
+    enum Standing: String, Sendable, QueryBindable {
         /// The site's.
         case under
         /// This one: the site only has the day it was told.

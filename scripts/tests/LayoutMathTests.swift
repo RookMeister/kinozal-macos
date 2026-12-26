@@ -468,7 +468,7 @@ expect(signIn("1"), [], "accounts: back")
 expect(sql(wholeRow), firstHistory, "accounts: back, everything is as it was")
 expect(sql("SELECT id FROM select_positions ORDER BY id"), ["10", "20"], "accounts: and the voice-overs chosen")
 expect(sql("SELECT account || id FROM shelved_viewings"), ["2c"], "accounts: only the other's on the shelf")
-// A copy of the history restored in both has the same lines.
+// Two accounts can have a line with the same id.
 expect(signIn("2") + watch("a", "10") + signIn("3") + signIn("2"), [], "accounts: the same line in two")
 expect(sql("SELECT id FROM viewings ORDER BY id"), ["a", "c"], "accounts: each its own copy")
 expect(signIn("1"), [], "accounts: back again")
@@ -745,7 +745,6 @@ expect(signIn("1") + bring("a|3|1", "over"), [], "past: one account's")
 let (firstPast, firstFormer) = (sql(pastRow), sql(formerRows))
 expect([firstPast.count, firstFormer.count], [1, 2], "past: a viewing, and what it came from")
 expect(signIn("2") + sql(pastRow) + sql(formerRows), [], "past: another account has none of it")
-expect(sql(AccountShelf.othersTitles), ["7"], "past: what others have isn't forgotten")
 expect(signIn("1") + sql(pastRow) + sql(formerRows), firstPast + firstFormer, "past: back as it was")
 
 // Another day for all of a day's episodes.

@@ -138,9 +138,6 @@ enum AccountShelf {
         """
     }.joined(separator: "\n")
 
-    /// The titles other accounts have: «Очистить» leaves what's known of them.
-    static let othersTitles = "SELECT titleId FROM shelved_viewings UNION SELECT titleId FROM shelved_past_viewings"
-
     static let active = "SELECT id FROM accounts WHERE isActive"
 
     /// The shelf of the history from before accounts were told apart, until one of them takes it.

@@ -5,8 +5,8 @@ import SQLiteData
 /// keeps every one of them; «История» shows each film and episode once. Where each was left and what was played last
 /// come from it too (see `place`, `WatchHistory`).
 @Table("viewings")
-struct Viewing: Identifiable, Hashable, Sendable, Codable {
-    enum Source: String, Codable, Sendable, QueryBindable {
+struct Viewing: Identifiable, Hashable, Sendable {
+    enum Source: String, Sendable, QueryBindable {
         /// Watched in the app's player.
         case player
         /// «Отметить просмотренным».
