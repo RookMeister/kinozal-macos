@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node setup.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.19"
+  }
+}

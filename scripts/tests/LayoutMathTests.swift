@@ -766,5 +766,215 @@ expect(MonthGrid.moved(moment(3, 1, 12), by: -1, now: calendarNow, calendar: mos
 expect(MonthGrid.moved(moment(12, 7), by: 7, now: calendarNow, calendar: moscow), calendarNow, "calendar: no further than today")
 expect(ReleaseDay.long(moment(12, 8), calendar: moscow), "Вторник, 8 декабря 2026", "calendar: the day in words")
 
+// The history on several devices: made-up viewings, a database for each, and a server that keeps the later change.
+final class SyncServer {
+    var records: [String: (kind: String, id: String, stamp: Int, data: Any, device: String, revision: Int)] = [:]
+    var revision = 0
+    var epoch = "e1"
+
+    func answer(_ request: String, from device: String) -> String {
+        let asked = try! JSONSerialization.jsonObject(with: Data(request.utf8)) as! [String: Any]
+        for change in asked["changes"] as! [[String: Any]] {
+            let (kind, id, stamp) = (change["kind"] as! String, change["id"] as! String, change["stamp"] as! Int)
+            let key = "\(asked["account"]!)|\(kind)|\(id)"
+            revision += 1
+            if stamp > records[key]?.stamp ?? -1 { records[key] = (kind, id, stamp, change["data"]!, device, revision) }
+        }
+        let news = records.filter { $0.key.hasPrefix("\(asked["account"]!)|") && $0.value.revision > asked["after"] as! Int }.values.sorted { $0.revision < $1.revision }
+        let changes = news.map { ["kind": $0.kind, "id": $0.id, "stamp": $0.stamp, "data": $0.data, "device": $0.device] }
+        return String(decoding: try! JSONSerialization.data(withJSONObject: ["epoch": epoch, "cursor": news.last?.revision ?? asked["after"]!, "changes": changes]), as: UTF8.self)
+    }
+}
+
+final class SyncDevice {
+    let name: String
+    var settings: [SyncJournal.Setting: [String: [String: Double]]] = [:]
+    private var db: OpaquePointer?
+
+    init(_ name: String, account: String = "7") {
+        self.name = name
+        sqlite3_open(":memory:", &db)
+        sqlite3_exec(db, """
+        CREATE TABLE viewings (id TEXT NOT NULL PRIMARY KEY, titleId TEXT NOT NULL, path TEXT NOT NULL, name TEXT NOT NULL, poster TEXT NOT NULL, acting TEXT NOT NULL, voice TEXT NOT NULL, season TEXT NOT NULL, episode TEXT NOT NULL, startedAt REAL, endedAt REAL NOT NULL, position REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL, source TEXT NOT NULL, isDeleted INTEGER NOT NULL) STRICT;
+        CREATE TABLE select_positions (id TEXT NOT NULL PRIMARY KEY, acting TEXT NOT NULL, season TEXT, episode TEXT, subtitles TEXT) STRICT;
+        """ + AccountShelf.schema + AccountShelf.importSchema + AccountShelf.pastSchema + SyncJournal.schema, nil, nil, nil)
+        signIn(account)
+    }
+
+    @discardableResult
+    func sql(_ sql: String, _ values: [String] = []) -> [String] {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return ["error: " + String(cString: sqlite3_errmsg(db))] }
+        defer { sqlite3_finalize(statement) }
+        for (index, value) in values.enumerated() { sqlite3_bind_text(statement, Int32(index + 1), value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)) }
+        var rows: [String] = []
+        while true {
+            switch sqlite3_step(statement) {
+            case SQLITE_ROW: rows.append(sqlite3_column_text(statement, 0).map { String(cString: $0) } ?? "nil")
+            case SQLITE_DONE: return rows
+            default: return ["error: " + String(cString: sqlite3_errmsg(db))]
+            }
+        }
+    }
+
+    private func run(_ step: SyncJournal.Step) {
+        let answer = sql(step.sql, step.values)
+        if !answer.isEmpty { expect(answer, [], "sync: \(step.sql.prefix(60))") }
+    }
+
+    func signIn(_ account: String) {
+        for step in sql(AccountShelf.active).first.map({ AccountShelf.swap(from: $0, to: account) }) ?? AccountShelf.activate(account) { sql(step.sql, step.accounts) }
+    }
+
+    func watch(_ id: String, _ title: String, episode: String = "1", at end: Double, position: Double, finished: Bool = false, source: String = "player") {
+        sql("""
+        INSERT INTO viewings VALUES (?, ?, 'a.html', 'Имя «\(title)»', '', '56', 'Дубляж', '1', ?, NULL, \(end), \(position), 1400.0, \(finished ? 1 : 0), ?, 0)
+        ON CONFLICT (id) DO UPDATE SET endedAt = excluded.endedAt, position = excluded.position, finished = excluded.finished
+        """, [id, title, episode, source])
+    }
+
+    private var texts: [SyncJournal.Setting: String] {
+        Dictionary(uniqueKeysWithValues: SyncJournal.Setting.allCases.map { setting in
+            (setting, String(decoding: try! JSONSerialization.data(withJSONObject: settings[setting] ?? [:], options: .sortedKeys), as: UTF8.self))
+        })
+    }
+
+    func look(_ now: Int64) { SyncJournal.look(settings: texts, now: now).forEach(run) }
+
+    /// As `HistorySync` does it.
+    func sync(_ server: SyncServer, _ now: Int64) {
+        look(now)
+        for _ in 0 ..< 50 {
+            let request = sql(SyncJournal.request)[0]
+            take(server.answer(request, from: name), of: request, now)
+            if sql(SyncJournal.waiting) == ["0"] { return }
+        }
+        expect(sql(SyncJournal.waiting), ["0"], "sync: all is sent")
+    }
+
+    func take(_ answer: String, of request: String, _ now: Int64) {
+        look(now)
+        run(SyncJournal.sent(request))
+        let news = SyncJournal.news(answer, device: name)
+        for record in sql(news.sql, news.values) {
+            let one = try! JSONSerialization.jsonObject(with: Data(record.utf8)) as! [String: Any]
+            let (kind, id) = (one["kind"] as! String, one["id"] as! String)
+            if let step = SyncJournal.take(record, kind: kind) { run(step) }
+            let setting = SyncJournal.Setting(rawValue: kind)
+            if let setting { settings[setting, default: [:]][id] = one["data"] as? [String: Double] }
+            run(SyncJournal.taken(record, kind: kind, settings: setting.map { texts[$0]! }))
+        }
+        let object = try! JSONSerialization.jsonObject(with: Data(answer.utf8)) as! [String: Any]
+        SyncJournal.reached("\(object["cursor"]!)", epoch: object["epoch"] as! String).forEach(run)
+    }
+
+    var history: [String] {
+        sql("SELECT id || ' ' || titleId || ' ' || name || ' ' || endedAt || ' ' || position || ' ' || duration || ' ' || finished || ' ' || source || ' ' || isDeleted || ' ' || typeof(startedAt) || typeof(position) FROM viewings ORDER BY id")
+    }
+}
+
+let (syncMac, syncTV, syncServer) = (SyncDevice("mac"), SyncDevice("tv"), SyncServer())
+syncMac.watch("a", "10", at: 1_700_000_000.5, position: 600.25)
+syncMac.sql("INSERT INTO past_viewings VALUES ('p|1', '10', '', 'Имя', 'Name', '', 1, '1', '2', 'Серия', 1600000000.0, 0, 42.0, 'over')")
+syncMac.sql("INSERT INTO select_positions VALUES ('10', '56', '1', '1', NULL)")
+syncMac.settings[.edit] = ["10|1|1": ["madeAt": 1_700_000_100, "end": 1_690_000_000]]
+syncMac.sync(syncServer, 1_700_000_200_000)
+syncTV.sync(syncServer, 1_700_000_300_000)
+expect(syncTV.history, syncMac.history, "sync: a viewing gets to the other device")
+expect(syncTV.history.first, "a 10 Имя «10» 1700000000.5 600.25 1400.0 0 player 0 nullreal", "sync: as it was")
+expect(syncTV.sql("SELECT caption || minutes || standing FROM past_viewings") + syncTV.sql("SELECT acting || typeof(subtitles) FROM select_positions"), ["Серия42.0over", "56null"], "sync: what's from a file, and the voice-over")
+expect(syncTV.settings[.edit]?["10|1|1"], ["madeAt": 1_700_000_100, "end": 1_690_000_000], "sync: a date put right by hand")
+
+// Nothing new: nothing goes, in either direction.
+let syncRevision = syncServer.revision
+for device in [syncMac, syncTV, syncMac] { device.sync(syncServer, 1_700_000_400_000) }
+expect(syncServer.revision, syncRevision, "sync: what came isn't sent back")
+
+// Gone on with on the TV, then again here.
+syncTV.watch("a", "10", at: 1_700_001_000, position: 900)
+syncTV.sync(syncServer, 1_700_001_000_000)
+syncMac.sync(syncServer, 1_700_001_001_000)
+expect(syncMac.sql("SELECT position FROM viewings"), ["900.0"], "sync: where it was left on the TV")
+
+// Both with no connection: the later one stands on both, whoever is heard first.
+syncMac.watch("a", "10", at: 1_700_002_000, position: 1000)
+syncMac.look(1_700_002_000_000)
+syncTV.watch("a", "10", at: 1_700_003_000, position: 1100)
+syncTV.look(1_700_003_000_000)
+syncTV.sync(syncServer, 1_700_004_000_000)
+syncMac.sync(syncServer, 1_700_005_000_000)
+syncTV.sync(syncServer, 1_700_006_000_000)
+expect([syncMac, syncTV].map { $0.sql("SELECT position FROM viewings") }, [["1100.0"], ["1100.0"]], "sync: the later one stands")
+
+// A clock that's behind: what's changed after the other's change was seen still comes after it.
+syncMac.watch("a", "10", at: 1_700_003_500, position: 1200)
+syncMac.sync(syncServer, 1_600_000_000_000)
+syncTV.sync(syncServer, 1_700_007_000_000)
+expect(syncTV.sql("SELECT position FROM viewings"), ["1200.0"], "sync: a clock that's behind")
+
+// Changed while the answer was on its way: it's neither lost nor taken for sent.
+syncTV.watch("b", "20", at: 1_700_008_000, position: 100)
+syncTV.look(1_700_008_000_000)
+let syncAsked = syncTV.sql(SyncJournal.request)[0]
+let syncAnswer = syncServer.answer(syncAsked, from: "tv")
+syncTV.watch("b", "20", at: 1_700_008_015, position: 115)
+syncTV.take(syncAnswer, of: syncAsked, 1_700_008_015_000)
+expect(syncTV.sql("SELECT position FROM viewings WHERE id = 'b'") + syncTV.sql(SyncJournal.waiting), ["115.0", "1"], "sync: changed while the answer was on its way")
+syncTV.sync(syncServer, 1_700_008_016_000)
+syncMac.sync(syncServer, 1_700_008_017_000)
+expect(syncMac.sql("SELECT position FROM viewings WHERE id = 'b'"), ["115.0"], "sync: and it gets there next time")
+
+// A tick taken off, and a date by hand taken back.
+syncMac.sql("UPDATE viewings SET isDeleted = 1 WHERE id = 'b'")
+syncMac.settings[.edit] = [:]
+syncMac.sync(syncServer, 1_700_009_000_000)
+syncTV.sync(syncServer, 1_700_009_001_000)
+expect(syncTV.sql("SELECT isDeleted FROM viewings WHERE id = 'b'"), ["1"], "sync: a mark taken off")
+expect(syncTV.settings[.edit], [:], "sync: a date taken back")
+
+// A lost database doesn't take the history of the others with it, and gets its own back.
+let syncNew = SyncDevice("mac")
+syncNew.sync(syncServer, 1_700_010_000_000)
+syncTV.sync(syncServer, 1_700_010_001_000)
+expect([syncNew.history, syncTV.history], [syncMac.history, syncMac.history], "sync: after a lost database")
+expect(syncTV.sql("SELECT COUNT(*) FROM viewings"), ["2"], "sync: nothing is lost with it")
+
+// The server's database made anew: the devices fill it again.
+let syncSecond = SyncServer()
+syncSecond.epoch = "e2"
+for device in [syncMac, syncTV, syncMac] { device.sync(syncSecond, 1_700_011_000_000) }
+expect(syncSecond.records.count, syncServer.records.count, "sync: a new server has all of it")
+let syncThird = SyncDevice("ipad")
+syncThird.sync(syncSecond, 1_700_011_001_000)
+expect(syncThird.history, syncMac.history, "sync: and gives it to another device")
+
+// Another account's history stays its own.
+syncMac.signIn("8")
+syncMac.watch("c", "30", at: 1_700_012_000, position: 50)
+syncMac.sync(syncSecond, 1_700_012_000_000)
+syncTV.sync(syncSecond, 1_700_012_001_000)
+expect(syncTV.sql("SELECT id FROM viewings ORDER BY id"), ["a", "b"], "sync: accounts don't mix")
+syncMac.signIn("7")
+let syncBack = syncSecond.revision
+syncMac.sync(syncSecond, 1_700_012_002_000)
+expect(syncSecond.revision, syncBack, "sync: back in the account, nothing to send")
+
+// Thousands, in pages.
+let (syncFull, syncEmpty, syncBig) = (SyncDevice("full"), SyncDevice("empty"), SyncServer())
+for n in 0 ..< 1000 { syncFull.watch("v\(n)", "\(n % 40)", episode: "\(n)", at: 1_700_000_000 + Double(n), position: 1, finished: true) }
+syncFull.sync(syncBig, 1_700_020_000_000)
+syncEmpty.sync(syncBig, 1_700_020_000_000)
+expect(syncEmpty.history == syncFull.history && syncEmpty.history.count == 1000, true, "sync: a thousand")
+
+// What another version may send and this one doesn't know would keep the history from opening.
+let syncStrange = #"{"kind":"viewing","id":"z","stamp":5,"device":"x","data":{"titleId":"1","path":"","name":"","poster":"","acting":"","voice":"","season":"","episode":"","endedAt":1,"position":1,"duration":1,"finished":0,"source":"hologram","isDeleted":0}}"#
+expect(SyncJournal.take(syncStrange, kind: "viewing").map { syncTV.sql($0.sql, $0.values) }, [], "sync: a source this version doesn't know")
+expect(syncTV.sql("SELECT id FROM viewings ORDER BY id"), ["a", "b"], "sync: isn't taken")
+expect(SyncJournal.take(syncStrange, kind: "hologram") == nil, true, "sync: nor a kind")
+
+// The server's address as it's typed.
+expect(["kz.pages.dev", " HTTPS://kz.pages.dev/v1?x ", "http://kz.pages.dev", "kz", "", "kz pages.dev"].map { SyncJournal.server($0)?.absoluteString },
+       ["https://kz.pages.dev", "https://kz.pages.dev", nil, nil, nil, nil], "sync: the server's address")
+
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)

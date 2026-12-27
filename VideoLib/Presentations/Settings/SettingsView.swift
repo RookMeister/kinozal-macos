@@ -93,6 +93,8 @@ struct SettingsView: View {
             } else {
                 signedOut
             }
+        case .devices:
+            DevicesSettings()
         case .updates:
             UpdatesSettings(updater: updater)
         case .data:

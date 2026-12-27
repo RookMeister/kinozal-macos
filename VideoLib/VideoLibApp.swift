@@ -75,7 +75,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let closed = DispatchSemaphore(value: 0)
         Task.detached {
             await ViewingLog.recordPlaying()
-            await MyShowsScrobbler.shared.closeOpenViewings()
+            async let myShows: Void = MyShowsScrobbler.shared.closeOpenViewings()
+            async let devices: Void = HistorySync.shared.sync()
+            _ = await (myShows, devices)
             closed.signal()
         }
         _ = closed.wait(timeout: .now() + 3)
@@ -249,6 +251,7 @@ struct VideoLibApp: App {
         }
         @Dependency(\.defaultDatabase) var database
         SiteAccount.start(database)
+        HistorySync.shared.start()
 
         let store = Store(initialState: AppFeature.State()) { AppFeature() }
         store.send(.appLaunched)

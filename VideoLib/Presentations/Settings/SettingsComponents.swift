@@ -6,6 +6,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case player
     case downloads
     case myShows
+    case devices
     case updates
     case data
     case about
@@ -20,6 +21,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .player: "Плеер"
         case .downloads: "Загрузки"
         case .myShows: "MyShows"
+        case .devices: "Устройства"
         case .updates: "Обновления"
         case .data: "Данные"
         case .about: "О программе"
@@ -33,6 +35,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .player: "Как открывается, выглядит и звучит видео"
         case .downloads: "Куда и сколько загружать одновременно"
         case .myShows: "Автоотметки просмотренного на myshows.me"
+        case .devices: "Общая история на ваших устройствах"
         case .updates: "Новые версии приходят сами или по кнопке"
         case .data: "Кэш картинок"
         case .about: ""
@@ -45,6 +48,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .player: "play.rectangle.fill"
         case .downloads: "arrow.down.circle.fill"
         case .myShows: "checkmark.seal.fill"
+        case .devices: "macbook.and.iphone"
         case .updates: "arrow.triangle.2.circlepath"
         case .data: "internaldrive.fill"
         case .about: "info.circle.fill"
@@ -58,6 +62,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .player: .red
         case .downloads: .blue
         case .myShows: .green
+        case .devices: .teal
         case .updates: .purple
         case .data: .indigo
         case .about: .gray
@@ -68,7 +73,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 // MARK: - Sidebar
 
 /// The sections down the left, as in System Settings: each icon in its own coloured square, the chosen one on the
-/// accent; ⌘1…⌘7 to jump between them.
+/// accent; ⌘1…⌘8 to jump between them.
 struct SettingsSidebar: View {
     @Binding var selection: SettingsSection
 

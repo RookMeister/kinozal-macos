@@ -136,6 +136,11 @@ enum AppDatabase {
             try db.execute(sql: AccountShelf.pastSchema)
         }
 
+        // What the other devices have and what they haven't yet (see `HistorySync`).
+        migrator.registerMigration("sync") { db in
+            try db.execute(sql: SyncJournal.schema)
+        }
+
         try migrator.migrate(database)
 
         return database
