@@ -68,6 +68,11 @@ xcodebuild -project "$SRC/VideoLib.xcodeproj" -scheme VideoLib -configuration "$
 code=$?
 seconds=$(( $(date +%s) - start ))
 
+# Nobody opens this app: left here, it would be a second КиноЗал on this Mac.
+BUILT="$DERIVED/Build/Products/$CONFIGURATION/KinoZal.app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$BUILT" >/dev/null 2>&1
+rm -rf "$BUILT"
+
 if [ "$code" -eq 0 ]; then
   echo "$before" > "$OUT/passed"
   echo "ПРОЙДЕНО за $seconds с. Тесты: $tests. Приложение собирается ($CONFIGURATION)."

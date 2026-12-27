@@ -81,6 +81,9 @@ codesign --force --sign "$SIGN_IDENTITY" --generate-entitlement-der --entitlemen
 # Over an older copy the Dock and Finder keep the old icon from their cache: re-register the app so they read the new one.
 touch "$DEST"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" >/dev/null 2>&1 || true
+# Only the installed app stays on this Mac: the one in the build folder would be a second КиноЗал to open.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$BUILT" >/dev/null 2>&1 || true
+rm -rf "$BUILT"
 
 echo "Installed: $DEST"
 [ $LAUNCH = 0 ] || open "$DEST"
