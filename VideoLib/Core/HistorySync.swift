@@ -4,27 +4,61 @@ import Foundation
 import GRDB
 import Observation
 
+extension Defaults.Keys {
+    /// This device's part of its files' names on the disk (see `HistoryFiles`).
+    static let syncDevice = Key<String?>("sync_device", default: nil)
+}
+
 /// How the exchange is going, for the settings.
 @Observable
 @MainActor
 final class SyncState {
     static let shared = SyncState()
 
-    fileprivate(set) var address = SyncServer.saved?.address
+    /// The disk the history goes through.
+    struct Connection: Equatable {
+        /// Until when Yandex lets the app in.
+        let ends: Date
+        /// For another device.
+        let key: String
+
+        fileprivate init(_ disk: YandexDisk) {
+            ends = disk.ends
+            key = HistoryFiles.Key(disk.code)?.shown ?? disk.code
+        }
+    }
+
+    /// One that has written its history to the disk.
+    struct Peer: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let changed: Date?
+        let isThis: Bool
+    }
+
+    fileprivate(set) var connection = YandexDisk.saved.read().map(Connection.init)
+    fileprivate(set) var peers: [Peer] = []
+    /// Yandex doesn't let the app in any more: the user has to sign in again.
+    fileprivate(set) var isRefused = false
     fileprivate(set) var isRunning = false
     fileprivate(set) var lastAt: Date?
     fileprivate(set) var trouble: String?
 }
 
-/// Keeps «История» and where things were left the same on the user's devices, through a server of their own. With no
-/// connection the journal is as it always was; what's missed goes later. It only writes the journal: nothing it brings is
-/// told to the site or MyShows, the device it was watched on has done that.
+/// Keeps «История» and where things were left the same on the user's devices, through a disk of their own.
+/// With no connection the journal is as it always was; what's missed goes later. It only writes the journal: nothing it
+/// brings is told to the site or MyShows, the device it was watched on has done that.
 actor HistorySync {
     static let shared = HistorySync()
 
     @Dependency(\.defaultDatabase) private var database
 
-    private var server = SyncServer.saved
+    private var disk = YandexDisk.saved.read()
+    /// The files on the disk as last read or written here: each one's md5 by its name. Not kept between launches: they are
+    /// few, and read anew they bring back what a lost database had.
+    private var seen: [String: String] = [:]
+    /// What this device's «new» file has, by the account's part of the name.
+    private var gathered: [String: [String]] = [:]
     private var running: Task<Void, Never>?
     private var again = false
     private var isRefused = false
@@ -80,68 +114,131 @@ actor HistorySync {
     }
 
     private func exchange() async {
-        guard let server, !isRefused, Defaults[.isLoggedIn], let account = Defaults[.historyAccount], !Connectivity.shared.isOffline else { return }
+        guard let disk, !isRefused, Defaults[.isLoggedIn], let account = Defaults[.historyAccount], !Connectivity.shared.isOffline else { return }
         await MainActor.run { SyncState.shared.isRunning = true }
         var trouble: String?
         do {
-            var goesOn = true
-            while goesOn {
-                guard let request = try await request(account) else { break }
-                let answer = try await server.sync(request)
-                // Disconnected, or connected to another one meanwhile.
-                guard self.server?.token == server.token else { break }
-                goesOn = try await take(answer, of: request, account, device: server.deviceId)
-            }
-        } catch let failure as SyncServer.Failure {
+            try await exchange(disk, account)
+        } catch let failure as YandexDisk.Failure {
             trouble = failure.text
             if case .unauthorized = failure { isRefused = true }
         } catch {
             trouble = "Не удалось записать историю: \(error.localizedDescription)"
         }
-        let result = trouble
+        let (result, refused) = (trouble, isRefused)
         await MainActor.run {
             SyncState.shared.isRunning = false
             SyncState.shared.trouble = result
+            SyncState.shared.isRefused = refused
             if result == nil { SyncState.shared.lastAt = .now }
         }
     }
 
-    /// Something here that the server hasn't.
+    /// Reads what's new in the others' files, then writes this device's own.
+    private func exchange(_ disk: YandexDisk, _ account: String) async throws {
+        guard let key = HistoryFiles.Key(disk.code) else { throw YandexDisk.Failure.badKey }
+        // Disconnected or signed in anew meanwhile: what's read then isn't of this connection.
+        func isCurrent() -> Bool { self.disk?.token == disk.token }
+
+        let (prefix, device) = (key.name(of: account), Self.device)
+        let (all, new) = (HistoryFiles.all(prefix, device), HistoryFiles.new(prefix, device))
+        let files = try await YandexDisk.files(disk.token).filter { $0.name.hasPrefix("\(prefix)-") }
+        guard isCurrent() else { return }
+
+        // Its own too: that's how a lost database gets its history back.
+        var unread: YandexDisk.Failure?
+        for file in files where file.md5 == nil || seen[file.name] != file.md5 {
+            guard let data = try await YandexDisk.read(disk.token, file.name) else { continue }
+            guard isCurrent() else { return }
+            let contents: HistoryFiles.Contents
+            do {
+                contents = try key.open(data, name: file.name)
+            } catch {
+                // One that can't be read doesn't hold up the others.
+                unread = error == .otherKey ? .badKey : .newerVersion
+                continue
+            }
+            guard try await take(contents.records, account), isCurrent() else { return }
+            // The list may be late: what was written since stands.
+            if file.name == new { gathered[prefix] = HistoryFiles.merged(contents.records, adding: gathered[prefix] ?? []) }
+            seen[file.name] = data.md5
+            await note(contents, changed: file.changed)
+        }
+
+        guard let waiting = try await records(account, onlyWaiting: true), isCurrent() else { return }
+        let isFirst = seen[all] == nil && !files.contains { $0.name == all }
+        if !waiting.isEmpty || isFirst {
+            let changes = HistoryFiles.merged(gathered[prefix] ?? [], adding: waiting)
+            // While another's file is unread, the whole isn't written: it would be without what's there.
+            if unread == nil, isFirst || changes.count > HistoryFiles.few {
+                guard let whole = try await records(account, onlyWaiting: false), isCurrent() else { return }
+                // Nothing watched yet: no file.
+                if !whole.isEmpty {
+                    try await write(whole, all)
+                    // The changes are in it now.
+                    try await write([], new)
+                }
+            } else if !changes.isEmpty {
+                try await write(changes, new)
+            }
+        }
+        if let unread { throw unread }
+
+        func write(_ records: [String], _ name: String) async throws {
+            let contents = HistoryFiles.Contents(device: device, name: Host.current().localizedName ?? "Mac", records: records)
+            let data = try key.seal(contents, name: name)
+            try await disk.write(data, name)
+            guard isCurrent() else { return }
+            seen[name] = data.md5
+            gathered[prefix] = name == new ? records : []
+            try await database.write { db in
+                if try SiteAccount.active(db) == account { try Self.run(SyncJournal.sent(records), db) }
+            }
+            await note(contents, changed: .now)
+        }
+    }
+
+    /// Made once, and the same for every disk: a file by another name would be another device's.
+    private static var device: String {
+        if let device = Defaults[.syncDevice] { return device }
+        let device = UUID().uuidString.lowercased().replacing("-", with: "")
+        Defaults[.syncDevice] = device
+        return device
+    }
+
+    @MainActor
+    private func note(_ contents: HistoryFiles.Contents, changed: Date?) {
+        let known = SyncState.shared.peers.first { $0.id == contents.device }
+        let peer = SyncState.Peer(id: contents.device, name: contents.name, changed: [known?.changed, changed].compactMap { $0 }.max(), isThis: contents.device == Defaults[.syncDevice])
+        SyncState.shared.peers = (SyncState.shared.peers.filter { $0.id != peer.id } + [peer]).sorted { ($0.isThis ? 0 : 1, $0.name) < ($1.isThis ? 0 : 1, $1.name) }
+    }
+
+    /// nil: the history here is being changed for another account's.
+    private func records(_ account: String, onlyWaiting: Bool) async throws -> [String]? {
+        try await database.write { db in
+            guard try Self.look(account, db) else { return nil }
+            // What was here before the first exchange is noted by now.
+            try Self.run(SyncJournal.met, db)
+            return try String.fetchAll(db, sql: SyncJournal.records(onlyWaiting: onlyWaiting))
+        }
+    }
+
+    /// false: the history here is being changed for another account's.
+    private func take(_ records: [String], _ account: String) async throws -> Bool {
+        try await database.write { db in
+            guard try Self.look(account, db) else { return false }
+            try Self.take(SyncJournal.news(records), db)
+            return true
+        }
+    }
+
+    /// Something here that the disk hasn't.
     private func hasNews() async -> Bool {
-        guard server != nil, let account = Defaults[.historyAccount] else { return false }
+        guard disk != nil, let account = Defaults[.historyAccount] else { return false }
         return (try? await database.write { db in
             guard try Self.look(account, db) else { return false }
             return try Int.fetchOne(db, sql: SyncJournal.waiting) ?? 0 > 0
         }) ?? false
-    }
-
-    /// nil: the history here is being changed for another account's.
-    private func request(_ account: String) async throws -> String? {
-        try await database.write { db in
-            guard try Self.look(account, db) else { return nil }
-            return try String.fetchOne(db, sql: SyncJournal.request)
-        }
-    }
-
-    /// Whether there's more to exchange.
-    private func take(_ answer: String, of request: String, _ account: String, device: String) async throws -> Bool {
-        struct Answer: Decodable { let epoch: String; let cursor: Int64; let more: Bool }
-        guard let head = try? JSONDecoder().decode(Answer.self, from: Data(answer.utf8)) else { throw SyncServer.Failure.strange(200) }
-        return try await database.write { db in
-            // What's changed here since the request is noted first: it's later than what came.
-            guard try Self.look(account, db) else { return false }
-            try Self.run(SyncJournal.sent(request), db)
-            let news = SyncJournal.news(answer, device: device)
-            for record in try String.fetchAll(db, sql: news.sql, arguments: StatementArguments(news.values)) {
-                // One that can't be written here doesn't hold up the rest.
-                try? db.inSavepoint {
-                    try Self.take(record, db)
-                    return .commit
-                }
-            }
-            for step in SyncJournal.reached("\(head.cursor)", epoch: head.epoch) { try Self.run(step, db) }
-            return try head.more || Int.fetchOne(db, sql: SyncJournal.waiting) ?? 0 > 0
-        }
     }
 
     // MARK: Rows
@@ -154,6 +251,16 @@ actor HistorySync {
         guard Defaults[.historyAccount] == account else { return false }
         for step in SyncJournal.look(settings: settings, now: Int64(Date.now.timeIntervalSince1970 * 1000)) { try run(step, db) }
         return true
+    }
+
+    private static func take(_ news: SyncJournal.Step, _ db: Database) throws {
+        for record in try String.fetchAll(db, sql: news.sql, arguments: StatementArguments(news.values)) {
+            // One that can't be written here doesn't hold up the rest.
+            try? db.inSavepoint {
+                try take(record, db)
+                return .commit
+            }
+        }
     }
 
     private static func take(_ record: String, _ db: Database) throws {
@@ -175,35 +282,65 @@ actor HistorySync {
 
     // MARK: Connecting
 
-    func connect(_ address: URL, code: String, name: String) async throws {
-        let new = try await SyncServer.pair(address, code: code, name: name)
+    /// `key`: the one another Mac shows, or this one did before; nil makes a new one. Files that are on the disk under
+    /// another key are of no concern: their names begin differently, so they are neither read nor touched.
+    func connect(_ token: YandexDisk.Token, key: HistoryFiles.Key?) async throws {
+        if let key {
+            // Any file will do; none at all, and the key is taken as it is.
+            let files = try await YandexDisk.files(token.value)
+            var fits = files.isEmpty
+            for file in files where !fits {
+                guard let data = try await YandexDisk.read(token.value, file.name) else { continue }
+                do {
+                    _ = try key.open(data, name: file.name)
+                    fits = true
+                } catch {
+                    // The key is right, only what's inside is newer.
+                    fits = error == .otherVersion
+                }
+            }
+            guard fits else { throw YandexDisk.Failure.badKey }
+        }
+        try await connect(token.disk(key ?? HistoryFiles.Key()))
+    }
+
+    /// Signed in again after the year: the key and the files stay as they are.
+    func signInAgain(_ token: YandexDisk.Token) async throws {
+        guard let key = disk.flatMap({ HistoryFiles.Key($0.code) }) else { return }
+        try await connect(token.disk(key))
+    }
+
+    private func connect(_ new: YandexDisk) async throws {
+        // All of the history goes to it, whatever another one has had.
         try await database.write { db in for step in SyncJournal.forget { try Self.run(step, db) } }
-        guard new.save() else { throw CocoaError(.fileWriteUnknown) }
-        server = new
+        guard YandexDisk.saved.write(new) else { throw CocoaError(.fileWriteUnknown) }
+        disk = new
+        (seen, gathered) = ([:], [:])
         isRefused = false
         await MainActor.run {
-            SyncState.shared.address = address
+            SyncState.shared.connection = SyncState.Connection(new)
+            SyncState.shared.peers = []
             SyncState.shared.trouble = nil
+            SyncState.shared.isRefused = false
         }
         // The first exchange may take a while: the settings don't wait for it.
         Task { await sync() }
     }
 
-    /// The history stays here, and on the server for the others.
+    /// The history stays here, and on the disk for the others.
     func disconnect() async {
-        if let server { try? await server.disconnect(server.deviceId) }
-        server = nil
-        SyncServer.forget()
+        disk = nil
+        (seen, gathered) = ([:], [:])
+        isRefused = false
+        YandexDisk.saved.remove()
         await MainActor.run {
-            SyncState.shared.address = nil
+            SyncState.shared.connection = nil
+            SyncState.shared.peers = []
+            SyncState.shared.isRefused = false
             SyncState.shared.lastAt = nil
             SyncState.shared.trouble = nil
         }
     }
-
-    func devices() async throws -> [SyncServer.Device] { try await server?.devices() ?? [] }
-    func newCode() async throws -> SyncServer.Code? { try await server?.newCode() }
-    func remove(_ device: SyncServer.Device) async throws { try await server?.disconnect(device.id) }
 }
 
 /// The parts of the history that are kept in the settings.

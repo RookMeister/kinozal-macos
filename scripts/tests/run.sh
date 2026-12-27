@@ -33,6 +33,7 @@ CORE=(
   SubtitleCues.swift
   AccountShelf.swift
   SyncJournal.swift
+  HistoryFiles.swift
   HistoryTrouble.swift
   HistoryDays.swift
   MonthGrid.swift

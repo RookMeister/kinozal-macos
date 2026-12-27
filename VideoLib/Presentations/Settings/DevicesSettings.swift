@@ -2,89 +2,156 @@ import AppKit
 import Defaults
 import SwiftUI
 
-/// The user's devices with one history: connecting this Mac to their server, a code for another device, and the list of
-/// those connected.
+/// The user's devices with one history: connecting this Mac to their Yandex Disk, the code another device needs, and the list
+/// of those connected.
 struct DevicesSettings: View {
     @Default(.isLoggedIn) private var isLoggedIn
 
     private let sync = SyncState.shared
 
-    @State private var address = ""
-    @State private var code = ""
-    @State private var devices: [SyncServer.Device] = []
-    @State private var newCode: SyncServer.Code?
+    @State private var client = ""
+    @State private var signIn: YandexDisk.SignIn?
+    @State private var yandexCode = ""
+    /// Yandex has let the app in, but it isn't connected yet.
+    @State private var token: YandexDisk.Token?
+    @State private var key = ""
+    @State private var isKeyShown = false
     @State private var isWorking = false
     @State private var failure: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            if let server = sync.address {
-                connected(server)
+            if let connection = sync.connection {
+                connected(until: connection.ends, key: connection.key)
             } else {
                 connecting
             }
 
             if let failure { SettingsStatusLine(text: failure, symbol: "exclamationmark.triangle.fill", tone: .bad) }
         }
-        .animation(.snappy(duration: 0.2), value: sync.address)
-        .animation(.snappy(duration: 0.2), value: newCode)
-        .task(id: sync.address) { await readDevices() }
+        .animation(.snappy(duration: 0.2), value: sync.connection)
+        .animation(.snappy(duration: 0.2), value: signIn == nil)
     }
 
     // MARK: Not connected
 
     private var connecting: some View {
         SettingsGroup(
-            title: "Подключение",
-            footer: "История идёт через ваш собственный сервер. На него попадает, что, когда и до какого места вы смотрели, номер аккаунта на сайте и ссылки на обложки. Пароль и видео туда не отправляются. Код показывает уже подключённое устройство: «Настройки» › «Устройства»."
+            title: "Яндекс Диск",
+            footer: "История хранится в папке приложения на вашем Диске: что, когда и до какого места вы смотрели, и ссылки на обложки. Она зашифрована, без кода её не прочитать. Другие файлы на Диске КиноЗал не видит. Пароль и видео туда не отправляются."
         ) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    field("Адрес сервера", prompt: "Адрес сервера", text: $address)
-                    field("Код", prompt: "Код", text: $code).frame(width: 130)
-
-                    Button(action: connect) {
-                        Text(verbatim: isWorking ? "Подключаем…" : "Подключить")
-                    }
-                    .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                    .disabled(isWorking || address.isEmpty || code.isEmpty)
-                }
+            entry("ClientID приложения, которое вы создали в Яндексе") {
+                field("ClientID", prompt: "ClientID", text: $client, submit: { openYandex(client) })
+                button("Войти в Яндекс", isOff: client.isEmpty) { openYandex(client) }
             }
-            .padding(16)
+            if signIn != nil { codeEntry }
         }
     }
 
-    private func field(_ title: String, prompt: String, text: Binding<String>) -> some View {
-        TextField(text: text, prompt: Text(verbatim: prompt).foregroundStyle(KP.fg38)) { Text(verbatim: title) }
-            .textFieldStyle(.plain)
-            .autocorrectionDisabled()
-            .font(KP.font(13.5, .medium))
-            .foregroundStyle(KP.fg)
-            .onSubmit(connect)
-            .padding(.horizontal, 12)
-            .frame(height: 34)
-            .background(KP.bg.opacity(0.75), in: .rect(cornerRadius: 10, style: .continuous))
-            .overlay(KP.line, in: .rect(cornerRadius: 10, style: .continuous).stroke(lineWidth: 1))
+    /// The page in the browser shows it.
+    private var codeEntry: some View {
+        entry("Разрешите доступ в браузере и введите код, который покажет Яндекс." + (sync.connection == nil ? " Код истории нужен, только если он уже есть: с другого Mac или прежний. Без него КиноЗал создаст новый." : "")) {
+            field("Код Яндекса", prompt: "Код Яндекса", text: $yandexCode, submit: enterCode)
+            if sync.connection == nil { field("Код истории", prompt: "Код истории, если есть", text: $key, submit: enterCode) }
+            button(isWorking ? "Проверяем…" : "Продолжить", isOff: yandexCode.isEmpty, action: enterCode)
+        }
     }
 
-    private func connect() {
-        guard !isWorking, !address.isEmpty, !code.isEmpty else { return }
-        guard let server = SyncJournal.server(address) else {
-            failure = "Адрес сервера выглядит так: имя.pages.dev"
+    private func entry(_ hint: String, @ViewBuilder _ controls: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: hint)
+                .font(KP.font(12))
+                .foregroundStyle(KP.fg55)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) { controls() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+    }
+
+    private func button(_ title: String, isOff: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(verbatim: title) }
+            .buttonStyle(KPSecondaryButtonStyle(size: 13))
+            .disabled(isWorking || isOff)
+    }
+
+    private func openYandex(_ client: String) {
+        let client = client.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard client.count == 32, client.allSatisfy(\.isHexDigit) else {
+            failure = "ClientID — это 32 знака, цифры и буквы от a до f"
+            return
+        }
+        failure = nil
+        yandexCode = ""
+        token = nil
+        let new = YandexDisk.SignIn(client: client)
+        signIn = new
+        NSWorkspace.shared.open(new.page)
+    }
+
+    private func enterCode() {
+        guard let signIn, !isWorking, !yandexCode.isEmpty else { return }
+        let typed = HistoryFiles.Key(key)
+        guard typed != nil || key.allSatisfy(\.isWhitespace) else {
+            failure = "В коде истории 16 знаков: цифры и латинские буквы"
             return
         }
         work {
-            try await HistorySync.shared.connect(server, code: code, name: Host.current().localizedName ?? "Mac")
-            code = ""
+            // Yandex takes its code once: if the history's one was mistyped, only that is entered again.
+            if token == nil { token = try await signIn.token(yandexCode) }
+            guard let token else { return }
+            if sync.connection != nil {
+                try await HistorySync.shared.signInAgain(token)
+            } else {
+                try await HistorySync.shared.connect(token, key: typed)
+                isKeyShown = true
+            }
+            self.signIn = nil
+            self.token = nil
+            yandexCode = ""
+            key = ""
         }
     }
 
     // MARK: Connected
 
     @ViewBuilder
-    private func connected(_ server: URL) -> some View {
+    private func connected(until ends: Date, key: String) -> some View {
+        exchange(until: ends)
+
+        // A month ahead, so it doesn't stop in the middle of a series.
+        if sync.isRefused || ends < .now.addingTimeInterval(30 * 24 * 3600) {
+            SettingsGroup(title: "Вход в Яндекс") {
+                SettingsRow(title: "Войти ещё раз", subtitle: "Яндекс пускает на год. История и код останутся прежними") {
+                    button("Войти в Яндекс") { if let client = YandexDisk.saved.read()?.client { openYandex(client) } }
+                }
+                if signIn != nil { codeEntry }
+            }
+        }
+
+        SettingsGroup(title: "Устройства", footer: "Запишите код: если он потеряется вместе со всеми устройствами, историю на Диске будет не прочитать.") {
+            ForEach(sync.peers) { peer in
+                SettingsRow(title: peer.name, subtitle: peer.isThis ? "Этот Mac" : peer.changed.map { "Последнее изменение: \($0.formatted(date: .abbreviated, time: .shortened))" }) {}
+            }
+
+            SettingsRow(title: isKeyShown ? key : "Код для нового устройства", subtitle: "На новом устройстве войдите в тот же Яндекс и введите этот код") {
+                HStack(spacing: 8) {
+                    if isKeyShown {
+                        button("Скопировать") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(key, forType: .string)
+                        }
+                    }
+                    button(isKeyShown ? "Скрыть" : "Показать") { isKeyShown.toggle() }
+                }
+            }
+            .textSelection(.enabled)
+        }
+    }
+
+    private func exchange(until ends: Date) -> some View {
         SettingsGroup(title: "Синхронизация", footer: isLoggedIn ? nil : "Войдите на сайт: у каждого аккаунта своя история, и без входа она не передаётся.") {
-            SettingsRow(title: server.host() ?? "", subtitle: status) {
+            SettingsRow(title: "Яндекс Диск", subtitle: "\(status)\nВход действует до \(ends.formatted(date: .long, time: .omitted))") {
                 HStack(spacing: 8) {
                     Button {
                         Task { await HistorySync.shared.sync() }
@@ -97,7 +164,8 @@ struct DevicesSettings: View {
                     Button {
                         work {
                             await HistorySync.shared.disconnect()
-                            newCode = nil
+                            signIn = nil
+                            isKeyShown = false
                         }
                     } label: {
                         Text(verbatim: "Отключить")
@@ -107,67 +175,25 @@ struct DevicesSettings: View {
                 }
             }
         }
+    }
 
-        SettingsGroup(title: "Устройства") {
-            ForEach(devices) { device in
-                SettingsRow(title: device.name, subtitle: device.isThis ? "Этот Mac" : "На связи: \(device.seen.formatted(date: .abbreviated, time: .shortened))") {
-                    if !device.isThis {
-                        Button {
-                            work {
-                                try await HistorySync.shared.remove(device)
-                                await readDevices()
-                            }
-                        } label: {
-                            Text(verbatim: "Убрать")
-                        }
-                        .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                    }
-                }
-            }
-
-            if let newCode {
-                SettingsRow(title: newCode.shown, subtitle: "Введите на новом устройстве код и адрес \(server.host() ?? ""). Действует до \(newCode.ends.formatted(date: .omitted, time: .shortened)), один раз") {
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(newCode.shown, forType: .string)
-                    } label: {
-                        Text(verbatim: "Скопировать")
-                    }
-                    .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                }
-                .textSelection(.enabled)
-                // Until it's used or out of time: the new device then shows up in the list.
-                .task(id: newCode) {
-                    let known = devices.count
-                    while !Task.isCancelled, newCode.ends > .now, devices.count == known {
-                        try? await Task.sleep(for: .seconds(5))
-                        await readDevices()
-                    }
-                    if !Task.isCancelled { self.newCode = nil }
-                }
-            } else {
-                SettingsRow(title: "Новое устройство", subtitle: "Подключается по короткому коду") {
-                    Button {
-                        work { newCode = try await HistorySync.shared.newCode() }
-                    } label: {
-                        Text(verbatim: "Показать код")
-                    }
-                    .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                    .disabled(isWorking)
-                }
-            }
-        }
+    private func field(_ title: String, prompt: String, text: Binding<String>, submit: @escaping () -> Void) -> some View {
+        TextField(text: text, prompt: Text(verbatim: prompt).foregroundStyle(KP.fg38)) { Text(verbatim: title) }
+            .textFieldStyle(.plain)
+            .autocorrectionDisabled()
+            .font(KP.font(13.5, .medium))
+            .foregroundStyle(KP.fg)
+            .onSubmit(submit)
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(KP.bg.opacity(0.75), in: .rect(cornerRadius: 10, style: .continuous))
+            .overlay(KP.line, in: .rect(cornerRadius: 10, style: .continuous).stroke(lineWidth: 1))
     }
 
     private var status: String {
         if let trouble = sync.trouble { return trouble }
         if sync.isRunning { return "Обновляем…" }
         return sync.lastAt.map { "Обновлено в \($0.formatted(date: .omitted, time: .standard))" } ?? "Ещё не обновлялось"
-    }
-
-    private func readDevices() async {
-        guard sync.address != nil else { return devices = [] }
-        if let list = try? await HistorySync.shared.devices() { devices = list }
     }
 
     private func work(_ action: @escaping @MainActor () async throws -> Void) {
@@ -178,7 +204,7 @@ struct DevicesSettings: View {
             do {
                 try await action()
             } catch {
-                failure = (error as? SyncServer.Failure)?.text ?? "Не получилось: \(error.localizedDescription)"
+                failure = (error as? YandexDisk.Failure)?.text ?? "Не получилось: \(error.localizedDescription)"
             }
         }
     }

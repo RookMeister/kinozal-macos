@@ -118,65 +118,46 @@ enum SyncJournal {
 
     // MARK: The exchange
 
-    /// How many records go in one request; the server takes no more.
-    static let page = 200
-
-    /// The request, whole. The oldest go first.
-    static let request = """
-    SELECT json_object(
-        'account', a.id,
-        'after', COALESCE((SELECT cursor FROM sync_places p WHERE p.account = a.id), 0),
-        'changes', (
-            SELECT json_group_array(json_object('kind', kind, 'id', id, 'stamp', stamp, 'data', json(content)))
-            FROM (SELECT * FROM sync_records w WHERE w.account = a.id AND waiting AND length(id) <= 250 ORDER BY stamp, kind, id LIMIT \(page))
-        )
-    ) FROM \(active) a
-    """
+    /// What goes into the files (see `HistoryFiles`): those that wait, or all there are. The oldest go first.
+    static func records(onlyWaiting: Bool) -> String {
+        """
+        SELECT json_object('kind', kind, 'id', id, 'stamp', stamp, 'data', json(content)) FROM sync_records
+        WHERE account = \(active)\(onlyWaiting ? " AND waiting" : "") AND length(id) <= 250 ORDER BY stamp, kind, id
+        """
+    }
 
     static let waiting = "SELECT COUNT(*) FROM sync_records WHERE account = \(active) AND waiting AND length(id) <= 250"
 
-    /// The server has them, unless they have changed since.
-    static func sent(_ request: String) -> Step {
+    /// The file with them is written: the disk has them, unless they have changed since.
+    static func sent(_ records: [String]) -> Step {
         Step(sql: """
         UPDATE sync_records SET waiting = 0
         WHERE account = \(active) AND waiting AND (kind, id, stamp) IN (
-            SELECT json_extract(value, '$.kind'), json_extract(value, '$.id'), json_extract(value, '$.stamp') FROM json_each(?, '$.changes')
+            SELECT json_extract(value, '$.kind'), json_extract(value, '$.id'), json_extract(value, '$.stamp') FROM json_each(?)
         )
-        """, values: [request])
+        """, values: ["[\(records.joined(separator: ","))]"])
     }
 
-    /// The answer is taken: the next one goes on from it. If the server's database isn't the one this device last spoke to,
-    /// everything is exchanged again.
-    static func reached(_ cursor: String, epoch: String) -> [Step] {
-        [
-            Step(sql: """
-            UPDATE sync_records SET waiting = 1 WHERE account = \(active)
-                AND EXISTS (SELECT 1 FROM sync_places WHERE account = \(active) AND epoch != ?)
-            """, values: [epoch]),
-            Step(sql: """
-            INSERT INTO sync_places (account, epoch, cursor) SELECT id, ?, CAST(? AS INTEGER) FROM accounts WHERE isActive
-            ON CONFLICT (account) DO UPDATE SET cursor = CASE WHEN epoch = excluded.epoch THEN excluded.cursor ELSE 0 END, epoch = excluded.epoch
-            """, values: [epoch, cursor]),
-        ]
-    }
+    /// The first exchange is under way: from now on a choice is as late as it's made (see `tables`).
+    static let met = Step(sql: "INSERT OR IGNORE INTO sync_places (account, epoch, cursor) SELECT id, 'disk', 0 FROM accounts WHERE isActive")
 
-    /// Connected to another server, or anew.
+    /// Connected to another disk, or anew.
     static let forget = [Step(sql: "DELETE FROM sync_places"), Step(sql: "UPDATE sync_records SET waiting = 1")]
 
-    /// Which records of the answer are news here, as JSON of their own: not those older than what's here, nor this
-    /// device's own coming back. Two made at the same moment: the server's stands, on every device.
-    static func news(_ answer: String, device: String) -> Step {
+    /// Which records of a file are news here, as JSON of their own: not those older than what's here. Of two made at the
+    /// same moment, the one whose data is greater as text, byte by byte, stands on every device; none at all is the least.
+    static func news(_ records: [String]) -> Step {
         Step(sql: """
         WITH c AS (
             SELECT key AS place, value AS record, json_extract(value, '$.kind') AS kind, json_extract(value, '$.id') AS id,
-                json_extract(value, '$.stamp') AS stamp, json_extract(value, '$.device') AS device
-            FROM json_each(?, '$.changes')
+                json_extract(value, '$.stamp') AS stamp, json_extract(value, '$.data') AS data
+            FROM json_each(?)
         )
         SELECT c.record FROM c
         LEFT JOIN sync_records s ON s.account = \(active) AND s.kind = c.kind AND s.id = c.id
-        WHERE s.id IS NULL OR c.stamp > s.stamp OR (c.stamp = s.stamp AND c.device != ?)
+        WHERE s.id IS NULL OR c.stamp > s.stamp OR (c.stamp = s.stamp AND COALESCE(c.data, '') > COALESCE(s.content, ''))
         ORDER BY c.place
-        """, values: [answer, device])
+        """, values: ["[\(records.joined(separator: ","))]"])
     }
 
     /// One of them into its table; nil: it's of a setting, or a kind this version doesn't know.
@@ -205,17 +186,5 @@ enum SyncJournal {
         SELECT a.id, r.kind, r.id, r.stamp, \(content), 0 FROM r CROSS JOIN \(active) a WHERE true
         ON CONFLICT (account, kind, id) DO UPDATE SET stamp = excluded.stamp, content = excluded.content, waiting = 0
         """, values: [record, settings ?? "{}"])
-    }
-
-    // MARK: The server
-
-    /// «name.pages.dev», with or without https:// and what follows the name. Only https: the history and the key go there.
-    static func server(_ text: String) -> URL? {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !text.hasPrefix("http://"), !text.contains(where: \.isWhitespace),
-              let host = URLComponents(string: text.hasPrefix("https://") ? text : "https://" + text)?.host,
-              host.contains("."), !host.hasPrefix("."), !host.hasSuffix("."), host.allSatisfy({ $0.isASCII })
-        else { return nil }
-        return URL(string: "https://\(host)")
     }
 }
