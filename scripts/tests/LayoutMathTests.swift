@@ -66,6 +66,19 @@ expect(airing.ends(at: EpisodePlace(season: 2, episode: 12)), false, "one more t
 expect(airing.ends(at: EpisodePlace(season: 3, episode: 13)), false, "another season's schedule")
 expect(SeasonAiring(season: 2, episodes: []).ends(at: EpisodePlace(season: 2, episode: 6)), false, "no schedule to go by")
 
+// When a season's schedule is read again: only with nothing ahead, once a day.
+func read(_ days: [Double], at readAt: Double?) -> SeasonAiring {
+    .init(season: 2, episodes: days.enumerated().map { aired(2, $0 + 1, $1) }, readAt: readAt.map(day))
+}
+expect(read([-7, 8], at: -30).isOutdated(season: 2, now: today), false, "an episode is ahead")
+expect(read([-7, 0], at: -30).isOutdated(season: 2, now: today), false, "the last one comes out today")
+expect(read([-14, -7], at: -1).isOutdated(season: 2, now: today), true, "nothing ahead, read yesterday")
+expect(read([-14, -7], at: 0).isOutdated(season: 2, now: today), false, "nothing ahead, read today")
+expect(read([], at: 0).isOutdated(season: 2, now: today), false, "no dates at all, read today")
+expect(read([-7], at: nil).isOutdated(season: 2, now: today), true, "kept by an earlier version")
+expect(read([8], at: 0).isOutdated(season: 3, now: today), true, "another season")
+expect(try? JSONDecoder().decode(SeasonAiring.self, from: Data(#"{"season":2,"episodes":[]}"#.utf8)), SeasonAiring(season: 2, episodes: []), "what an earlier version kept is read")
+
 // «N сезон M серия».
 expect(EpisodePlace("1 сезон 7 серия (Дубляж)"), EpisodePlace(season: 1, episode: 7), "a card's line")
 expect(EpisodePlace("Дубляж"), nil, "a film's line")
@@ -1025,6 +1038,38 @@ let diskOld = SyncDevice("old")
 diskOld.sql("INSERT INTO select_positions VALUES ('10', '99', '1', '1', NULL)")
 diskOld.sync(syncDisk, 1_700_002_400_000)
 expect(diskOld.sql("SELECT acting FROM select_positions"), ["11"], "disk: a choice from before the first exchange")
+
+// Reminders and titles moved to another list by hand: set, taken back, set again.
+let (handMac, handTV, handDisk) = (SyncDevice("mac"), SyncDevice("tv"), SyncDisk())
+handMac.settings = [.reminder: ["5": ["released": 1]], .moved: ["6": ["at": 1_700_000_000]]]
+handMac.sync(handDisk, 1_700_000_100_000)
+handTV.sync(handDisk, 1_700_000_200_000)
+expect(handTV.settings, handMac.settings, "by hand: a reminder and a moved title get to the other device")
+let handBefore = handDisk.files
+for device in [handMac, handTV, handMac] { device.sync(handDisk, 1_700_000_250_000) }
+expect(handDisk.files == handBefore, true, "by hand: what came isn't sent back")
+handTV.settings = [:]
+handTV.sync(handDisk, 1_700_000_300_000)
+handMac.sync(handDisk, 1_700_000_400_000)
+expect(handMac.settings, [.reminder: [:], .moved: [:]], "by hand: both taken back")
+handMac.settings[.reminder] = ["5": ["released": 2]]
+handMac.sync(handDisk, 1_700_000_500_000)
+handTV.sync(handDisk, 1_700_000_600_000)
+expect(handTV.settings[.reminder], ["5": ["released": 2]], "by hand: asked for again")
+// Set for the first time on both, with no connection: the later one stands.
+for (device, released, now) in [(handTV, 3, 1_700_000_700_000), (handMac, 4, 1_700_000_800_000)] as [(SyncDevice, Double, Int64)] {
+    device.settings[.reminder]?["7"] = ["released": released]
+    device.look(now)
+}
+for device in [handMac, handTV, handMac] { device.sync(handDisk, 1_700_000_900_000) }
+expect([handMac, handTV].map { $0.settings[.reminder]?["7"] }, [["released": 4], ["released": 4]], "by hand: the later of two")
+// Taken off here; a device new to the exchange still has it from before.
+handMac.settings[.reminder] = [:]
+handMac.sync(handDisk, 1_700_001_000_000)
+let handOld = SyncDevice("old")
+handOld.settings[.reminder] = ["5": ["released": 1]]
+handOld.sync(handDisk, 1_700_001_100_000)
+expect(handOld.settings[.reminder], [:], "by hand: one from before the first exchange")
 
 // More than a few changes: the whole is written again, and the changes start anew.
 for n in 0 ..< 200 { diskMac.watch("m\(n)", "\(n)", at: 1_700_003_000 + Double(n), position: 1) }

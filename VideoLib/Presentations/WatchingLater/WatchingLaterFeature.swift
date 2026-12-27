@@ -103,6 +103,8 @@ struct WatchingLaterFeature {
         case segmentSet(WatchingSegment?)
         /// «Перенести в…»: by hand into a list; nil: sorted on its own again.
         case moveTo(MovieWatchLater, WatchingSegment?)
+        /// `watchingOverrides` have changed: here, or on another device.
+        case overridesChanged
         case historyChanged(KPWatchHistory)
         case watchedHereLoaded(LocalWatched)
         case switchWatched(MovieWatchLater)
@@ -158,7 +160,8 @@ struct WatchingLaterFeature {
 
                 return .none
 
-            case let .seasonChecked(id, airing):
+            case .seasonChecked(let id, var airing):
+                airing.readAt = now
                 Defaults[.seasonsAiring][id] = airing
                 classify(&state)
 
@@ -208,13 +211,21 @@ struct WatchingLaterFeature {
 
             case let .moveTo(movie, segment):
                 guard let id = movie.watchLaterId.id else { return .none }
-                if let segment {
-                    state.overrides[id] = WatchingOverride(segment: segment, date: now)
-                } else {
-                    state.overrides[id] = nil
-                }
-                Defaults[.watchingOverrides] = state.overrides
+                Defaults[.watchingOverrides][id] = segment.map { WatchingOverride(segment: $0, date: now) }
+                state.overrides = Defaults[.watchingOverrides]
                 TitleMark.save(movie, now: now)
+                classify(&state)
+
+                return .none
+
+            case .overridesChanged:
+                let (old, new) = (state.overrides, Defaults[.watchingOverrides])
+                guard new != old else { return .none }
+                state.overrides = new
+                for movie in state.movies.data ?? [] {
+                    guard let id = movie.watchLaterId.id, new[id] != old[id] else { continue }
+                    TitleMark.save(movie, now: now)
+                }
                 classify(&state)
 
                 return .none
@@ -348,13 +359,13 @@ struct WatchingLaterFeature {
     }
 
     /// Reads the schedules of the series being watched, one page at a time: only those still coming out and played in
-    /// the last two months, and once a season.
+    /// the last two months; again only once nothing is ahead, and then once a day at most.
     private func checkSeasons(_ movies: [MovieWatchLater]) -> Effect<Action> {
         let now = self.now
         let known = Defaults[.seasonsAiring]
         let due = movies.compactMap { movie -> (id: String, movieId: String, season: Int)? in
             guard !movie.watched, !movie.hasEnded, let id = movie.watchLaterId.id, let place = movie.place,
-                  known[id]?.season != place.season,
+                  known[id]?.isOutdated(season: place.season, now: now) ?? true,
                   let date = ActivityDate.parse(movie.date, now: now),
                   WatchingSegment.isRecent(date, now: now)
             else { return nil }
@@ -365,8 +376,12 @@ struct WatchingLaterFeature {
         return .run { send in
             for (index, title) in due.enumerated() {
                 if index > 0 { try await BrowsePace.next() }
-                guard let details = try? await getMovieDetailsUseCase(movieId: title.movieId) else { continue }
-                let airing = EpisodeSchedule(details.schedule).airing(season: title.season)
+                let details = try? await getMovieDetailsUseCase(movieId: title.movieId)
+                try Task.checkCancellation()
+                // A page that didn't answer keeps what was known of the season, and isn't asked again today.
+                guard let airing = details.map({ EpisodeSchedule($0.schedule).airing(season: title.season) })
+                    ?? known[title.id].flatMap({ $0.season == title.season ? $0 : nil })
+                else { continue }
 
                 await send(.seasonChecked(title.id, airing), animation: .easeInOut)
             }

@@ -71,7 +71,7 @@ actor HistorySync {
             let tables = ["viewings", "past_viewings", "select_positions"].map { Table($0) as any DatabaseRegionConvertible }
             let watching = DatabaseRegionObservation(tracking: tables).start(in: database, onError: { _ in }, onChange: { _ in continuation.yield() })
             let settings = Task {
-                for await _ in Defaults.updates([.historyEdits, .placesForgottenAt, .removedTitles, .untickedFilms], initial: false) { continuation.yield() }
+                for await _ in Defaults.updates([.historyEdits, .placesForgottenAt, .removedTitles, .untickedFilms, .releaseReminders, .watchingOverrides], initial: false) { continuation.yield() }
             }
             continuation.onTermination = { _ in
                 watching.cancel()
@@ -347,6 +347,11 @@ actor HistorySync {
 private extension SyncJournal.Setting {
     struct Moment: Codable { let at: Double }
 
+    struct Moved: Codable {
+        let at: Double
+        let segment: WatchingSegment
+    }
+
     private struct Record<Value: Decodable>: Decodable { let data: Value? }
 
     /// All of them as they are now. nil, if they can't be written out: none is then taken for deleted.
@@ -356,6 +361,8 @@ private extension SyncJournal.Setting {
         case .forgotten: Self.text(Defaults[.placesForgottenAt].mapValues(Moment.init))
         case .removed: Self.text(Defaults[.removedTitles].mapValues(Moment.init))
         case .unticked: Self.text(Defaults[.untickedFilms].mapValues(Moment.init))
+        case .reminder: Self.text(Dictionary(Defaults[.releaseReminders].compactMap { reminder in reminder.id.id.map { ($0, reminder.shared) } }, uniquingKeysWith: { first, _ in first }))
+        case .moved: Self.text(Defaults[.watchingOverrides].mapValues { Moved(at: $0.date.timeIntervalSince1970, segment: $0.segment) })
         }
     }
 
@@ -366,13 +373,23 @@ private extension SyncJournal.Setting {
     }
 
     func take(_ id: String, _ record: Data) throws {
-        if self == .edit {
+        switch self {
+        case .edit:
             Defaults[.historyEdits][id] = try JSONDecoder().decode(Record<HistoryEdit>.self, from: record).data
             return
+        case .reminder:
+            let shared = try JSONDecoder().decode(Record<ReleaseReminder.Shared>.self, from: record).data
+            Defaults[.releaseReminders] = ReleaseReminder.taking(shared, id: id, into: Defaults[.releaseReminders])
+            return
+        case .moved:
+            let moved = try JSONDecoder().decode(Record<Moved>.self, from: record).data
+            Defaults[.watchingOverrides][id] = moved.map { WatchingOverride(segment: $0.segment, date: Date(timeIntervalSince1970: $0.at)) }
+            return
+        case .forgotten, .removed, .unticked: break
         }
         guard let at = try JSONDecoder().decode(Record<Moment>.self, from: record).data?.at else { return }
         switch self {
-        case .edit: break
+        case .edit, .reminder, .moved: break
         case .forgotten: Defaults[.placesForgottenAt][id] = max(at, Defaults[.placesForgottenAt][id] ?? 0)
         case .removed:
             // On the site's list here: it's back on the lists since, or will leave them with it.

@@ -197,6 +197,11 @@ struct AppFeature {
                             await send(.routeReceived(route))
                         }
                     },
+                    .run { send in
+                        for await _ in Defaults.updates(.watchingOverrides, initial: false) {
+                            await send(.watchingLater(.overridesChanged), animation: .easeInOut)
+                        }
+                    },
                     .run { _ in
                         // Only once the user has entered the site's address: the placeholder is never asked anything.
                         guard SiteAddress.isConfigured else { return }

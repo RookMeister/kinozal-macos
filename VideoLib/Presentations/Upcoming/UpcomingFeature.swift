@@ -75,12 +75,14 @@ struct UpcomingFeature {
             case let .reminderChecked(id, details):
                 guard let index = Defaults[.releaseReminders].firstIndex(where: { $0.id == id }) else { return .none }
                 var reminder = Defaults[.releaseReminders][index]
+                // Come from another device already out: it's in the list, but no news.
+                let isNews = !reminder.isNewHere
                 reminder.releaseDate = details.releaseDate ?? reminder.releaseDate
                 reminder.checkedAt = now
                 let isOutNow = details.isOut && reminder.availableSince == nil
                 if isOutNow { reminder.availableSince = now }
                 Defaults[.releaseReminders][index] = reminder
-                guard isOutNow else { return .none }
+                guard isOutNow, isNews else { return .none }
 
                 return .run { [reminder] _ in await ReleaseNotifier.titleOut(reminder) }
 

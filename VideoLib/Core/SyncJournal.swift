@@ -39,6 +39,20 @@ enum SyncJournal {
         case removed
         /// `untickedFilms`
         case unticked
+        /// `releaseReminders`
+        case reminder
+        /// `watchingOverrides`
+        case moved
+
+        /// Gone from the settings, it was taken back by hand; the others go by their times.
+        var isTakenBack: Bool { [.edit, .reminder, .moved].contains(self) }
+
+        /// When one not seen before was made, in ms. A reminder has no time of its own, as a choice hasn't (see `tables`).
+        fileprivate var made: String {
+            self == .reminder
+                ? "CASE WHEN EXISTS (SELECT 1 FROM sync_places p WHERE p.account = a.id) THEN i.now ELSE 1 END"
+                : "CAST(COALESCE(json_extract(t.value, '$.madeAt'), json_extract(t.value, '$.at'), 0) * 1000 AS INTEGER)"
+        }
     }
 
     private struct Table {
@@ -99,7 +113,7 @@ enum SyncJournal {
                 INSERT INTO sync_records (account, kind, id, stamp, content, waiting)
                 SELECT a.id, '\(setting.rawValue)', t.key,
                     CASE WHEN s.id IS NULL
-                        THEN MAX(1, MIN(i.now, CAST(COALESCE(json_extract(t.value, '$.madeAt'), json_extract(t.value, '$.at'), 0) * 1000 AS INTEGER)))
+                        THEN MAX(1, MIN(i.now, \(setting.made)))
                         ELSE MAX(i.now, s.stamp + 1) END,
                     t.value, 1
                 FROM i CROSS JOIN json_each(i.settings) t CROSS JOIN \(active) a
@@ -107,10 +121,9 @@ enum SyncJournal {
                 WHERE s.content IS NOT t.value
                 ON CONFLICT (account, kind, id) DO UPDATE SET stamp = excluded.stamp, content = excluded.content, waiting = 1
                 """, values: ["\(now)", values]),
-                // Only what's put right by hand is ever taken back; the others go by their times.
-                setting == .edit ? Step(sql: """
+                setting.isTakenBack ? Step(sql: """
                 UPDATE sync_records SET content = NULL, stamp = MAX(CAST(? AS INTEGER), stamp + 1), waiting = 1
-                WHERE account = \(active) AND kind = 'edit' AND content IS NOT NULL AND id NOT IN (SELECT key FROM json_each(?))
+                WHERE account = \(active) AND kind = '\(setting.rawValue)' AND content IS NOT NULL AND id NOT IN (SELECT key FROM json_each(?))
                 """, values: ["\(now)", values]) : nil,
             ].compactMap { $0 }
         }
