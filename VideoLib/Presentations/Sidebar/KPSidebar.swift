@@ -36,6 +36,32 @@ extension Defaults.Keys {
     static let sidebarLibraryExpanded = Key<Bool>("sidebar_library_expanded", default: true)
 }
 
+extension StoreOf<AppFeature> {
+    /// The open section, and in «Досмотреть» its list.
+    var openItem: SidebarItem {
+        guard self.selectedTab == .watchingLater else { return .tab(self.selectedTab) }
+        return self.watchingLater.segment.map(SidebarItem.list) ?? .list(.watching)
+    }
+
+    /// Goes to a section, or back to its start if it's the one open.
+    func open(_ item: SidebarItem) {
+        let tab: Tabs
+        switch item {
+        case let .tab(section):
+            tab = section
+        case let .list(segment):
+            send(.watchingLater(.segmentSet(segment)))
+            tab = .watchingLater
+        }
+
+        if tab != self.selectedTab {
+            self.selectedTab = tab
+        } else if let first = self.path.ids.first {
+            send(.path(.popFrom(id: first)))
+        }
+    }
+}
+
 struct KPSidebar: View {
     @Bindable var store: StoreOf<AppFeature>
 
@@ -53,28 +79,9 @@ struct KPSidebar: View {
     /// What's chosen: the open section, and in «Досмотреть» its list.
     private var selection: Binding<SidebarItem?> {
         Binding {
-            if store.selectedTab == .watchingLater {
-                return store.watchingLater.segment.map(SidebarItem.list) ?? .list(.watching)
-            }
-            return .tab(store.selectedTab)
+            store.openItem
         } set: { item in
-            guard let item else { return }
-            switch item {
-            case let .tab(tab):
-                select(tab)
-            case let .list(segment):
-                store.send(.watchingLater(.segmentSet(segment)))
-                select(.watchingLater)
-            }
-        }
-    }
-
-    /// A section: switch to it, or back to its start if it's the one open.
-    private func select(_ tab: Tabs) {
-        if tab != store.selectedTab {
-            store.selectedTab = tab
-        } else if let first = store.path.ids.first {
-            store.send(.path(.popFrom(id: first)))
+            if let item { store.open(item) }
         }
     }
 
@@ -186,19 +193,19 @@ struct KPSidebar: View {
             Label {
                 HStack {
                     Text(verbatim: item.title)
-                        .foregroundStyle(isMarked ? Color.white : Color.primary)
+                        .foregroundStyle(isMarked ? KP.onAccent : Color.primary)
                     Spacer(minLength: 4)
                     if let count, count > 0 {
                         Text(verbatim: "\(count)")
                             .font(.callout.monospacedDigit())
-                            .foregroundStyle(isMarked ? AnyShapeStyle(Color.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(isMarked ? AnyShapeStyle(KP.onAccent.opacity(0.8)) : AnyShapeStyle(.secondary))
                     }
                 }
             } icon: {
                 Image(systemName: item.symbol)
                     // The masks are wider than the other symbols.
                     .imageScale(item == .tab(.catalog(.shows)) ? .small : .medium)
-                    .foregroundStyle(isMarked ? Color.white : Color.accentColor)
+                    .foregroundStyle(isMarked ? KP.onAccent : Color.accentColor)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)

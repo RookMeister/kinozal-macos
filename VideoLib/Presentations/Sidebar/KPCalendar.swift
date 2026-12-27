@@ -108,7 +108,7 @@ struct KPCalendar: View {
         return Button { day = date } label: {
             Text(verbatim: "\(calendar.component(.day, from: date))")
                 .font(KP.font(15, isChosen || isToday ? .bold : .medium).monospacedDigit())
-                .foregroundStyle(isChosen ? .white : isAvailable ? KP.fg : KP.fg.opacity(0.22))
+                .foregroundStyle(isChosen ? KP.onAccent : isAvailable ? KP.fg : KP.fg.opacity(0.22))
                 .frame(width: 36, height: 36)
                 .background { if isChosen { Circle().fill(KP.accent) } }
                 .overlay { if isToday, !isChosen { Circle().strokeBorder(KP.accent, lineWidth: 1.5) } }
@@ -148,7 +148,7 @@ struct KPCalendar: View {
         return Button { (month, isChoosing) = (start, false) } label: {
             Text(verbatim: MonthGrid.months[number - 1])
                 .font(KP.font(14, isShown ? .bold : .medium))
-                .foregroundStyle(isShown ? .white : isAvailable ? KP.fg : KP.fg.opacity(0.22))
+                .foregroundStyle(isShown ? KP.onAccent : isAvailable ? KP.fg : KP.fg.opacity(0.22))
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isShown ? KP.accent : KP.surface))

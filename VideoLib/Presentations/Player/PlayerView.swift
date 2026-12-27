@@ -77,6 +77,7 @@ struct PlayerView: View {
         }
         .environment(store)
         .environment(engine)
+        .focusedSceneValue(\.player, store)
         .kpMetricsFromWindow()
         .navigationTitle(Text(verbatim: "Player - \(store.name)"))
         .toolbar(.hidden)

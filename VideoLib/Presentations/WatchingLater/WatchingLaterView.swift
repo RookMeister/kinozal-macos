@@ -37,7 +37,7 @@ struct WatchingLaterView: View {
                                 ) {
                                     store.send(.switchWatched(movie))
                                 } remove: {
-                                    store.send(.remove(movie))
+                                    store.send(.remove(movie), animation: .smooth(duration: 0.3))
                                 }
                         }
                     }
@@ -70,7 +70,7 @@ struct WatchingLaterView: View {
 
     /// «Все · Сериалы · Фильмы» within the list chosen in the sidebar, each with how many it holds.
     private var filters: some View {
-        let movies = (store.movies.data ?? []).filter { store.segment == nil || store.segments[$0.watchLaterId] == store.segment }
+        let movies = store.listed
         return FlowLayout(spacing: 8) {
             ForEach(WatchingLaterFeature.Filter.allCases) { filter in
                 KPPill(

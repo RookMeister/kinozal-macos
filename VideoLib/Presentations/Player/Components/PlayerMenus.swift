@@ -5,23 +5,45 @@ import SwiftUI
 // The player's menus, each a view of its own: the time moves ten times a second, and a menu drawn again with it closes its
 // submenus under the pointer. They must not read the time.
 
+/// The choice of subtitles, here and in the menu bar's «Воспроизведение».
+struct PlayerSubtitlesPicker: View {
+    let store: StoreOf<PlayerFeature>
+
+    var body: some View {
+        Picker("Субтитры", selection: Binding {
+            store.subtitles
+        } set: { subtitles in
+            store.send(.subtitlesSelected(subtitles))
+        }) {
+            Text(verbatim: "Без субтитров").tag(nil as String?)
+
+            ForEach(store.subtitlesOptions) { subtitles in
+                Text(subtitles.displayName).tag(subtitles.tag as String?)
+            }
+        }
+    }
+}
+
+/// The speed, here and in the menu bar's «Воспроизведение».
+struct PlayerRatePicker: View {
+    @Default(.rate) private var rate
+
+    var body: some View {
+        Picker("Скорость", systemImage: "gauge.with.needle", selection: $rate) {
+            ForEach(PlayerEngine.rates, id: \.self) { value in
+                Text(verbatim: value == 1 ? "Обычная" : "\(value)×").tag(value)
+            }
+        }
+    }
+}
+
 struct PlayerSubtitlesMenu: View {
     @Environment(StoreOf<PlayerFeature>.self) private var store
 
     var body: some View {
         Menu {
-            Picker("Субтитры", selection: Binding {
-                store.subtitles
-            } set: { subtitles in
-                store.send(.subtitlesSelected(subtitles))
-            }) {
-                Text(verbatim: "Без субтитров").tag(nil as String?)
-
-                ForEach(store.subtitlesOptions) { subtitles in
-                    Text(subtitles.displayName).tag(subtitles.tag as String?)
-                }
-            }
-            .pickerStyle(.inline)
+            PlayerSubtitlesPicker(store: store)
+                .pickerStyle(.inline)
         } label: {
             Image(systemName: store.subtitles == nil ? "captions.bubble" : "captions.bubble.fill")
         }
@@ -40,7 +62,6 @@ struct PlayerSettingsMenu: View {
 
     @Default(.videoGravity) private var videoGravity
     @Default(.ambientLight) private var ambientLight
-    @Default(.rate) private var rate
     @Default(.isUserPremium) private var isUserPremium
 
     var body: some View {
@@ -72,12 +93,8 @@ struct PlayerSettingsMenu: View {
                 .pickerStyle(.menu)
             }
 
-            Picker("Скорость", systemImage: "gauge.with.needle", selection: $rate) {
-                ForEach(PlayerEngine.rates, id: \.self) { value in
-                    Text(verbatim: value == 1 ? "Обычная" : "\(value)×").tag(value)
-                }
-            }
-            .pickerStyle(.menu)
+            PlayerRatePicker()
+                .pickerStyle(.menu)
 
             Picker("Таймер сна", systemImage: "moon.zzz", selection: Binding {
                 store.timer

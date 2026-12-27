@@ -296,6 +296,11 @@ struct VideoLibApp: App {
         .restorationBehavior(.disabled)
         .commands(content: customCommands)
         .commands(content: removed)
+        .commands {
+            // Once, on one scene: they are in the menu bar for all of them.
+            GoCommands()
+            PlaybackCommands()
+        }
 
         WindowGroup("key.player", id: Windows.player.id, for: PlayerData.self) { $data in
             if let data {
@@ -343,6 +348,15 @@ struct VideoLibApp: App {
         .commands(content: customCommands)
         .commands(content: removed)
 
+        Window(Text(verbatim: "Сочетания клавиш"), id: Windows.shortcuts.id) {
+            ShortcutsView()
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+        .commands(content: customCommands)
+        .commands(content: removed)
+
         Settings {
             SettingsView(updater: delegate.updaterController.updater)
                 .environment(downloader)
@@ -372,7 +386,7 @@ struct VideoLibApp: App {
     func customCommands() -> some Commands {
         CommandGroup(replacing: .appSettings) {
             SettingsLink {
-                Text("key.settings")
+                Text(verbatim: "Настройки…")
             }
             .keyboardShortcut(",", modifiers: .command)
 
@@ -403,18 +417,20 @@ struct VideoLibApp: App {
             .keyboardShortcut("q", modifiers: .command)
         }
 
+        CommandGroup(replacing: .saveItem) {
+            Button {
+                NSApp.keyWindow?.performClose(nil)
+            } label: {
+                Text(verbatim: "Закрыть")
+            }
+            .keyboardShortcut("w", modifiers: .command)
+        }
+
         CommandGroup(replacing: .help) {
             Button {
-                showDisclaimer()
+                openWindow(id: Windows.shortcuts.id)
             } label: {
-                Text("key.disclaimer")
-            }
-
-            // The site's rules only once its address is set (the placeholder has no pages).
-            if SiteAddress.isConfigured(mirror) {
-                Link(destination: mirror.appending(path: "rules/", directoryHint: .notDirectory)) {
-                    Text("key.site.rules")
-                }
+                Text(verbatim: "Сочетания клавиш")
             }
 
             // The project's own links, each once it's filled in (AppLinks).
@@ -434,6 +450,20 @@ struct VideoLibApp: App {
                 }
             }
 
+            Divider()
+
+            // The site's rules only once its address is set (the placeholder has no pages).
+            if SiteAddress.isConfigured(mirror) {
+                Link(destination: mirror.appending(path: "rules/", directoryHint: .notDirectory)) {
+                    Text("key.site.rules")
+                }
+            }
+
+            Button {
+                showDisclaimer()
+            } label: {
+                Text("key.disclaimer")
+            }
         }
     }
 
@@ -454,7 +484,6 @@ struct VideoLibApp: App {
         CommandGroup(replacing: .importExport) {}
         CommandGroup(replacing: .newItem) {}
         CommandGroup(replacing: .printItem) {}
-        CommandGroup(replacing: .saveItem) {}
         CommandGroup(replacing: .sidebar) {}
         CommandGroup(replacing: .singleWindowList) {}
         CommandGroup(replacing: .systemServices) {}

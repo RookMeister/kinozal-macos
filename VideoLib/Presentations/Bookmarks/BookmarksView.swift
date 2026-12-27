@@ -158,7 +158,7 @@ private struct FolderPill: View {
                     .lineLimit(1)
                 Text(verbatim: "\(bookmark.count)")
                     .font(KP.font(metrics.pillFont - 1.5, .semibold).monospacedDigit())
-                    .foregroundStyle(selected ? KP.ink.opacity(0.55) : KP.fg38)
+                    .foregroundStyle(selected ? KP.ink.opacity(0.65) : KP.fg38)
                     .contentTransition(.numericText(value: Double(bookmark.count)))
             }
             .foregroundStyle(selected ? KP.ink : KP.fg)
@@ -171,7 +171,7 @@ private struct FolderPill: View {
         .kpHover($hover)
         .contextMenu {
             Button("Переименовать") { store.send(.renameTapped(bookmark)) }
-            Button("Удалить папку", role: .destructive) { store.send(.deleteBookmark(bookmark)) }
+            Button("Удалить папку…", role: .destructive) { store.send(.deleteTapped(bookmark)) }
         }
         .dropDestination(for: MovieSimple.self) { movies, _ in
             guard !selected, !movies.compactMap(\.movieId.id).isEmpty else { return false }

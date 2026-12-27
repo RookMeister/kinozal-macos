@@ -37,10 +37,22 @@ struct WatchingLaterFeature {
 
         @Presents var alert: AlertState<Action.Alert>?
 
-        /// The list through the chosen pills.
-        var filtered: [MovieWatchLater] {
-            (movies.data ?? []).filter { filter.includes($0) && (segment == nil || segments[$0.watchLaterId] == segment) }
+        /// Just taken off, with «Отменить» on screen: the site hears of it only once that's gone.
+        var removal: MovieWatchLater?
+        /// Taken off, the site is being told: out of sight until it answers.
+        fileprivate var removing: Set<String> = []
+
+        fileprivate func isTakenOff(_ movie: MovieWatchLater) -> Bool {
+            removal?.watchLaterId == movie.watchLaterId || removing.contains(movie.watchLaterId)
         }
+
+        /// The list chosen in the sidebar.
+        var listed: [MovieWatchLater] {
+            (movies.data ?? []).filter { !isTakenOff($0) && (segment == nil || segments[$0.watchLaterId] == segment) }
+        }
+
+        /// The same through the chosen pills.
+        var filtered: [MovieWatchLater] { listed.filter(filter.includes) }
 
         /// The list has come, or won't: until then «Продолжить просмотр» keeps its place with a stand-in row.
         var hasAnswer: Bool { movies.data != nil || movies.error != nil }
@@ -109,17 +121,22 @@ struct WatchingLaterFeature {
         case watchedHereLoaded(LocalWatched)
         case switchWatched(MovieWatchLater)
         case watchedSwitched(MovieWatchLater, Result<Bool, any Error>)
+        /// Off the list at once; the site is told a few seconds later, unless it's undone.
         case remove(MovieWatchLater)
+        case removalUndone
+        case removalTimeIsUp
         case removed(MovieWatchLater, Result<Bool, any Error>)
         case alert(PresentationAction<Alert>)
 
         enum Alert: Equatable {}
     }
 
-    private enum CancelID { case load, seasons, planned }
+    private enum CancelID { case load, seasons, planned, removal }
 
     /// How long the feed of released episodes and the folders are kept (the folders may be changed elsewhere).
     private static let feedLifetime: TimeInterval = 10 * 60
+    /// How long «Отменить» stays after «Убрать из списка».
+    private static let undoTime: Duration = .seconds(6)
 
     @Dependency(\.getWatchingLaterMoviesUseCase) private var getWatchingLaterMoviesUseCase
     @Dependency(\.accountRepository) private var accountRepository
@@ -127,6 +144,7 @@ struct WatchingLaterFeature {
     @Dependency(\.switchWatchedItemUseCase) private var switchWatchedItemUseCase
     @Dependency(\.removeWatchingItemUseCase) private var removeWatchingItemUseCase
     @Dependency(\.date.now) private var now
+    @Dependency(\.continuousClock) private var clock
     @Dependency(\.defaultDatabase) private var database
 
     var body: some ReducerOf<Self> {
@@ -270,17 +288,32 @@ struct WatchingLaterFeature {
                 return .none
 
             case let .remove(movie):
-                let id = movie.watchLaterId.id
-                let folders = movie.isFromBookmarks ? state.planned.filter { $0.movies.contains { $0.movieId.id == id } }.map(\.folder) : []
+                // One «Отменить» at a time: the title before goes for good.
+                let earlier = finishRemoval(&state)
+                state.removal = movie
+                classify(&state)
 
-                return .run { send in
-                    let result = await Result { try await removeWatchingItemUseCase(item: movie, bookmarkFolders: folders) }
-
-                    await send(.removed(movie, result), animation: .easeInOut)
+                return .merge(earlier, .run { send in
+                    try await clock.sleep(for: Self.undoTime)
+                    await send(.removalTimeIsUp, animation: .easeInOut)
                 }
+                .cancellable(id: CancelID.removal, cancelInFlight: true))
+
+            case .removalUndone:
+                state.removal = nil
+                classify(&state)
+
+                return .cancel(id: CancelID.removal)
+
+            case .removalTimeIsUp:
+                return finishRemoval(&state)
 
             case let .removed(movie, .success(removed)):
-                guard removed else { return .none }
+                state.removing.remove(movie.watchLaterId)
+                guard removed else {
+                    classify(&state)
+                    return .none
+                }
 
                 if movie.isFromBookmarks {
                     for index in state.planned.indices {
@@ -296,7 +329,15 @@ struct WatchingLaterFeature {
 
                 return .none
 
-            case let .watchedSwitched(_, .failure(error)), let .removed(_, .failure(error)):
+            case let .removed(movie, .failure(error)):
+                // Still on the site: back in its place.
+                state.removing.remove(movie.watchLaterId)
+                classify(&state)
+                state.alert = .error(error)
+
+                return .none
+
+            case let .watchedSwitched(_, .failure(error)):
                 state.alert = .error(error)
 
                 return .none
@@ -306,6 +347,22 @@ struct WatchingLaterFeature {
             }
         }
         .ifLet(\.$alert, action: \.alert)
+    }
+
+    /// Tells the site about the title taken off, if one is waiting.
+    private func finishRemoval(_ state: inout State) -> Effect<Action> {
+        guard let movie = state.removal else { return .none }
+
+        state.removal = nil
+        state.removing.insert(movie.watchLaterId)
+        let id = movie.watchLaterId.id
+        let folders = movie.isFromBookmarks ? state.planned.filter { $0.movies.contains { $0.movieId.id == id } }.map(\.folder) : []
+
+        return .run { send in
+            let result = await Result { try await removeWatchingItemUseCase(item: movie, bookmarkFolders: folders) }
+
+            await send(.removed(movie, result), animation: .easeInOut)
+        }
     }
 
     /// The site's continue list, then what's only in the «Буду смотреть» folders (a title in both is sorted by how
@@ -322,7 +379,7 @@ struct WatchingLaterFeature {
     /// Sorts the list into its lists from the site's cards, this Mac's history and what was moved by hand.
     private func classify(_ state: inout State) {
         let now = self.now
-        let movies = state.movies.data ?? []
+        let movies = (state.movies.data ?? []).filter { !state.isTakenOff($0) }
         let withNewEpisodes = Self.seriesWithNewEpisodes(groups: state.updateGroups, watchList: movies, watchedHere: state.watchedHere)
         let seasons = Defaults[.seasonsAiring]
         var segments: [String: WatchingSegment] = [:]

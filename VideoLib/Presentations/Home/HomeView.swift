@@ -39,7 +39,7 @@ struct HomeView: View {
                             .kpWatchingMenu(movie) {
                                 library.send(.switchWatched(movie))
                             } remove: {
-                                library.send(.remove(movie))
+                                library.send(.remove(movie), animation: .smooth(duration: 0.3))
                             }
                     }
                     .transition(.opacity)

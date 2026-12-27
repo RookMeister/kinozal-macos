@@ -9,5 +9,7 @@ final class AppUI {
 
     var settingsSection: SettingsSection = .general
     var isDisclaimerPresented = false
+    /// Counts «Переход» → «Поиск»: each one puts the cursor in the search field.
+    var searchRequests = 0
     var historyTrouble: HistoryTrouble?
 }

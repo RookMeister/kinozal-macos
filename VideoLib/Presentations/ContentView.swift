@@ -45,7 +45,16 @@ struct ContentView: View {
                 // The page takes whatever width is left: it never pushes the sidebar out.
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .overlay(alignment: .bottom) {
-                    if let siteBan { SiteClosedBar(ban: siteBan).padding(.leading, sidebarCover) }
+                    VStack(spacing: 0) {
+                        if let removal = store.watchingLater.removal {
+                            RemovalBar(name: removal.name) {
+                                store.send(.watchingLater(.removalUndone), animation: .smooth(duration: 0.3))
+                            }
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                        if let siteBan { SiteClosedBar(ban: siteBan) }
+                    }
+                    .padding(.leading, sidebarCover)
                 }
         }
         .onChange(of: columns) { _, now in
@@ -157,13 +166,15 @@ struct ContentView: View {
         }
     }
 
+    private func goBack() {
+        pageFade.run {
+            if let last = store.path.ids.last { store.send(.path(.popFrom(id: last))) }
+        }
+    }
+
     /// Back, on every pushed page: the window bar's round button at the page's top-left (⌘[ too).
     private var backButton: some View {
-        Button {
-            pageFade.run {
-                if let last = store.path.ids.last { store.send(.path(.popFrom(id: last))) }
-            }
-        } label: {
+        Button(action: goBack) {
             Image(systemName: "chevron.left")
         }
         .keyboardShortcut("[", modifiers: .command)
@@ -198,6 +209,7 @@ struct ContentView: View {
 
     var body: some View {
         window
+        .focusedSceneValue(\.mainWindow, MainWindowActions(store: store, goBack: goBack))
         .sheet(item: $store.scope(state: \.destination?.signIn, action: \.destination.signIn)) { store in
             SignInSheetView(store: store)
         }

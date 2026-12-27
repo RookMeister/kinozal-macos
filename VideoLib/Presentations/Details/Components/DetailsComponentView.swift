@@ -329,7 +329,7 @@ struct DetailsComponentView: View {
             } label: {
                 HStack(spacing: 8) {
                     if pendingPlay, !pendingStartOver {
-                        ProgressView().controlSize(.small).tint(KP.ink)
+                        ProgressView().controlSize(.small).tint(KP.onAccent)
                     } else {
                         Image(systemName: "play.fill")
                     }

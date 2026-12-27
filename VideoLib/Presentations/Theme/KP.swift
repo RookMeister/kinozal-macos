@@ -21,8 +21,10 @@ enum KP {
     static let fg = adaptive(light: gray(0.1), dark: NSColor(red: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 1))
     static let fg80 = fg.opacity(0.8)
     static let fg70 = fg.opacity(0.7)
-    static let fg55 = fg.opacity(0.55)
-    static let fg38 = fg.opacity(0.38)
+    /// The two quiet greys, for captions and notes: at least 4.5:1 on `bg` and `surface`, in both appearances (their
+    /// numbers were the opacity before that).
+    static let fg55 = adaptive(light: gray(0.1, 0.68), dark: NSColor(red: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 0.6))
+    static let fg38 = adaptive(light: gray(0.1, 0.61), dark: NSColor(red: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 0.48))
     /// Text on a `fg` fill (a chosen pill): the other end of the scale.
     static let ink = adaptive(light: .white, dark: NSColor(red: 17 / 255, green: 17 / 255, blue: 19 / 255, alpha: 1))
     static let surface = adaptive(light: gray(0.955), dark: NSColor(red: 30 / 255, green: 30 / 255, blue: 33 / 255, alpha: 1))
@@ -36,6 +38,17 @@ enum KP {
     static let bad = Color(nsColor: .systemRed)
     /// The system accent: the main action, the progress bars, what's chosen.
     static let accent = Color.accentColor
+    /// Text and icons on an `accent` fill: dark where white wouldn't read (the app's own orange, a yellow or green set in
+    /// System Settings), white on the rest.
+    static let onAccent = Color(nsColor: NSColor(name: nil) { appearance in
+        var accent: NSColor?
+        appearance.performAsCurrentDrawingAppearance { accent = NSColor.controlAccentColor.usingColorSpace(.sRGB) }
+        guard let accent else { return .white }
+
+        func linear(_ part: CGFloat) -> CGFloat { part <= 0.04045 ? part / 12.92 : pow((part + 0.055) / 1.055, 2.4) }
+        let luminance = 0.2126 * linear(accent.redComponent) + 0.7152 * linear(accent.greenComponent) + 0.0722 * linear(accent.blueComponent)
+        return 1.05 / (luminance + 0.05) < 3 ? NSColor(red: 17 / 255, green: 17 / 255, blue: 19 / 255, alpha: 1) : .white
+    })
     /// The logo's orange (the logo and the premium marks only).
     static let sun = Color(red: 1, green: 0.55, blue: 0.05)
     static let sunGradient = LinearGradient(
@@ -62,7 +75,7 @@ enum KP {
 
 // MARK: - Buttons
 
-/// The main action: a capsule in the system accent with white text («Смотреть»). Its height is the size tier's control height;
+/// The main action: a capsule in the system accent («Смотреть»). Its height is the size tier's control height;
 /// `size` 13 or less asks for the small capsule.
 struct KPPrimaryButtonStyle: ButtonStyle {
     var size: CGFloat = 15
@@ -74,7 +87,7 @@ struct KPPrimaryButtonStyle: ButtonStyle {
         return KPHoverable { hover in
             configuration.label
                 .font(KP.font(small ? 12.5 : metrics.controlFont, .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(KP.onAccent)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false) // the capsule grows with its label, never truncates it
                 .padding(.horizontal, small ? 12 : metrics.controlPadding)
@@ -100,7 +113,7 @@ struct KPSheetButtonStyle: ButtonStyle {
         return KPHoverable { hover in
             configuration.label
                 .font(KP.font(14, .semibold))
-                .foregroundStyle(primary ? Color.white : KP.fg)
+                .foregroundStyle(primary ? KP.onAccent : KP.fg)
                 .lineLimit(1)
                 .frame(width: width, height: 34)
                 .background(Capsule().fill(primary ? KP.accent.opacity(hover && on ? 0.88 : 1) : (hover && on ? KP.chipStrong : KP.chip)))

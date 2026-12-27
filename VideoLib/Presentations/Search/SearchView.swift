@@ -50,6 +50,8 @@ struct SearchView: View {
             store.send(.onAppear)
             fieldFocused = true
         }
+        // «Переход» → «Поиск» (⌘F) with the search already open.
+        .onChange(of: AppUI.shared.searchRequests) { fieldFocused = true }
         .kpScreenBackground()
     }
 

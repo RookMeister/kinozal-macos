@@ -139,7 +139,7 @@ private struct SettingsSidebarItem: View {
 
                 Text(verbatim: section.title)
                     .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(selected ? Color.white : KP.fg)
+                    .foregroundStyle(selected ? KP.onAccent : KP.fg)
 
                 Spacer(minLength: 0)
             }
