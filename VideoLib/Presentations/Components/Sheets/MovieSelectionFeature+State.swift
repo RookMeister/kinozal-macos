@@ -64,21 +64,11 @@ extension MovieSelectionFeature.State {
         return position
     }
 
-    /// Where you stopped: what was played here since the page opened; else the site's mark (signed in, so it
-    /// knows the other devices too); else this Mac's last choice.
+    /// Where you stopped: what was played here since the page opened, else the last in «История». Never the episode the
+    /// site's page has picked: it picks one in a series you never watched too, often the last.
     var stop: Stop? {
         if let latestPosition, latestPosition != selectPosition, let stop = Stop(latestPosition) { return stop }
-        if let ownStop { return ownStop }
-        // The episode the site's page has picked is where you stopped only for a title in your list there: for one
-        // you never watched it picks one anyway (often the last), and everything before it would be ticked.
-        if Defaults[.isLoggedIn] { return SiteStop(details?.series, titleId: details?.movieId.id) != nil ? details?.series.map(Stop.init) : nil }
-        return selectPosition.flatMap(Stop.init)
-    }
-
-    /// Where a series opens: the stop, or the site's own pick when there's none (without an account it marks
-    /// an episode too, which isn't where you stopped, so it never ticks anything).
-    var openingPoint: Stop? {
-        stop ?? details?.series.map(Stop.init)
+        return lastStop
     }
 
     /// Ticked and dimmed: by the one rule (`LocalWatched.isWatched`), in any voice-over; or played to its end here just

@@ -52,11 +52,9 @@ extension MovieSelectionFeature {
 
         let episodes = state.selectedSeason?.episodes
 
-        // Where you'd go on in this season, if it's that one; otherwise the site's pick or its first episode.
-        state.selectedEpisode = if let target = resumeTarget(state), target.season == state.selectedSeason {
+        // Where you'd go on in this season, if it's that one; otherwise its first episode.
+        state.selectedEpisode = if let target = openingTarget(state), target.season == state.selectedSeason {
             target.episode
-        } else if let first = episodes?.first(where: { $0.isSelected }) {
-            first
         } else {
             episodes?.first
         }
@@ -67,7 +65,7 @@ extension MovieSelectionFeature {
     /// Where to go on in the chosen voice-over: the episode you stopped at, or once its card is ticked, the next one (the
     /// next season's first after a season's last). Left partway on this Mac, it's still that one, ticked or not.
     func resumeTarget(_ state: State) -> (season: MovieSeason, episode: MovieEpisode)? {
-        guard let point = state.openingPoint, let seasons = state.seasons,
+        guard let point = state.stop, let seasons = state.seasons,
               let seasonIndex = seasons.firstIndex(where: { $0.seasonId == point.season }),
               let index = seasons[seasonIndex].episodes.firstIndex(where: { $0.episodeId == point.episode })
         else { return nil }
@@ -86,6 +84,16 @@ extension MovieSelectionFeature {
             return (seasons[seasonIndex + 1], first)
         }
         return (season, episode)
+    }
+
+    /// Where a series opens: where to go on; in a voice-over without that episode, its nearest one before. nil: nothing of
+    /// it in «История», so it starts from the first.
+    func openingTarget(_ state: State) -> (season: MovieSeason, episode: MovieEpisode)? {
+        if let target = resumeTarget(state) { return target }
+        guard let stop = state.stop, let place = EpisodePlace(season: stop.season, episode: stop.episode) else { return nil }
+
+        return (state.seasons ?? []).flatMap { season in season.episodes.map { (season: season, episode: $0) } }
+            .last { EpisodePlace(season: $0.season.seasonId, episode: $0.episode.episodeId).map { $0 <= place } ?? false }
     }
 
     /// This Mac's saved places in one voice-over (all its episodes, or the film), and their lengths, by

@@ -49,8 +49,8 @@ struct MovieSelectionFeature {
         /// whenever a stream starts): when they differ, something was played here meanwhile.
         var selectPosition: SelectPosition?
         var latestPosition: SelectPosition?
-        /// What this Mac last played of it, when the library goes by that (not by a later viewing elsewhere).
-        var ownStop: Stop?
+        /// Where the series was last watched, by «История» (see `LastEpisode`); nil: there's nothing of it there.
+        var lastStop: Stop?
         /// The title's page, already in: the selection starts from it instead of fetching the same page again.
         var preloaded: MovieDetailed?
 
@@ -67,7 +67,7 @@ struct MovieSelectionFeature {
         }
     }
 
-    /// A voice-over, season and episode where you stopped (the site's mark or this Mac's choice).
+    /// A voice-over (empty: not known), season and episode where you stopped.
     struct Stop: Equatable {
         let acting: String
         let season: String
@@ -77,12 +77,6 @@ struct MovieSelectionFeature {
             self.acting = acting
             self.season = season
             self.episode = episode
-        }
-
-        init(_ series: Series) {
-            acting = series.acting
-            season = series.season
-            episode = series.episode
         }
 
         init?(_ position: SelectPosition) {
@@ -167,17 +161,9 @@ struct MovieSelectionFeature {
                             nil
                         }
 
-                        let last: WatchHistory? = if let movieId = details.movieId.id {
-                            WatchHistory.byTitle(await ViewingLog.played(movieId), forgotten: [:])[movieId]
-                        } else {
-                            nil
-                        }
-                        let ownStop = last.flatMap { last -> Stop? in
-                            guard let place = EpisodePlace(season: last.season, episode: last.episode), Defaults[.titleMarks][last.id]?.place ?? place == place else { return nil }
-                            return Stop(acting: last.acting, season: last.season, episode: last.episode)
-                        }
+                        let last: LastEpisode? = if let movieId = details.movieId.id { await ViewingLog.lastEpisode(movieId) } else { nil }
 
-                        return (details, selectPosition, ownStop)
+                        return (details, selectPosition, last.map { Stop(acting: $0.acting, season: $0.season, episode: $0.episode) })
                     }
 
                     await send(.detailsLoaded(result), animation: .easeInOut)
@@ -204,11 +190,11 @@ struct MovieSelectionFeature {
                 if watched != nil { state.finishedPlace = state.id.id.flatMap { Defaults[.titleMarks][$0]?.finishedPlace } }
                 return .none
 
-            case let .detailsLoaded(.success((details, selectPosition, ownStop))):
+            case let .detailsLoaded(.success((details, selectPosition, lastStop))):
                 state.details = details
                 state.preloaded = nil
                 state.selectPosition = selectPosition
-                state.ownStop = ownStop
+                state.lastStop = lastStop
                 LocalWatched.rememberNames(details.voiceActing ?? [])
 
                 guard let acting = details.voiceActing else { return .none }
@@ -220,7 +206,7 @@ struct MovieSelectionFeature {
                                           let first = available.first(where: { $0.translatorId == position.acting })
                 {
                     first
-                } else if let ownStop, let first = available.first(where: { $0.translatorId == ownStop.acting }) {
+                } else if let lastStop, let first = available.first(where: { $0.translatorId == lastStop.acting }) {
                     first
                 } else if let series = details.series,
                           let first = available.first(where: { $0.translatorId == series.acting })
@@ -239,13 +225,7 @@ struct MovieSelectionFeature {
             case let .seasonsLoaded(.success(seasons)):
                 state.seasons = seasons
 
-                state.selectedSeason = if let target = resumeTarget(state) {
-                    target.season
-                } else if let first = seasons.first(where: { $0.isSelected }) {
-                    first
-                } else {
-                    seasons.first
-                }
+                state.selectedSeason = openingTarget(state)?.season ?? seasons.first
 
                 return seasonChanged(&state)
 

@@ -156,6 +156,26 @@ enum ViewingLog {
         return viewings.filter { $0.isPlayed(forgotten) }
     }
 
+    /// Where a series was last watched, by «История»: a line deleted there that wasn't watched here doesn't count.
+    static func lastEpisode(_ titleId: String) async -> LastEpisode? {
+        let (forgotten, edits) = (Defaults[.placesForgottenAt], Defaults[.historyEdits])
+        let (viewings, past) = (try? await database.read { db in
+            try (Viewing.where { $0.titleId.eq(titleId) }.fetchAll(db), PastViewing.where { $0.titleId.eq(titleId) }.fetchAll(db))
+        }) ?? ([], [])
+
+        func isKept(_ entry: OneViewing.Entry) -> Bool {
+            entry.end.timeIntervalSince1970 > forgotten[titleId] ?? 0 && edits[entry.key]?.hides(entry.source, entry.end) != true
+        }
+        func episode(_ viewing: Viewing) -> LastEpisode { .init(season: viewing.season, episode: viewing.episode, acting: viewing.acting, endedAt: viewing.endedAt) }
+
+        let episodes = viewings.filter { $0.isSeries && !$0.isDeleted && $0.endedAt > 0 }
+        return LastEpisode.last(
+            here: episodes.filter { $0.isPlayed(forgotten) }.map(episode),
+            site: episodes.filter { $0.source == .site && isKept(.init($0)) }.map(episode),
+            file: past.filter { !$0.episode.isEmpty && $0.standing != .length && isKept(.init($0)) }.map { .init(season: $0.season, episode: $0.episode, endedAt: $0.endedAt) }
+        )
+    }
+
     // MARK: From the site
 
     /// From the site's list: the names of what this Mac last played before there was a journal (it kept none),

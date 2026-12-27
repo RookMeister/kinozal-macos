@@ -255,6 +255,21 @@ expect(LibraryRule.left(nil, site: at20, own: at20), nil, "library: the same pla
 expect(LibraryRule.left(nil, site: at20, own: EpisodePlace(season: 1, episode: 3)), LibraryRule.more, "library: another season")
 expect(LibraryRule.left("смотреть следующий 3 сезон", site: at20, own: at21), "смотреть следующий 3 сезон", "library: the next season stays")
 
+// The episode a series opens at: by «История» alone.
+func seenAt(_ season: Int, _ episode: Int, _ day: Double, acting: String = "") -> LastEpisode {
+    LastEpisode(season: "\(season)", episode: "\(episode)", acting: acting, endedAt: day * 86400)
+}
+func lastSeen(here: [LastEpisode] = [], site: [LastEpisode] = [], file: [LastEpisode] = []) -> LastEpisode? {
+    LastEpisode.last(here: here, site: site, file: file, calendar: utc)
+}
+expect(lastSeen(), nil, "opens at: nothing in the history, from the first")
+expect(lastSeen(here: [seenAt(1, 5, 10.5, acting: "1"), seenAt(1, 2, 11.5, acting: "2")]), seenAt(1, 2, 11.5, acting: "2"), "opens at: the last watched here, not the furthest")
+expect(lastSeen(here: [seenAt(1, 5, 10.5)], site: [seenAt(1, 8, 12)]), seenAt(1, 8, 12), "opens at: watched elsewhere since")
+expect(lastSeen(here: [seenAt(1, 5, 10.5)], site: [seenAt(1, 8, 10)]), seenAt(1, 5, 10.5), "opens at: the site's line is older")
+expect(lastSeen(here: [seenAt(1, 5, 10.5)], file: [seenAt(1, 8, 20)]), seenAt(1, 5, 10.5), "opens at: a file doesn't move what's watched here")
+expect(lastSeen(site: [seenAt(2, 7, 10)], file: [seenAt(2, 6, 10.5), seenAt(2, 8, 10.5), seenAt(1, 9, 10.5)]), seenAt(2, 8, 10.5), "opens at: the furthest of the last day")
+expect(lastSeen(file: [seenAt(2, 8, 5), seenAt(1, 3, 9)]), seenAt(1, 3, 9), "opens at: the last day of a file")
+
 // Episodes watched: only what was played or marked in the app, in its voice-over.
 typealias WatchedLine = LocalWatched.Line
 func at(_ season: Int, _ episode: Int) -> EpisodePlace { EpisodePlace(season: season, episode: episode) }

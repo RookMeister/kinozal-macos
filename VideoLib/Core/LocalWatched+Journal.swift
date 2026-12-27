@@ -43,22 +43,9 @@ extension LocalWatched.Line {
     }
 }
 
-/// Where the site has you in a series: where to go on, and which releases are news. Only for one in your list there: for
-/// any other the site's page picks an episode anyway (often the last), which isn't where you stopped.
+/// Where the lists have you in a series: which releases are news. A title's page goes by «История» (see `LastEpisode`).
 struct SiteStop: Equatable, Sendable {
     let place: EpisodePlace
-
-    /// The episode a title's page has picked, when the title is in your list on the site.
-    init?(_ series: Series?, titleId: String?) {
-        guard Defaults[.isLoggedIn], let series, let titleId, Defaults[.titleMarks][titleId] != nil,
-              let place = EpisodePlace(season: series.season, episode: series.episode)
-        else { return nil }
-        self.init(place: place)
-    }
-
-    init(place: EpisodePlace) {
-        self.place = place
-    }
 
     /// Where the site's list has you in each series (not marked watched there), by number: «2 сезон 11 серия (Дубляж)».
     static func all(in list: [MovieWatchLater]) -> [String: SiteStop] {
