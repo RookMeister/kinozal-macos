@@ -345,11 +345,15 @@ struct PlayerOverlayView: View {
 
 /// A bare icon in the top capsule.
 private struct PlainIconStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         KPHoverable { hover in
             configuration.label
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(hover ? KP.fg : KP.fg80)
+                .foregroundStyle(hover && isEnabled ? KP.fg : KP.fg80)
+                // Pale while it can't be pressed: «Картинка в картинке» until the video has loaded.
+                .opacity(isEnabled ? 1 : 0.35)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
                 .scaleEffect(configuration.isPressed ? 0.9 : 1)
