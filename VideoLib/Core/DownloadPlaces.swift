@@ -17,7 +17,7 @@ enum DownloadPlaces {
         var errorDescription: String? { "В эту папку нельзя записывать. Выберите другую." }
     }
 
-    /// ~/Downloads/КиноЗал («КиноЗал Тест» for the test build). There from the first download on.
+    /// ~/Downloads/КиноЗал. There from the first download on.
     static var standard: URL? {
         FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
             .appending(path: AppInfo.name, directoryHint: .isDirectory)

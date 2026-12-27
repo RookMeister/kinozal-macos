@@ -2,33 +2,21 @@
 # Builds КиноЗал for this Mac (Release, only this Mac's architecture, signed to run here) and installs it as
 # /Applications/КиноЗал.app.
 # Needs Xcode at /Applications/Xcode.app (or DEVELOPER_DIR=…/Contents/Developer); it doesn't have to be the selected
-# one. Usage: ./build-mac.sh [--test] [--no-launch]
-#   --test  «КиноЗал Тест» (com.kinozal.mac.test) in /Applications beside the main app, for trying changes out: its
-#           own settings, sign-in, history, MyShows token and downloads folder. The main app is left as it is (it's
-#           updated from the GitHub releases).
+# one. Usage: ./build-mac.sh [--no-launch]
 set -euo pipefail
 cd "$(dirname "$0")"
 
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
-TEST=0; LAUNCH=1
+LAUNCH=1
 for arg in "$@"; do
   case "$arg" in
-    --test) TEST=1 ;;
     --no-launch) LAUNCH=0 ;;
     *) echo "Unknown option: $arg"; exit 2 ;;
   esac
 done
 
-if [ $TEST = 1 ]; then
-  DERIVED=${DERIVED:-$HOME/Library/Developer/KinoZal-test-build}
-  APP_ID=com.kinozal.mac.test
-  APP_NAME="КиноЗал Тест"
-else
-  DERIVED=${DERIVED:-$HOME/Library/Developer/KinoZal-build}
-  APP_ID=com.kinozal.mac
-  APP_NAME="КиноЗал"
-fi
-DEST="/Applications/$APP_NAME.app"
+DERIVED=${DERIVED:-$HOME/Library/Developer/KinoZal-build}
+DEST="/Applications/КиноЗал.app"
 # Release is universal (arm64 + x86_64); a local install needs only this Mac's half, twice as fast.
 ARCH=$(uname -m)
 
@@ -45,30 +33,19 @@ copy_sources
 echo "Building…"
 xcodebuild -project "$SRC/VideoLib.xcodeproj" -scheme VideoLib -configuration Release \
   -destination "platform=macOS,arch=$ARCH" -derivedDataPath "$DERIVED" \
-  PRODUCT_BUNDLE_IDENTIFIER=$APP_ID ARCHS="$ARCH" ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+  ARCHS="$ARCH" ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
   -skipMacroValidation -skipPackagePluginValidation build > "$DERIVED.log" 2>&1 \
   || { grep -E "error:" "$DERIVED.log" | sort -u | head -20; echo "Build failed, log: $DERIVED.log"; exit 1; }
 
 BUILT="$DERIVED/Build/Products/Release/KinoZal.app"
-osascript -e "tell application id \"$APP_ID\" to quit" >/dev/null 2>&1 || true
+osascript -e "tell application id \"com.kinozal.mac\" to quit" >/dev/null 2>&1 || true
 sleep 1
 
 rm -rf "$DEST"
 ditto "$BUILT" "$DEST"
 
 # The executable keeps a Latin name (codesign trips over Cyrillic ones); the menu bar shows CFBundleName.
-/usr/libexec/PlistBuddy -c "Set :CFBundleName $APP_NAME" "$DEST/Contents/Info.plist"
-if [ $TEST = 1 ]; then
-  # The name shown in the Dock, the menu bar and Finder.
-  /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $APP_NAME" "$DEST/Contents/Info.plist"
-  for strings in "$DEST"/Contents/Resources/*.lproj/InfoPlist.strings; do
-    [ -f "$strings" ] || continue
-    plutil -replace CFBundleName -string "$APP_NAME" "$strings"
-    plutil -replace CFBundleDisplayName -string "$APP_NAME" "$strings"
-  done
-  # No update feed: a public release must never replace the test app with the main one.
-  /usr/libexec/PlistBuddy -c "Set :SUFeedURL ''" -c "Set :SUEnableAutomaticChecks false" "$DEST/Contents/Info.plist"
-fi
+/usr/libexec/PlistBuddy -c "Set :CFBundleName КиноЗал" "$DEST/Contents/Info.plist"
 codesign -d --entitlements :- "$BUILT" > "$DERIVED/entitlements.plist" 2>/dev/null
 # Signed with this Mac's own development certificate when there is one, so the signature stays the same from build to
 # build; ad hoc otherwise. SIGN_IDENTITY=- forces ad-hoc.

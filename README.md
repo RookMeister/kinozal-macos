@@ -180,7 +180,7 @@ cd kinozal-macos
 ./build-mac.sh
 ```
 
-Скрипт соберёт Release и установит `/Applications/КиноЗал.app`. С `--test` ставится отдельный «КиноЗал Тест» со своими настройками и данными. Можно и через Xcode: `VideoLib.xcodeproj`, схема `VideoLib`, ⌘R.
+Скрипт соберёт Release и установит `/Applications/КиноЗал.app`. Можно и через Xcode: `VideoLib.xcodeproj`, схема `VideoLib`, ⌘R.
 
 </details>
 

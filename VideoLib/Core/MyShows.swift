@@ -18,7 +18,6 @@ extension Defaults.Keys {
 /// in the preferences and never shown again once saved. Not in the keychain: the releases are signed ad hoc, a new
 /// signature every version, and the keychain would ask for access again after each update.
 enum MyShowsToken {
-    /// The test build («КиноЗал Тест») keeps a token of its own: its folder is named after its bundle id.
     private static var file: URL? {
         guard let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else { return nil }
         let folder = support.appending(path: Bundle.main.bundleIdentifier ?? "com.kinozal.mac", directoryHint: .isDirectory)

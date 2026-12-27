@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs scripts/tests and builds КиноЗал. Nothing is installed or launched.
-# It builds in its own folder: in the one of `build-mac.sh --test` it would fail an install running at the same time.
+# It builds in its own folder, not in the one of build-mac.sh, and under a bundle id of its own: what it builds is never
+# taken for the installed app.
 # Exit codes: 0 - passed, 1 - tests or build failed, 3 - the check could not run.
 # Usage: bash scripts/check.sh                 (Debug: after an edit only what changed is compiled, seconds)
 #        bash scripts/check.sh --release       (Release, as people get it: the whole app is compiled again, minutes;
@@ -59,10 +60,10 @@ fi
 tests="$(tail -1 "$LOG")"
 
 ARCH=$(uname -m)
-# With --release the same settings as build-mac.sh --test, so what passes here installs there.
+# With --release the same settings as build-mac.sh, so what passes here installs there.
 xcodebuild -project "$SRC/VideoLib.xcodeproj" -scheme VideoLib -configuration "$CONFIGURATION" \
   -destination "platform=macOS,arch=$ARCH" -derivedDataPath "$DERIVED" \
-  PRODUCT_BUNDLE_IDENTIFIER=com.kinozal.mac.test ARCHS="$ARCH" ONLY_ACTIVE_ARCH=YES \
+  PRODUCT_BUNDLE_IDENTIFIER=com.kinozal.mac.check ARCHS="$ARCH" ONLY_ACTIVE_ARCH=YES \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
   -skipMacroValidation -skipPackagePluginValidation build >"$LOG" 2>&1
 code=$?
