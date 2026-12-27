@@ -26,22 +26,49 @@ struct ContentView: View {
     @State private var isOnboardingPresented = false
     /// The window's width: less what the sidebar covers, the page's (see kpPageWidth).
     @State private var windowWidth: CGFloat = 0
-    /// Always both columns: the sidebar never folds away, not even while a wide page is laid out in a narrow window.
-    @State private var columns: NavigationSplitViewVisibility = .all
+    @State private var columns: NavigationSplitViewVisibility = Defaults[.isSidebarHidden] ? .detailOnly : .all
+    @Default(.isSidebarHidden) private var isSidebarHiddenByHand
+    /// The narrowest page the screens are laid out for: the window goes down to it with the sidebar hidden.
+    private static let narrowestPage: CGFloat = 880
+    private static let narrowestWithSidebar = narrowestPage + SidebarWidthLock.width
     /// How far the sidebar covers the page (macOS 26's sidebar floats over it). Kept here rather than read from the
     /// system each time: a page's first frame gets none, so it would start under the sidebar and slide out.
     @State private var sidebarCover: CGFloat = 0
+
+    private var isSidebarHidden: Bool { columns == .detailOnly }
+    /// No room for the sidebar beside the page.
+    private var isNarrow: Bool { windowWidth > 0 && windowWidth < Self.narrowestWithSidebar }
+    /// What the sidebar covers now.
+    private var cover: CGFloat { isSidebarHidden ? 0 : sidebarCover }
+
+    private func toggleSidebar() {
+        withAnimation { columns = isSidebarHidden ? .all : .detailOnly }
+    }
+
+    /// Hidden or shown other than the window's width and the last choice say: that's a new choice. Shown in a narrow
+    /// window, it gets the room it needs.
+    private func sidebarToggled() {
+        guard isSidebarHidden != (isNarrow || isSidebarHiddenByHand) else { return }
+        isSidebarHiddenByHand = isSidebarHidden
+        if !isSidebarHidden, isNarrow { widenWindow() }
+    }
+
+    private func widenWindow() {
+        guard let window = Windows.videolib.window, !window.styleMask.contains(.fullScreen), let screen = window.screen?.visibleFrame else { return }
+        var frame = window.frame
+        frame.size.width = min(Self.narrowestWithSidebar, screen.width)
+        frame.origin.x = max(screen.minX, min(frame.minX, screen.maxX - frame.width))
+        window.setFrame(frame, display: true, animate: true)
+    }
 
     /// The sidebar on the left (sections, the library, the account), the open section or page on the right; a title,
     /// list or person opened from a section is pushed on the shared stack, with a back button over its top-left.
     private var shell: some View {
         NavigationSplitView(columnVisibility: $columns) {
             KPSidebar(store: store)
-                // The sidebar stays: no button in the title bar to hide it.
-                .toolbar(removing: .sidebarToggle)
         } detail: {
             detail
-                .environment(\.kpPageWidth, windowWidth > 0 && sidebarCover > 0 ? windowWidth - sidebarCover : 0)
+                .environment(\.kpPageWidth, windowWidth > 0 && (isSidebarHidden || cover > 0) ? windowWidth - cover : 0)
                 // The page takes whatever width is left: it never pushes the sidebar out.
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .overlay(alignment: .bottom) {
@@ -54,14 +81,15 @@ struct ContentView: View {
                         }
                         if let siteBan { SiteClosedBar(ban: siteBan) }
                     }
-                    .padding(.leading, sidebarCover)
+                    .padding(.leading, cover)
                 }
         }
-        .onChange(of: columns) { _, now in
-            if now != .all { columns = .all }
+        .onChange(of: columns) { sidebarToggled() }
+        .onChange(of: isNarrow) { _, isNarrow in
+            withAnimation { columns = isNarrow || isSidebarHiddenByHand ? .detailOnly : .all }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
-        .frame(minWidth: 1100, minHeight: 680)
+        .frame(minWidth: Self.narrowestPage, minHeight: 680)
         .kpMetricsFromWindow()
         .environment(\.kpScrollState, scrollState)
         .environment(\.kpHoverCard, hoverCard)
@@ -141,13 +169,15 @@ struct ContentView: View {
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: store.path.isEmpty)
         // Under the title bar; clear of the sidebar by the last width it covered (see sidebarCover).
-        .padding(.leading, sidebarCover)
+        .padding(.leading, cover)
+        .animation(.easeInOut(duration: 0.25), value: isSidebarHidden)
         .ignoresSafeArea(edges: [.top, .leading])
         // Not shown before the sidebar's width is known: no first frame under it.
-        .opacity(sidebarCover > 0 ? 1 : 0)
+        .opacity(isSidebarHidden || sidebarCover > 0 ? 1 : 0)
         .background {
             Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { cover in
-                guard cover > 1, cover != sidebarCover else { return }
+                // Not the widths it goes through while sliding out or in.
+                guard cover > 1, cover != sidebarCover, cover > min(sidebarCover, SidebarWidthLock.width * 0.9) else { return }
                 // Straight there: never slid, whatever animation is running around it.
                 var still = Transaction()
                 still.disablesAnimations = true
@@ -209,7 +239,7 @@ struct ContentView: View {
 
     var body: some View {
         window
-        .focusedSceneValue(\.mainWindow, MainWindowActions(store: store, goBack: goBack))
+        .focusedSceneValue(\.mainWindow, MainWindowActions(store: store, goBack: goBack, isSidebarHidden: isSidebarHidden, toggleSidebar: toggleSidebar))
         .sheet(item: $store.scope(state: \.destination?.signIn, action: \.destination.signIn)) { store in
             SignInSheetView(store: store)
         }

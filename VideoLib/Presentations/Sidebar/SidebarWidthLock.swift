@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Holds the sidebar at one width, whatever happens to the window: SwiftUI's `navigationSplitViewColumnWidth` alone
 /// lets AppKit lay the column out narrower (on the first launch, with a sheet over the window, after a resize). Put it
-/// in the sidebar's content: it finds the split view item the sidebar lives in and pins its thickness both ways.
+/// in the sidebar's content: it finds the split view item the sidebar lives in and pins its thickness both ways. Hidden, the
+/// sidebar is left alone.
 struct SidebarWidthLock: NSViewRepresentable {
     /// The one width the sidebar has (KPSidebar's column width).
     static let width: CGFloat = 220
@@ -18,6 +19,10 @@ struct SidebarWidthLock: NSViewRepresentable {
 
     private final class Anchor: NSView {
         private var observers: [NSObjectProtocol] = []
+        private var wasHidden = false
+        /// Sliding back in: its width is its own until then.
+        private var slidesUntil = Date.distantPast
+        private static let slide: TimeInterval = 0.6
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -57,9 +62,20 @@ struct SidebarWidthLock: NSViewRepresentable {
             let width = SidebarWidthLock.width
             if item.minimumThickness != width { item.minimumThickness = width }
             if item.maximumThickness != width { item.maximumThickness = width }
-            if item.canCollapse { item.canCollapse = false }
-            if item.isCollapsed { item.isCollapsed = false }
+            if !item.canCollapse { item.canCollapse = true }
+            // A narrow window hides it too, but at ContentView's own width.
+            if item.canCollapseFromWindowResize { item.canCollapseFromWindowResize = false }
             item.holdingPriority = .init(NSLayoutConstraint.Priority.defaultHigh.rawValue + 10)
+            guard !item.isCollapsed else {
+                wasHidden = true
+                return
+            }
+            if wasHidden {
+                wasHidden = false
+                slidesUntil = .now + Self.slide
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.slide) { [weak self] in self?.lock() }
+            }
+            guard Date.now >= slidesUntil else { return }
             let split = controller.splitView
             if let first = split.arrangedSubviews.first, abs(first.frame.width - width) > 0.5 {
                 split.setPosition(width, ofDividerAt: 0)

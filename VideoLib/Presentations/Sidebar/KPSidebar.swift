@@ -34,6 +34,8 @@ extension Defaults.Keys {
     /// «Каталог» and «Библиотека» folded or not, as they were left.
     static let sidebarCatalogExpanded = Key<Bool>("sidebar_catalog_expanded", default: true)
     static let sidebarLibraryExpanded = Key<Bool>("sidebar_library_expanded", default: true)
+    /// Hidden by hand (a narrow window hides it by itself, see ContentView).
+    static let isSidebarHidden = Key<Bool>("sidebar_hidden", default: false)
 }
 
 extension StoreOf<AppFeature> {
@@ -135,8 +137,8 @@ struct KPSidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             account
         }
-        // One width, always: the sidebar can't be dragged wider or narrower, nor hidden (no button, no menu item), and
-        // AppKit can't lay it out narrower either (SidebarWidthLock).
+        // One width while it's shown: the sidebar can't be dragged wider or narrower, and AppKit can't lay it out
+        // narrower either (SidebarWidthLock).
         .navigationSplitViewColumnWidth(SidebarWidthLock.width)
         .background(SidebarWidthLock())
         .task(id: isLoggedIn ? historyAccount ?? "" : nil) {

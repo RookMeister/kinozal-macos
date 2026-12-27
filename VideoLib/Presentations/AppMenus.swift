@@ -6,6 +6,8 @@ import SwiftUI
 struct MainWindowActions {
     let store: StoreOf<AppFeature>
     let goBack: () -> Void
+    let isSidebarHidden: Bool
+    let toggleSidebar: () -> Void
 }
 
 extension FocusedValues {
@@ -68,6 +70,19 @@ private struct GoMenu: View {
         Button { window?.store.open(item) } label: { Text(verbatim: item.title) }
             .keyboardShortcut(key.map { KeyboardShortcut($0, modifiers: modifiers) })
             .disabled(window == nil || (!isLoggedIn && item != .tab(.home)))
+    }
+}
+
+/// «Вид» → «Скрыть боковую панель».
+struct SidebarMenuItem: View {
+    @FocusedValue(\.mainWindow) private var window
+
+    var body: some View {
+        Button { window?.toggleSidebar() } label: {
+            Text(verbatim: window?.isSidebarHidden == true ? "Показать боковую панель" : "Скрыть боковую панель")
+        }
+        .keyboardShortcut("s", modifiers: [.command, .control])
+        .disabled(window == nil)
     }
 }
 
@@ -150,6 +165,7 @@ struct ShortcutsView: View {
         Line(keys: "⌘F", action: "Поиск, а в «Истории» поиск по ней"),
         Line(keys: "⌘1 – ⌘9", action: "Разделы (меню «Переход»)"),
         Line(keys: "↑ ↓", action: "Соседний раздел, когда выбрана боковая панель"),
+        Line(keys: "⌃⌘S", action: "Скрыть или показать боковую панель"),
         Line(keys: "⌘[", action: "Назад"),
         Line(keys: "⌘R", action: "Обновить страницу"),
         Line(keys: "⌘N", action: "Новая папка в «Закладках»"),

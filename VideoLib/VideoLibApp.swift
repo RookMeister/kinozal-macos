@@ -426,6 +426,8 @@ struct VideoLibApp: App {
             .keyboardShortcut("w", modifiers: .command)
         }
 
+        CommandGroup(replacing: .sidebar) { SidebarMenuItem() }
+
         CommandGroup(replacing: .help) {
             Button {
                 openWindow(id: Windows.shortcuts.id)
@@ -484,7 +486,6 @@ struct VideoLibApp: App {
         CommandGroup(replacing: .importExport) {}
         CommandGroup(replacing: .newItem) {}
         CommandGroup(replacing: .printItem) {}
-        CommandGroup(replacing: .sidebar) {}
         CommandGroup(replacing: .singleWindowList) {}
         CommandGroup(replacing: .systemServices) {}
         CommandGroup(replacing: .toolbar) {}
