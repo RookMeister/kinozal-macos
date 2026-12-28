@@ -75,6 +75,7 @@ struct KPSidebar: View {
     @Default(.sidebarLibraryExpanded) private var isLibraryExpanded
     @Environment(Downloader.self) private var downloader
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.appearsActive) private var appearsActive
     @Dependency(\.accountRepository) private var accountRepository
     /// The sidebar has the keyboard (a click on a section gives it): ↑ and ↓ go to the section above or below.
     @FocusState private var hasKeyboard: Bool
@@ -186,9 +187,10 @@ struct KPSidebar: View {
     }
 
     /// A section. Marked while it's what's on screen: not under a page opened over it (a title, a person, a list), and
-    /// a click there goes back to its start.
+    /// a click there goes back to its start. White on the accent in the active window, on grey in the others.
     private func row(_ item: SidebarItem, count: Int? = nil) -> some View {
         let isMarked = store.path.isEmpty && selection.wrappedValue == item
+        let isOnAccent = isMarked && appearsActive
         return Button {
             selection.wrappedValue = item
             hasKeyboard = true
@@ -196,30 +198,34 @@ struct KPSidebar: View {
             Label {
                 HStack {
                     Text(verbatim: item.title)
-                        .foregroundStyle(isMarked ? KP.onAccent : Color.primary)
+                        .fontWeight(isMarked ? .semibold : nil)
+                        .foregroundStyle(isOnAccent ? Color.white : Color.primary)
                     Spacer(minLength: 4)
                     if let count, count > 0 {
                         Text(verbatim: "\(count)")
                             .font(.callout.monospacedDigit())
-                            .foregroundStyle(isMarked ? AnyShapeStyle(KP.onAccent.opacity(0.8)) : AnyShapeStyle(.secondary))
+                            .fontWeight(isMarked ? .semibold : nil)
+                            .foregroundStyle(isOnAccent ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
                     }
                 }
             } icon: {
                 Image(systemName: item.symbol)
                     // The masks are wider than the other symbols.
                     .imageScale(item == .tab(.catalog(.shows)) ? .small : .medium)
-                    .foregroundStyle(isMarked ? KP.onAccent : Color.accentColor)
+                    .foregroundStyle(isOnAccent ? Color.white : Color.accentColor)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isMarked ? Color.accentColor : .clear)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isOnAccent ? KP.selection : isMarked ? KP.selectionInactive : .clear)
             )
             .contentShape(Rectangle())
-            // The mark reaches past the row's own margins, as the system's does: the text stays where it was.
+            // The mark reaches past the row's own margins, as the system's does, and takes its whole height: the text
+            // and the distance between the rows stay as they were.
             .padding(.horizontal, -8)
+            .padding(.vertical, -4)
         }
         .buttonStyle(.plain)
     }

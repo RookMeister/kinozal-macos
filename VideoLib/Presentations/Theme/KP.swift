@@ -38,19 +38,41 @@ enum KP {
     static let bad = Color(nsColor: .systemRed)
     /// The system accent: the main action, the progress bars, what's chosen.
     static let accent = Color.accentColor
-    /// Text and icons on an `accent` fill: dark where white wouldn't read (the app's own orange, a yellow or green set in
-    /// System Settings), white on the rest.
+    /// Text and icons on an `accent` fill: dark where white wouldn't read (a yellow or green set in System Settings),
+    /// white on the rest, the app's own orange too.
     static let onAccent = Color(nsColor: NSColor(name: nil) { appearance in
+        guard let accent = accentParts(in: appearance) else { return .white }
+        return contrastWithWhite(accent) < 3 ? NSColor(red: 17 / 255, green: 17 / 255, blue: 19 / 255, alpha: 1) : .white
+    })
+    /// The chosen row of a sidebar, under white semibold text and icons, as in Apple's apps: the accent, deepened if
+    /// they wouldn't read on it (Apple asks at least 3:1 for bold text).
+    static let selection = Color(nsColor: NSColor(name: nil) { appearance in
+        guard var parts = accentParts(in: appearance) else { return .controlAccentColor }
+        while contrastWithWhite(parts) < 3 {
+            // The power takes more from the weaker parts: yellow goes to amber, not to brown.
+            parts = parts.map { 0.99 * pow($0, 1.06) }
+        }
+        return NSColor(srgbRed: parts[0], green: parts[1], blue: parts[2], alpha: 1)
+    })
+    /// The same row while its window isn't the active one: the system's grey, under the usual text.
+    static let selectionInactive = Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+
+    /// The accent's red, green and blue, 0 to 1.
+    private static func accentParts(in appearance: NSAppearance) -> [CGFloat]? {
         var accent: NSColor?
         appearance.performAsCurrentDrawingAppearance { accent = NSColor.controlAccentColor.usingColorSpace(.sRGB) }
-        guard let accent else { return .white }
+        return accent.map { [$0.redComponent, $0.greenComponent, $0.blueComponent].map { min(max($0, 0), 1) } }
+    }
 
-        func linear(_ part: CGFloat) -> CGFloat { part <= 0.04045 ? part / 12.92 : pow((part + 0.055) / 1.055, 2.4) }
-        let luminance = 0.2126 * linear(accent.redComponent) + 0.7152 * linear(accent.greenComponent) + 0.0722 * linear(accent.blueComponent)
-        return 1.05 / (luminance + 0.05) < 3 ? NSColor(red: 17 / 255, green: 17 / 255, blue: 19 / 255, alpha: 1) : .white
-    })
-    /// The logo's orange (the logo and the premium marks only).
-    static let sun = Color(red: 1, green: 0.55, blue: 0.05)
+    /// The contrast of white with a colour, as WCAG counts it: 1 to 21.
+    private static func contrastWithWhite(_ parts: [CGFloat]) -> CGFloat {
+        let linear = parts.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+        return 1.05 / (0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2] + 0.05)
+    }
+
+    /// The app's orange, #FF5500, whatever accent is set in System Settings: the marks and icons. The app's own accent
+    /// (AccentColor in the assets) is the same.
+    static let sun = Color(red: 1, green: 85 / 255, blue: 0)
     static let sunGradient = LinearGradient(
         colors: [Color(red: 1, green: 0.42, blue: 0), Color(red: 1, green: 0.8, blue: 0.12)],
         startPoint: .leading,

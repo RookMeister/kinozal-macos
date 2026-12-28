@@ -126,6 +126,7 @@ private struct SettingsSidebarItem: View {
     let selected: Bool
     let action: () -> Void
 
+    @Environment(\.appearsActive) private var appearsActive
     @State private var hover = false
 
     var body: some View {
@@ -138,8 +139,8 @@ private struct SettingsSidebarItem: View {
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(section.tint.gradient))
 
                 Text(verbatim: section.title)
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(selected ? KP.onAccent : KP.fg)
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected && appearsActive ? .white : KP.fg)
 
                 Spacer(minLength: 0)
             }
@@ -147,7 +148,7 @@ private struct SettingsSidebarItem: View {
             .frame(height: 34)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(selected ? Color.accentColor : hover ? KP.chip.opacity(0.5) : .clear)
+                    .fill(selected ? (appearsActive ? KP.selection : KP.selectionInactive) : hover ? KP.chip.opacity(0.5) : .clear)
             )
             .contentShape(.rect(cornerRadius: 9))
         }
@@ -265,7 +266,8 @@ struct SettingsStatusLine: View {
         switch tone {
         case .quiet: KP.fg55
         case .good: KP.good
-        case .warning: KP.sun
+        // Not the app's orange: too close to the red.
+        case .warning: Color(nsColor: .systemOrange)
         case .bad: KP.bad
         }
     }
