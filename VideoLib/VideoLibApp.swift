@@ -24,10 +24,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // and key were decided, never asks for updates.
         updaterController = SPUStandardUpdaterController(startingUpdater: AppUpdates.startsUpdater, updaterDelegate: self, userDriverDelegate: self)
 
-        // Every launch looks for a new version, whatever «Как часто» says; that interval goes on from this check.
-        // Sparkle asks for it right after the start, before its own schedule begins, and only with automatic checks on.
-        if AppUpdates.startsUpdater, updaterController.updater.automaticallyChecksForUpdates {
-            updaterController.updater.checkForUpdatesInBackground()
+        // «При запуске»: every launch looks for a new version, right after the start, before Sparkle's own schedule
+        // begins, and only with automatic checks on. The other options are Sparkle's schedule alone.
+        let updater = updaterController.updater
+        if AppUpdates.startsUpdater, UpdateInterval(seconds: updater.updateCheckInterval) == .atLaunch {
+            // The former «Ежечасно» is still kept as an hour: without this Sparkle would go on asking every hour.
+            if updater.updateCheckInterval != UpdateInterval.atLaunch.rawValue {
+                updater.updateCheckInterval = UpdateInterval.atLaunch.rawValue
+            }
+
+            if updater.automaticallyChecksForUpdates {
+                updater.checkForUpdatesInBackground()
+            }
         }
     }
 

@@ -20,7 +20,7 @@ struct UpdatesSettings: View {
 
         _automaticallyChecks = State(initialValue: updater.automaticallyChecksForUpdates)
         _automaticallyDownloads = State(initialValue: updater.automaticallyDownloadsUpdates)
-        _interval = State(initialValue: Self.nearest(to: updater.updateCheckInterval))
+        _interval = State(initialValue: UpdateInterval(seconds: updater.updateCheckInterval))
         _lastCheck = State(initialValue: updater.lastUpdateCheckDate)
     }
 
@@ -52,9 +52,9 @@ struct UpdatesSettings: View {
         }
 
         SettingsGroup(title: "Автоматически", footer: footnote) {
-            SettingsToggle(title: "Проверять обновления", subtitle: "При каждом запуске и пока приложение открыто: о новой версии скажет уведомление", isOn: $automaticallyChecks)
+            SettingsToggle(title: "Проверять обновления", subtitle: "О новой версии скажет уведомление", isOn: $automaticallyChecks)
 
-            SettingsRow(title: "Как часто", subtitle: "Пока приложение открыто") {
+            SettingsRow(title: "Как часто", subtitle: intervalNote) {
                 Picker(selection: $interval) {
                     ForEach(UpdateInterval.allCases) { interval in
                         Text(interval.localizedKey)
@@ -110,6 +110,12 @@ struct UpdatesSettings: View {
         return "проверено \(lastCheck.formatted(.relative(presentation: .named).locale(Locale(identifier: "ru_RU"))))"
     }
 
+    private var intervalNote: String {
+        interval == .atLaunch
+            ? "Каждый раз, когда вы открываете приложение"
+            : "Когда подойдёт срок: при запуске или пока приложение открыто"
+    }
+
     /// Follows AppUpdates: the updater runs only in a Release build with the real feed and key.
     private var footnote: String {
         #if DEBUG
@@ -121,10 +127,5 @@ struct UpdatesSettings: View {
 
             return "Автообновление заработает с первым публичным релизом."
         #endif
-    }
-
-    /// Sparkle keeps any interval in seconds; the picker shows the closest of its four.
-    private static func nearest(to seconds: TimeInterval) -> UpdateInterval {
-        UpdateInterval.allCases.min { abs($0.rawValue - seconds) < abs($1.rawValue - seconds) } ?? .daily
     }
 }

@@ -301,6 +301,16 @@
         }
       }
     },
+    "key.atLaunch" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При запуске"
+          }
+        }
+      }
+    },
     "key.before_starting" : {
       "localizations" : {
         "ru" : {
@@ -967,16 +977,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лучшее из доступных"
-          }
-        }
-      }
-    },
-    "key.hourly" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ежечасно"
           }
         }
       }
