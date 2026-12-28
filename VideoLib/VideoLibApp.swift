@@ -70,13 +70,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         Downloader.shared.terminate()
 
+        // Gone from the screen and silent at once: what's below may take a moment. A window in full screen stays, its
+        // Space would be left black.
+        PlayerEngine.current?.pause()
+        for window in NSApp.windows where window.isVisible && !window.styleMask.contains(.fullScreen) {
+            window.animationBehavior = .none
+            window.orderOut(nil)
+        }
+        CATransaction.flush()
+
         // Where the player is, for the journal. MyShows: a viewing past 80% that the player didn't get to close is closed before the app goes (a few seconds
-        // at most, so a slow network can't hold the quit up).
+        // at most, so a slow network can't hold the quit up). Nothing here may need the main thread: it's the one waiting.
         let closed = DispatchSemaphore(value: 0)
-        Task.detached {
+        Task.detached(priority: .userInitiated) {
             await ViewingLog.recordPlaying()
             async let myShows: Void = MyShowsScrobbler.shared.closeOpenViewings()
-            async let devices: Void = HistorySync.shared.sync()
+            async let devices: Void = HistorySync.shared.finish()
             _ = await (myShows, devices)
             closed.signal()
         }

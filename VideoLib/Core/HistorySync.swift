@@ -115,7 +115,7 @@ actor HistorySync {
 
     private func exchange() async {
         guard let disk, !isRefused, Defaults[.isLoggedIn], let account = Defaults[.historyAccount], !Connectivity.shared.isOffline else { return }
-        await MainActor.run { SyncState.shared.isRunning = true }
+        show { $0.isRunning = true }
         var trouble: String?
         do {
             try await exchange(disk, account)
@@ -126,12 +126,25 @@ actor HistorySync {
             trouble = "Не удалось записать историю: \(error.localizedDescription)"
         }
         let (result, refused) = (trouble, isRefused)
-        await MainActor.run {
-            SyncState.shared.isRunning = false
-            SyncState.shared.trouble = result
-            SyncState.shared.isRefused = refused
-            if result == nil { SyncState.shared.lastAt = .now }
+        show { state in
+            state.isRunning = false
+            state.trouble = result
+            state.isRefused = refused
+            if result == nil { state.lastAt = .now }
         }
+    }
+
+    /// For the settings, in the order it's asked for. The exchange doesn't wait for it: while the app quits, the main
+    /// thread itself waits for the exchange.
+    private nonisolated func show(_ change: @escaping @MainActor @Sendable (SyncState) -> Void) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { change(.shared) }
+        }
+    }
+
+    /// The app quits: what's new here goes to the disk now. With nothing new there's nothing to wait for.
+    func finish() async {
+        if await hasNews() { await sync() }
     }
 
     /// Reads what's new in the others' files, then writes this device's own.
@@ -162,7 +175,7 @@ actor HistorySync {
             // The list may be late: what was written since stands.
             if file.name == new { gathered[prefix] = HistoryFiles.merged(contents.records, adding: gathered[prefix] ?? []) }
             seen[file.name] = data.md5
-            await note(contents, changed: file.changed)
+            note(contents, changed: file.changed)
         }
 
         guard let waiting = try await records(account, onlyWaiting: true), isCurrent() else { return }
@@ -194,7 +207,7 @@ actor HistorySync {
             try await database.write { db in
                 if try SiteAccount.active(db) == account { try Self.run(SyncJournal.sent(records), db) }
             }
-            await note(contents, changed: .now)
+            note(contents, changed: .now)
         }
     }
 
@@ -206,11 +219,13 @@ actor HistorySync {
         return device
     }
 
-    @MainActor
-    private func note(_ contents: HistoryFiles.Contents, changed: Date?) {
-        let known = SyncState.shared.peers.first { $0.id == contents.device }
-        let peer = SyncState.Peer(id: contents.device, name: contents.name, changed: [known?.changed, changed].compactMap { $0 }.max(), isThis: contents.device == Defaults[.syncDevice])
-        SyncState.shared.peers = (SyncState.shared.peers.filter { $0.id != peer.id } + [peer]).sorted { ($0.isThis ? 0 : 1, $0.name) < ($1.isThis ? 0 : 1, $1.name) }
+    private nonisolated func note(_ contents: HistoryFiles.Contents, changed: Date?) {
+        let (id, name) = (contents.device, contents.name)
+        show { state in
+            let known = state.peers.first { $0.id == id }
+            let peer = SyncState.Peer(id: id, name: name, changed: [known?.changed, changed].compactMap { $0 }.max(), isThis: id == Defaults[.syncDevice])
+            state.peers = (state.peers.filter { $0.id != id } + [peer]).sorted { ($0.isThis ? 0 : 1, $0.name) < ($1.isThis ? 0 : 1, $1.name) }
+        }
     }
 
     /// nil: the history here is being changed for another account's.
