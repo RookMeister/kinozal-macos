@@ -62,7 +62,6 @@ private struct GoMenu: View {
 
         item(.tab(.history), "9")
         item(.tab(.downloads), "l", [.command, .option])
-        item(.tab(.profile))
     }
 
     /// The same sections as in the sidebar: signed out, only the search and Home open.

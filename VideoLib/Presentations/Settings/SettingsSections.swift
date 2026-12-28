@@ -6,11 +6,12 @@ import SwiftUI
 
 // MARK: - Основное
 
-/// The site's address, the account, and the app's look.
+/// The account (the sidebar's bottom row opens it), the site's address, and the app's look.
 struct GeneralSettings: View {
     @Default(.mirror) private var mirror
     @Default(.isLoggedIn) private var isLoggedIn
     @Default(.isUserPremium) private var isUserPremium
+    @Default(.siteProfile) private var siteProfile
     @Default(.recentSearches) private var recentSearches
     @Default(.appTheme) private var appTheme
     @Default(.newEpisodeNotifications) private var newEpisodeNotifications
@@ -21,6 +22,42 @@ struct GeneralSettings: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        SettingsGroup(title: "Аккаунт") {
+            HStack(spacing: 12) {
+                AccountAvatar(url: isLoggedIn ? siteProfile?.avatar : nil, size: 40)
+                    .padding(.leading, 16)
+                    .accessibilityHidden(true)
+
+                SettingsRow(title: accountTitle, subtitle: accountSubtitle) {
+                    if isLoggedIn {
+                        HStack(spacing: 8) {
+                            Link(destination: mirror.appending(path: "payments", directoryHint: .notDirectory)) {
+                                Text(verbatim: isUserPremium == nil ? "Купить Premium" : "Продлить")
+                            }
+                            .buttonStyle(KPSecondaryButtonStyle(size: 13))
+
+                            Button {
+                                showInMainWindow(.signOut)
+                            } label: {
+                                Text(verbatim: "Выйти")
+                            }
+                            .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                        }
+                    } else {
+                        Button {
+                            showInMainWindow(.signIn)
+                        } label: {
+                            Text(verbatim: "Войти")
+                        }
+                        .buttonStyle(KPSecondaryButtonStyle(size: 13))
+                        .disabled(!SiteAddress.isConfigured(mirror))
+                        .opacity(SiteAddress.isConfigured(mirror) ? 1 : 0.45)
+                    }
+                }
+                .padding(.leading, -16)
+            }
+        }
+
         SettingsGroup(title: "Сайт", footer: "Адрес не встроен в приложение: его указываете вы.") {
             VStack(alignment: .leading, spacing: 10) {
                 Text(verbatim: "Адрес сайта")
@@ -30,28 +67,6 @@ struct GeneralSettings: View {
                 SiteAddressEditor()
             }
             .padding(16)
-        }
-
-        SettingsGroup(title: "Аккаунт") {
-            SettingsRow(title: isLoggedIn ? "Вход выполнен" : "Вход не выполнен", subtitle: accountSubtitle) {
-                if isLoggedIn {
-                    Button {
-                        showInMainWindow(.signOut)
-                    } label: {
-                        Text(verbatim: "Выйти")
-                    }
-                    .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                } else {
-                    Button {
-                        showInMainWindow(.signIn)
-                    } label: {
-                        Text(verbatim: "Войти")
-                    }
-                    .buttonStyle(KPSecondaryButtonStyle(size: 13))
-                    .disabled(!SiteAddress.isConfigured(mirror))
-                    .opacity(SiteAddress.isConfigured(mirror) ? 1 : 0.45)
-                }
-            }
         }
 
         SettingsGroup(title: "Вид") {
@@ -95,16 +110,28 @@ struct GeneralSettings: View {
         }
     }
 
+    private var accountTitle: String {
+        guard isLoggedIn else { return "Вход не выполнен" }
+        guard let nickname = siteProfile?.nickname, !nickname.isEmpty else { return "Вход выполнен" }
+        return nickname
+    }
+
     private var accountSubtitle: String {
         if isLoggedIn {
             if let isUserPremium {
-                return "Premium ещё \(isUserPremium) дн."
+                return "Premium ещё \(isUserPremium) дн., до \(Self.premiumEnd(days: isUserPremium))"
             }
 
             return "Закладки, история и новые серии берутся с сайта"
         }
 
         return SiteAddress.isConfigured(mirror) ? "Войдите, чтобы видеть закладки, историю и новые серии" : "Сначала укажите адрес сайта"
+    }
+
+    /// The site gives days left; the day it ends is counted from today.
+    private static func premiumEnd(days: Int) -> String {
+        let end = Calendar.current.date(byAdding: .day, value: days, to: .now) ?? .now
+        return end.formatted(.dateTime.day().month(.wide).year())
     }
 
     /// Sign-in and sign-out live on the main window (its sheet and confirmation): bring it forward (opened first if it

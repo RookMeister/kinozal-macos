@@ -339,8 +339,6 @@ struct ContentView: View {
             DownloadsPage()
         case .history:
             HistoryPage()
-        case .profile:
-            ProfileView(store: store)
         case .upcoming:
             UpcomingView(releases: store.watchingLater.releases, isLoading: isLoggedIn && store.watchingLater.movies.data == nil && store.watchingLater.movies.error == nil)
                 .onAppear {

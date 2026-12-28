@@ -74,6 +74,7 @@ struct KPSidebar: View {
     @Default(.sidebarCatalogExpanded) private var isCatalogExpanded
     @Default(.sidebarLibraryExpanded) private var isLibraryExpanded
     @Environment(Downloader.self) private var downloader
+    @Environment(\.openSettings) private var openSettings
     @Dependency(\.accountRepository) private var accountRepository
     /// The sidebar has the keyboard (a click on a section gives it): ↑ and ↓ go to the section above or below.
     @FocusState private var hasKeyboard: Bool
@@ -223,13 +224,15 @@ struct KPSidebar: View {
         .buttonStyle(.plain)
     }
 
-    /// The account at the bottom, as in Apple's apps: who's signed in and the premium left; a click opens the profile.
+    /// The account at the bottom, as in Apple's apps: who's signed in and the premium left; a click opens the
+    /// account in Settings.
     @ViewBuilder
     private var account: some View {
         VStack(spacing: 0) {
             if isLoggedIn {
                 Button {
-                    selection.wrappedValue = .tab(.profile)
+                    AppUI.shared.settingsSection = .general
+                    openSettings()
                 } label: {
                     HStack(spacing: 10) {
                         AccountAvatar(url: siteProfile?.avatar, size: 28)
@@ -252,13 +255,10 @@ struct KPSidebar: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(store.selectedTab == .profile ? Color.primary.opacity(0.1) : .clear)
-                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help("Аккаунт и настройки")
             } else {
                 Button {
                     store.send(.signInTapped)
@@ -274,7 +274,6 @@ struct KPSidebar: View {
         .padding(.bottom, 10)
         // The list goes under it when it doesn't fit: hidden there, not showing through.
         .background(.regularMaterial)
-        .overlay(alignment: .top) { Divider() }
     }
 }
 

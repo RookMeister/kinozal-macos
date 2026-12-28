@@ -11,7 +11,6 @@ enum Tabs: Hashable, Identifiable {
     case downloads
     /// Every viewing this Mac knows of (see `Viewing`).
     case history
-    case profile
     case upcoming
     case newEpisodes
 
@@ -26,7 +25,6 @@ enum Tabs: Hashable, Identifiable {
         case .bookmarks: "Закладки"
         case .downloads: "Загрузки"
         case .history: "История"
-        case .profile: "Профиль"
         case .upcoming: "Скоро выйдет"
         case .newEpisodes: "Новые серии"
         }
@@ -50,8 +48,6 @@ enum Tabs: Hashable, Identifiable {
             "arrow.down.circle"
         case .history:
             "clock"
-        case .profile:
-            "person.crop.circle"
         case .upcoming:
             "calendar"
         case .newEpisodes:
@@ -73,7 +69,7 @@ enum Tabs: Hashable, Identifiable {
     /// Not shown with nobody signed in: only the search and Home are, and they ask to sign in.
     var needAccount: Bool {
         switch self {
-        case .catalog, .collections, .watchingLater, .bookmarks, .profile, .newEpisodes, .downloads, .history, .upcoming:
+        case .catalog, .collections, .watchingLater, .bookmarks, .newEpisodes, .downloads, .history, .upcoming:
             true
         default:
             false

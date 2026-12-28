@@ -31,7 +31,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     /// The line under the section's title.
     var subtitle: String {
         switch self {
-        case .general: "Адрес сайта, аккаунт и вид приложения"
+        case .general: "Аккаунт, адрес сайта и вид приложения"
         case .player: "Как открывается, выглядит и звучит видео"
         case .downloads: "Куда и сколько загружать одновременно"
         case .myShows: "Автоотметки просмотренного на myshows.me"
