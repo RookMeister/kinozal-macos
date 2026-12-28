@@ -416,7 +416,7 @@ struct WatchingLaterFeature {
     }
 
     /// Reads the schedules of the series being watched, one page at a time: only those still coming out and played in
-    /// the last two months; again only once nothing is ahead, and then once a day at most.
+    /// the last two months, and once a day at most.
     private func checkSeasons(_ movies: [MovieWatchLater]) -> Effect<Action> {
         let now = self.now
         let known = Defaults[.seasonsAiring]

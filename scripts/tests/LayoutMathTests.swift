@@ -66,12 +66,12 @@ expect(airing.ends(at: EpisodePlace(season: 2, episode: 12)), false, "one more t
 expect(airing.ends(at: EpisodePlace(season: 3, episode: 13)), false, "another season's schedule")
 expect(SeasonAiring(season: 2, episodes: []).ends(at: EpisodePlace(season: 2, episode: 6)), false, "no schedule to go by")
 
-// When a season's schedule is read again: only with nothing ahead, once a day.
+// When a season's schedule is read again: once a day.
 func read(_ days: [Double], at readAt: Double?) -> SeasonAiring {
     .init(season: 2, episodes: days.enumerated().map { aired(2, $0 + 1, $1) }, readAt: readAt.map(day))
 }
-expect(read([-7, 8], at: -30).isOutdated(season: 2, now: today), false, "an episode is ahead")
-expect(read([-7, 0], at: -30).isOutdated(season: 2, now: today), false, "the last one comes out today")
+expect(read([-7, 8], at: -1).isOutdated(season: 2, now: today), true, "an episode is ahead: its day may have moved")
+expect(read([-7, 8], at: 0).isOutdated(season: 2, now: today), false, "an episode is ahead, read today")
 expect(read([-14, -7], at: -1).isOutdated(season: 2, now: today), true, "nothing ahead, read yesterday")
 expect(read([-14, -7], at: 0).isOutdated(season: 2, now: today), false, "nothing ahead, read today")
 expect(read([], at: 0).isOutdated(season: 2, now: today), false, "no dates at all, read today")

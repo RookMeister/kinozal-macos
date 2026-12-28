@@ -139,11 +139,13 @@ struct AppFeature {
             case let .path(.element(id, .details(.detailsLoaded(.success(details))))):
                 guard let movieId = state.path[id: id]?.details?.id else { return .none }
                 let opened = Effect<Action>.send(.upcoming(.pageOpened(movieId, details)))
+                // While the list is on its way, the season is the one whose schedule is kept.
                 guard let number = movieId.id,
-                      let place = state.watchingLater.movies.data?.first(where: { $0.watchLaterId.id == number })?.place
+                      let season = state.watchingLater.movies.data?.first(where: { $0.watchLaterId.id == number })?.place?.season
+                      ?? Defaults[.seasonsAiring][number]?.season
                 else { return opened }
 
-                return .merge(opened, .send(.watchingLater(.seasonChecked(number, EpisodeSchedule(details.schedule).airing(season: place.season)))))
+                return .merge(opened, .send(.watchingLater(.seasonChecked(number, EpisodeSchedule(details.schedule).airing(season: season)))))
 
             case let .home(.delegate(.push(route))):
                 state.pendingRoute = PendingRoute(route: route)

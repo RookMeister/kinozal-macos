@@ -2,7 +2,7 @@ import Foundation
 
 /// КиноЗал: the site's schedule of a series from the season it's watched in, kept between launches: for «Скоро
 /// выйдет», and for whether a season is over («Досмотреть» only says there's nothing more to play). The
-/// site may add episodes to a season already on: one with nothing ahead is read again (see `isOutdated`).
+/// site adds episodes to a season already on and moves their days, so it's read again (see `isOutdated`).
 struct SeasonAiring: Codable, Hashable, Sendable {
     struct Episode: Codable, Hashable, Sendable {
         let season: Int
@@ -25,11 +25,9 @@ struct SeasonAiring: Codable, Hashable, Sendable {
     /// Days «Скоро выйдет» waits for an aired episode the site doesn't have yet.
     private static let lateDays = 7
 
-    /// Whether to ask the site again: you're in another season, or nothing is ahead and it wasn't asked today.
+    /// Whether to ask the site again: you're in another season, or it wasn't asked today.
     func isOutdated(season: Int, now: Date, calendar: Calendar = .current) -> Bool {
-        guard season == self.season else { return true }
-        let today = calendar.startOfDay(for: now)
-        return !episodes.contains { $0.day >= today } && readAt.map { $0 < today } ?? true
+        season != self.season || readAt.map { $0 < calendar.startOfDay(for: now) } ?? true
     }
 
     /// Whether the season goes on after the episode you're on.
