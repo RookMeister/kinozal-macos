@@ -131,7 +131,7 @@ struct DevicesSettings: View {
 
         SettingsGroup(title: "Устройства", footer: "Запишите код: если он потеряется вместе со всеми устройствами, историю на Диске будет не прочитать.") {
             ForEach(sync.peers) { peer in
-                SettingsRow(title: peer.name, subtitle: peer.isThis ? "Этот Mac" : peer.changed.map { "Последнее изменение: \($0.formatted(date: .abbreviated, time: .shortened))" }) {}
+                SettingsRow(title: peer.name, subtitle: Self.subtitle(of: peer)) {}
             }
 
             SettingsRow(title: isKeyShown ? key : "Код для нового устройства", subtitle: "На новом устройстве войдите в тот же Яндекс и введите этот код") {
@@ -147,6 +147,11 @@ struct DevicesSettings: View {
             }
             .textSelection(.enabled)
         }
+    }
+
+    private static func subtitle(of peer: SyncState.Peer) -> String {
+        let changed = peer.changed.map { "Последнее изменение: \($0.formatted(date: .abbreviated, time: .shortened))" }
+        return [peer.isThis ? "Этот Mac" : nil, changed].compactMap(\.self).joined(separator: " · ")
     }
 
     private func exchange(until ends: Date) -> some View {
