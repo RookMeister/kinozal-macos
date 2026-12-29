@@ -44,6 +44,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         NSWindow.allowsAutomaticWindowTabbing = false
         KeyboardFocusOnTab.install()
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose(_:)), name: NSWindow.willCloseNotification, object: nil)
         Connectivity.shared.start()
         Defaults[.appTheme].apply()
 
@@ -55,6 +56,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             forEventClass: AEEventClass(kCoreEventClass),
             andEventID: AEEventID(kAEQuitApplication)
         )
+    }
+
+    /// A closing window gives up the keyboard focus first. SwiftUI takes the window's toolbar away as it closes, and with
+    /// the focus on a toolbar button («Назад») AppKit looks for a new place for it in the middle of that: SwiftUI's
+    /// toolbar update runs inside itself and the app crashes (macOS 27).
+    @objc private func windowWillClose(_ notification: Notification) {
+        (notification.object as? NSWindow)?.makeFirstResponder(nil)
     }
 
     @objc private func handleQuit(_: NSAppleEventDescriptor, withReplyEvent _: NSAppleEventDescriptor) {
