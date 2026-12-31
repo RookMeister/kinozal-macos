@@ -2,67 +2,26 @@ import ComposableArchitecture
 import Defaults
 import SwiftUI
 
-/// Under a title's banner: the voice-overs, and for a series its seasons and episodes, chosen right on the page.
+/// Under a series' banner: its seasons and episodes, chosen right on the page (the voice-over is in the banner, see
+/// `VoiceButton`).
 /// An episode's tile starts it at once (its stream is fetched as soon as it's chosen).
 struct WatchOptionsView: View {
     @Bindable var store: StoreOf<MovieSelectionFeature>
-    /// The page's own list, shown (not yet choosable) until the selection has loaded where you left off, so the row
-    /// is there from the start instead of pushing the page down a moment later.
-    var pageActings: [MovieVoiceActing] = []
-    /// Likewise: the episodes' place is kept from the start for a series.
-    var pageIsSeries = false
-    /// The site's «рейтинг озвучек»: each voice-over's share of the viewers, shown on its pill.
-    var popularity: [MovieVoiceActingRating] = []
     /// Starts the episode (nil: whatever is chosen) as soon as its stream is in.
     let play: (MovieEpisode?) -> Void
 
-    @Default(.isUserPremium) private var isUserPremium
     @Default(.finishedDownloads) private var finishedDownloads
     /// The episodes on this Mac in the chosen voice-over (`Viewing.itemKey`), looked up on the disk when something
     /// changes and not on every redraw.
     @State private var downloaded: Set<String> = []
     @Environment(\.kpMetrics) private var metrics
 
-    private var ready: Bool { store.details != nil }
-    /// Still loading (not failed): only then do the page's stand-ins show.
+    /// Still loading (not failed): only then do the stand-ins show.
     private var loading: Bool { store.details == nil && store.error == nil }
-    private var actings: [MovieVoiceActing] {
-        store.details?.voiceActing ?? (loading ? pageActings : [])
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: metrics.compact ? 12 : 14) {
-            if actings.count > 1 {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: "Озвучка")
-                        .font(KP.font(12, .semibold))
-                        .foregroundStyle(KP.fg38)
-                        .padding(.horizontal, KP.gutter)
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(actings) { acting in
-                                KPPill(
-                                    title: acting.name,
-                                    detail: detail(for: acting),
-                                    selected: acting == store.selectedActing,
-                                    dimmed: acting.isPremium && isUserPremium == nil
-                                ) {
-                                    if acting != store.selectedActing {
-                                        store.selectedActing = acting
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, KP.gutter)
-                        .padding(.vertical, 2)
-                    }
-                    .scrollIndicators(.never)
-                    .allowsHitTesting(ready)
-                    .animation(.smooth(duration: 0.3), value: store.selectedActing)
-                }
-            }
-
-            if store.details.map({ $0.series != nil }) ?? (loading && pageIsSeries) {
+            if store.details.map({ $0.series != nil }) ?? loading {
                 let schedule = EpisodeSchedule(store.details?.schedule)
 
                 // «Сезон 2 ›» over the episodes, as on Apple TV: the title opens the other seasons (one season: just
@@ -172,21 +131,6 @@ private enum EpisodeSlot: Identifiable {
         case let .released(episode): "e-\(episode.id)"
         case let .announced(entry): "a-\(entry.season)-\(entry.episode)"
         }
-    }
-}
-
-extension WatchOptionsView {
-    /// «42%», and what the site marks on it: «с рекламой», «CAMRip», «реж. версия», «премиум» (without premium).
-    func detail(for acting: MovieVoiceActing) -> String? {
-        var parts: [String] = []
-        if let percent = popularity.first(where: { $0.name == acting.name })?.percent {
-            parts.append(percent < 1 ? "<1%" : "\(Int(percent.rounded()))%")
-        }
-        if acting.isAds == "1" { parts.append("с рекламой") }
-        if acting.isCamrip == "1" { parts.append("CAMRip") }
-        if acting.isDirector == "1" { parts.append("реж. версия") }
-        if acting.isPremium, isUserPremium == nil { parts.append("Premium") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 

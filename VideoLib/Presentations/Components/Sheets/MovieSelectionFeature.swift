@@ -51,6 +51,14 @@ struct MovieSelectionFeature {
         var latestPosition: SelectPosition?
         /// Where the series was last watched, by «История» (see `LastEpisode`); nil: there's nothing of it there.
         var lastStop: Stop?
+        /// The seasons each voice-over has, by its number (see `VoiceSeasons`), for the voice-overs' window.
+        var voiceSeasons: [String: VoiceSeasons] = [:]
+        /// The window is open and asks the site for those not known yet.
+        var isReadingVoices = false
+        /// The site didn't say: not asked again on this page.
+        var failedVoices: Set<String> = []
+        /// The whole seasons of the voice-overs already read on this page: going back to one asks for nothing.
+        var readSeasons: [String: [MovieSeason]] = [:]
         /// The title's page, already in: the selection starts from it instead of fetching the same page again.
         var preloaded: MovieDetailed?
 
@@ -107,6 +115,12 @@ struct MovieSelectionFeature {
         case siteWatchedLoaded(Bool?)
         /// Back on the page after the app changed something on the site: the tick and the places read again.
         case refreshSite
+        /// The voice-overs' window: opened, and closed.
+        case voicesOpened
+        case voicesClosed
+        /// A voice-over's seasons, for that window; nil: the site didn't say.
+        case voiceRead(String, [MovieSeason]?)
+        case voicesRead
         case showError(any Error)
     }
 
@@ -115,11 +129,13 @@ struct MovieSelectionFeature {
         case seasons
         case video
         case positions
+        case voices
     }
 
     @Dependency(\.getMovieDetailsUseCase) private var getMovieDetailsUseCase
     @Dependency(\.movieDetailsRepository) var movieDetailsRepository
     @Dependency(\.defaultDatabase) var database
+    @Dependency(\.continuousClock) var clock
     @Dependency(\.appRouter) private var appRouter
     @Dependency(\.dismiss) private var dismiss
 
@@ -196,6 +212,8 @@ struct MovieSelectionFeature {
                 state.selectPosition = selectPosition
                 state.lastStop = lastStop
                 LocalWatched.rememberNames(details.voiceActing ?? [])
+                state.voiceSeasons = details.movieId.id.flatMap { Defaults[.voiceSeasons][$0] } ?? [:]
+                takePageSeasons(details, &state)
 
                 guard let acting = details.voiceActing else { return .none }
 
@@ -224,6 +242,7 @@ struct MovieSelectionFeature {
 
             case let .seasonsLoaded(.success(seasons)):
                 state.seasons = seasons
+                if let acting = state.selectedActing { keep(seasons, of: acting.translatorId, &state) }
 
                 state.selectedSeason = openingTarget(state)?.season ?? seasons.first
 
@@ -328,6 +347,25 @@ struct MovieSelectionFeature {
                 state.error = EquatableError(error)
                 state.isErrorPresented = true
 
+                return .none
+
+            case .voicesOpened:
+                return readVoices(&state)
+
+            case .voicesClosed:
+                state.isReadingVoices = false
+                return .cancel(id: CancelID.voices)
+
+            case let .voiceRead(acting, seasons):
+                if let seasons, !seasons.isEmpty {
+                    keep(seasons, of: acting, &state)
+                } else {
+                    state.failedVoices.insert(acting)
+                }
+                return .none
+
+            case .voicesRead:
+                state.isReadingVoices = false
                 return .none
 
             case let .setWatched(watched, season, episode):

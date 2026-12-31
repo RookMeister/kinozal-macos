@@ -14,6 +14,7 @@ CORE=(
   LayoutMath.swift
   EpisodePlace.swift
   SeasonAiring.swift
+  VoiceSeasons.swift
   PlannedFolder.swift
   SitePage.swift
   SiteBan.swift

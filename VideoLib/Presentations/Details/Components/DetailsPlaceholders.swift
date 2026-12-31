@@ -9,6 +9,7 @@ struct DetailsActionsPlaceholder: View {
         let height = metrics.control
         let scale: CGFloat = metrics.compact ? 0.85 : 1
         KPSkeleton(width: 168 * scale, height: height, fill: KP.fg.opacity(0.16))
+        KPSkeleton(width: 150 * scale, height: height)
         KPSkeleton(width: 120 * scale, height: height)
         KPSkeleton(width: 140 * scale, height: height)
         KPSkeleton(width: 80 * scale, height: height)

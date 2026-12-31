@@ -1104,5 +1104,23 @@ expect(["8cf321474cdc9a43-0123456789abcdef0123456789abcdef-all", "8cf321474cdc9a
 expect(HistoryFiles.merged([#"{"kind":"a","id":"1","stamp":5}"#, #"{"kind":"a","id":"2","stamp":5}"#], adding: [#"{"kind":"a","id":"1","stamp":6}"#, #"{"kind":"a","id":"2","stamp":4}"#]),
        [#"{"kind":"a","id":"1","stamp":6}"#, #"{"kind":"a","id":"2","stamp":5}"#], "disk: the later change of each")
 
+// The voice-overs' seasons, as their window says them.
+func voiceSeasons(_ names: [String], daysAgo: Double = 0) -> VoiceSeasons {
+    VoiceSeasons(seasons: names.map { .init(id: $0, name: $0) }, readAt: Date(timeIntervalSince1970: 1_800_000_000 - daysAgo * 86400))
+}
+let voicesNow = Date(timeIntervalSince1970: 1_800_000_000)
+expect(voiceSeasons((1 ... 12).map(String.init)).text, "сезоны 1–12", "voices: a run of seasons")
+expect(voiceSeasons((Array(1 ... 17) + [20, 21]).map(String.init)).text, "сезоны 1–17, 20–21", "voices: a gap")
+expect(voiceSeasons(["3"]).text, "сезон 3", "voices: one season")
+expect(voiceSeasons(["10", "2", "1", "1"]).text, "сезоны 1–2, 10", "voices: out of order")
+expect(voiceSeasons(["1", "2", "Спецвыпуски"]).text, "сезоны 1–2, Спецвыпуски", "voices: one with a name")
+expect(voiceSeasons(["Спецвыпуски"]).text, "Спецвыпуски", "voices: only one with a name")
+expect(voiceSeasons([]).text, nil, "voices: none")
+expect(voiceSeasons(["21", "22"]).has("1"), false, "voices: no such season")
+let voicesKnown = ["56": voiceSeasons(["1"], daysAgo: 6), "238": voiceSeasons(["1"], daysAgo: 8)]
+expect(VoiceSeasons.unread(["56", "56", "238", "9", "9", "7"], known: voicesKnown, limit: 10, now: voicesNow), ["238", "9", "7"], "voices: asked about once, and again after a week")
+expect(VoiceSeasons.unread(["1", "2", "3"], known: [:], limit: 2, now: voicesNow), ["1", "2"], "voices: no more than the limit")
+expect(VoiceSeasons.trimmed(["a": ["1": voiceSeasons([], daysAgo: 3)], "b": ["1": voiceSeasons([], daysAgo: 1)], "c": ["1": voiceSeasons([], daysAgo: 2)]], limit: 2).keys.sorted(), ["b", "c"], "voices: the oldest title goes")
+
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)

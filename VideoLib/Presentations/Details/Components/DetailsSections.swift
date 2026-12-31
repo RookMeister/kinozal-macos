@@ -17,11 +17,11 @@ struct DetailsSections: View {
         VStack(alignment: .leading, spacing: metrics.sectionGap) {
             about
 
-            // Only with something to choose: an empty slot would still take the sections' spacing.
+            // Only for a series: an empty slot would still take the sections' spacing.
             if let selection = store.scope(state: \.selection, action: \.selection),
-               details.series != nil || (details.voiceActing?.count ?? 0) > 1
+               details.series != nil
             {
-                WatchOptionsView(store: selection, pageActings: details.voiceActing ?? [], pageIsSeries: details.series != nil, popularity: details.voiceActingRating ?? []) { episode in
+                WatchOptionsView(store: selection) { episode in
                     play(episode)
                 }
             }

@@ -37,6 +37,8 @@ struct DetailsComponentView: View {
     @State private var showsActions = false
     /// The trailer playing in the banner (see BannerTrailer).
     @State private var bannerTrailer: BannerTrailer?
+    /// The banner has no room for every button's name: «С начала» and «Трейлер» are icons then.
+    @State private var isNarrow = false
     /// Where the banner is in the window: the trailer's own window opens from there.
     /// (A box: it changes with every step of a scroll, and nothing on the page is drawn from it.)
     @State private var bannerFrame = FrameBox()
@@ -99,6 +101,7 @@ struct DetailsComponentView: View {
             }
 
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [bannerFrame] in bannerFrame.rect = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width < Self.roomyBanner } action: { isNarrow = $0 }
             .onScrollVisibilityChange(threshold: 0.35) { visible in
                 bannerTrailer?.hold("scroll", !visible)
             }
@@ -317,6 +320,9 @@ struct DetailsComponentView: View {
 
     // MARK: - Buttons
 
+    /// The banner's width with room for all the buttons by name.
+    private static let roomyBanner: CGFloat = 1180
+
     @ViewBuilder
     private func actions(_ details: MovieDetailed) -> some View {
         if details.available, let next = store.selection?.nextEpisodeNote {
@@ -342,7 +348,14 @@ struct DetailsComponentView: View {
             .buttonStyle(KPPrimaryButtonStyle())
             .keyboardShortcut(.defaultAction)
             .animation(.snappy, value: playTitle)
+        }
 
+        // Beside «Смотреть», and beside what stands in its place: another voice-over may have the next episode.
+        if details.available, let selection = store.scope(state: \.selection, action: \.selection) {
+            VoiceButton(store: selection)
+        }
+
+        if details.available, store.selection?.nextEpisodeNote == nil {
             // Left partway: from 0 instead (the player then skips where it was left, once).
             if store.selection?.resumePosition != nil {
                 Button {
@@ -355,14 +368,15 @@ struct DetailsComponentView: View {
                                 ProgressView().controlSize(.mini)
                             }
                         }
-                        Text(verbatim: "С начала")
+                        if !isNarrow { Text(verbatim: "С начала") }
                     }
                 }
                 .buttonStyle(KPSecondaryButtonStyle())
+                .accessibilityLabel(Text(verbatim: "С начала"))
                 .help("Смотреть с самого начала")
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
             }
-        } else {
+        } else if !details.available {
             // «Выйдет 12 декабря 2026»: when, if the site says.
             let day = details.releaseDate.flatMap { $0.isEmpty ? nil : $0.replacing(#/\s*(г\.?|года)$/#, with: "") }
             let soon = day.map { "Выйдет \($0)" } ?? "Скоро на сайте"
@@ -401,10 +415,11 @@ struct DetailsComponentView: View {
                             ProgressView().controlSize(.mini)
                         }
                     }
-                    Text(verbatim: "Трейлер")
+                    if !isNarrow { Text(verbatim: "Трейлер") }
                 }
             }
             .buttonStyle(KPSecondaryButtonStyle())
+            .accessibilityLabel(Text(verbatim: "Трейлер"))
             .disabled(store.trailer == nil)
             .opacity(store.trailer == nil ? 0.5 : 1)
             .help(store.trailer == nil ? "Ищем трейлер…" : "Трейлер")
