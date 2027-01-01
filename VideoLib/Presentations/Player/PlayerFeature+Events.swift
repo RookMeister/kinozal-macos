@@ -27,6 +27,7 @@ extension PlayerFeature {
             }
 
             state.ticksSinceReport += 1
+            state.playedTicks += 1
 
             guard state.ticksSinceReport >= 15 else { return .none }
             state.ticksSinceReport = 0
@@ -42,9 +43,6 @@ extension PlayerFeature {
 
             return .merge(
                 .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] _ in
-                    // Not waited for: with no connection it would hold up what follows.
-                    Task { await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode)) }
-
                     try? await database.write { db in
                         try SelectPosition
                             .upsert {

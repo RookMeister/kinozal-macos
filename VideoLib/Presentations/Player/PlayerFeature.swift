@@ -110,6 +110,8 @@ struct PlayerFeature {
         var startsOver: Bool
         /// Position ticks (about a second of playback each) since the site was last told the time.
         var ticksSinceReport = 0
+        /// Position ticks of this episode or film since it was opened.
+        var playedTicks = 0
         /// The episode or film that just played to its end (its `itemKey`), until something plays again: the jump back
         /// to its start isn't saved as where it was left, nor told to the site. Kept through a reload, so a last tick
         /// of the old stream during the switch to the next episode can't undo it either.

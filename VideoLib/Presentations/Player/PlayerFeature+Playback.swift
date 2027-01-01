@@ -245,6 +245,7 @@ extension PlayerFeature {
         state.pauseReason = .user
         state.isNextDismissed = false
         state.ticksSinceReport = 0
+        state.playedTicks = 0
         state.pendingResume = nil
     }
 
