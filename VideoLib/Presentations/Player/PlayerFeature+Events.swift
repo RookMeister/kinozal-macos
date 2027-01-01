@@ -159,7 +159,7 @@ extension PlayerFeature {
 
         case .didPlayToEnd:
             let isPictureInPictureActive = state.isPictureInPictureActive
-            let advances: Bool = Defaults[.autoNextEpisode] && state.timer != -1 && state.hasNextEpisode
+            let advances: Bool = Defaults[.autoNextEpisode] && state.hasNextEpisode
             let report = reportProgress(state, position: state.duration, closesViewing: true)
 
             if let season = state.season, let episode = state.episode {

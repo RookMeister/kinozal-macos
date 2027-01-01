@@ -22,7 +22,6 @@ struct PlayerFeature {
         let facts: [String]
         let schedule: EpisodeSchedule
         let hideMainWindow = Defaults[.hideMainWindow]
-        let times: [Int]
         /// The title as MyShows' scrobble describes it (names, year, IMDb); the episode is filled in per report.
         let myShowsTitle: MyShowsItem
         /// Whose history it's watched into: signed in to another account since, nothing more is kept or sent.
@@ -54,7 +53,6 @@ struct PlayerFeature {
         var isPlaying = true
         var isLoading = true
         var isMaskShow = true
-        var timer: Int?
         var nextTimer: CGFloat?
         var error: EquatableError?
         var subtitles: String?
@@ -145,8 +143,6 @@ struct PlayerFeature {
             streamQuality = data.selectedQuality
             quality = data.offline?.file(data.selectedSeason, data.selectedEpisode)?.quality ?? data.selectedQuality
             offline = data.offline
-
-            times = data.seasons != nil && data.selectedSeason != nil && data.selectedEpisode != nil ? [900, 1800, 2700, 3600, -1] : [900, 1800, 2700, 3600]
         }
 
         /// The episode on screen: the one being fetched, or what's on.
@@ -190,8 +186,7 @@ struct PlayerFeature {
             return schedule.entry(season: season.seasonId, episode: episode.episodeId)?.name
         }
 
-        /// The pause screen's kicker: what's on, or that it's over (the last episode, a film, the sleep timer's
-        /// «До конца серии»).
+        /// The pause screen's kicker: what's on, or that it's over (the last episode, a film).
         var pauseKicker: String {
             guard pauseReason == .finished else { return "Вы смотрите" }
             return isSeries ? "Серия закончилась" : "Фильм закончился"
@@ -306,10 +301,9 @@ struct PlayerFeature {
         let episode: MovieEpisode
     }
 
-    /// Why it's paused, for the pause screen: by you, by the sleep timer (it comes sooner and darker), or at the end.
+    /// Why it's paused, for the pause screen: by you, or at the end.
     enum PauseReason: Equatable {
         case user
-        case sleepTimer
         case finished
     }
 
@@ -350,14 +344,12 @@ struct PlayerFeature {
         case trackLoaded(MovieSeason, MovieEpisode, Result<MovieVideo, any Error>)
         case qualitySelected(String)
         case subtitlesSelected(String?)
-        case timerSelected(Int?)
         case pictureInPictureTapped
         case userActivity
         case hoverChanged(isActive: Bool)
         case lockMask(Bool)
         case unlockMask(Bool)
         case hideMaskFired
-        case sleepTimerFired
         case hudExpired
         case scenePhaseChanged(isActive: Bool)
         case retryTapped
@@ -398,7 +390,6 @@ struct PlayerFeature {
         case defaults
         case track
         case hideMask
-        case sleepTimer
         case hud
         case pauseScreen
         case voice
@@ -460,7 +451,6 @@ struct PlayerFeature {
                     .cancel(id: CancelID.defaults),
                     .cancel(id: CancelID.track),
                     .cancel(id: CancelID.hideMask),
-                    .cancel(id: CancelID.sleepTimer),
                     .cancel(id: CancelID.hud),
                     .cancel(id: CancelID.pauseScreen),
                     .cancel(id: CancelID.voice),
@@ -542,16 +532,14 @@ struct PlayerFeature {
                 return togglePlayback(&state)
 
             case .playPauseTapped:
-                guard !state.isPictureInPictureActive else { return resetSleepTimer(&state) }
+                guard !state.isPictureInPictureActive else { return .none }
 
                 return togglePlayback(&state)
 
             case .toggleMuteTapped:
-                let resetTimer = resetSleepTimer(&state)
+                guard !state.isPictureInPictureActive else { return .none }
 
-                guard !state.isPictureInPictureActive else { return resetTimer }
-
-                return .merge(resetTimer, noteActivity(&state), perform { $0.toggleMute() })
+                return .merge(noteActivity(&state), perform { $0.toggleMute() })
 
             case let .volumeChanged(volume):
                 return .merge(noteActivity(&state), perform { $0.setVolume(volume) })
@@ -563,29 +551,29 @@ struct PlayerFeature {
                 return .merge(noteActivity(&state), skip(by: interval, &state))
 
             case let .moveCommand(direction):
-                let resetTimer = Effect.merge(resetSleepTimer(&state), noteActivity(&state))
+                let activity = noteActivity(&state)
 
-                guard !state.isPictureInPictureActive else { return resetTimer }
+                guard !state.isPictureInPictureActive else { return activity }
 
                 switch direction {
                 case .up:
                     let volume = min(state.volume + 0.05, 1.0)
                     state.hud = .volume(volume)
 
-                    guard state.volume < 1.0 else { return .merge(resetTimer, hudTimer()) }
+                    guard state.volume < 1.0 else { return .merge(activity, hudTimer()) }
 
-                    return .merge(resetTimer, hudTimer(), perform { engine in engine.setVolume(volume) })
+                    return .merge(activity, hudTimer(), perform { engine in engine.setVolume(volume) })
                 case .down:
                     let volume = max(state.volume - 0.05, 0.0)
                     state.hud = .volume(volume)
 
-                    guard state.volume > 0.0 else { return .merge(resetTimer, hudTimer()) }
+                    guard state.volume > 0.0 else { return .merge(activity, hudTimer()) }
 
-                    return .merge(resetTimer, hudTimer(), perform { engine in engine.setVolume(volume) })
+                    return .merge(activity, hudTimer(), perform { engine in engine.setVolume(volume) })
                 case .left:
-                    return .merge(resetTimer, skip(by: -10.0, &state))
+                    return .merge(activity, skip(by: -10.0, &state))
                 case .right:
-                    return .merge(resetTimer, skip(by: 10.0, &state))
+                    return .merge(activity, skip(by: 10.0, &state))
                 }
 
             case .previousTrackTapped:
@@ -667,27 +655,21 @@ struct PlayerFeature {
                     }
                 })
 
-            case let .timerSelected(timer):
-                state.timer = timer
-
-                return .merge(resetSleepTimer(&state), noteActivity(&state))
-
             case .pictureInPictureTapped:
                 return .merge(noteActivity(&state), perform { $0.startPictureInPicture() })
 
             case .userActivity:
-                return .merge(resetSleepTimer(&state), noteActivity(&state))
+                return noteActivity(&state)
 
             case let .hoverChanged(isActive):
                 // The pointer leaving the window keeps the pause screen up; only coming back wakes it.
-                if !isActive, state.isPauseScreenShown { return resetSleepTimer(&state) }
+                if !isActive, state.isPauseScreenShown { return .none }
 
                 let isMaskShown = isActive
                     ? !state.isPictureInPictureActive
                     : (state.isLoading || !state.isPlaying) && !state.isPictureInPictureActive
 
                 return .merge(
-                    resetSleepTimer(&state),
                     showCursor(),
                     setMask(isMaskShown, &state)
                 )
@@ -714,11 +696,6 @@ struct PlayerFeature {
                 state.hud = nil
 
                 return .none
-
-            case .sleepTimerFired:
-                state.pauseReason = .sleepTimer
-
-                return setPlaying(false, &state)
 
             case let .scenePhaseChanged(isActive):
                 guard !isActive, state.isReady, !state.isPictureInPictureActive, state.isPlaying else { return .none }
