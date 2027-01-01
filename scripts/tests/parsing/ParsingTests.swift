@@ -345,6 +345,11 @@ enum ParsingTests {
         expect(movie.voiceActing?.map(\.isPremium), [false, true], "series: the paid one")
         expect(movie.voiceActing?.map(\.isAds), ["1", "0"], "series: with ads")
         expect(movie.voiceActing?.map(\.isDirector), ["0", "1"], "series: director's cut")
+        let twice = ["", "0", "1"].map {
+            MovieVoiceActing(name: "Дубляж", voiceId: "102", translatorId: "56", isCamrip: "0", isAds: "0", isDirector: $0, isPremium: false, isSelected: false, url: nil).variant
+        }
+        expect(twice[0] == twice[1], true, "voice actings: no mark is the same as an empty one")
+        expect(twice[1] == twice[2], false, "voice actings: the director's cut under the same number is another one")
         expect(movie.series.map { [$0.acting, $0.season, $0.episode] }, ["56", "2", "2"], "series: where the page is")
         expect(movie.series?.seasons?.isEmpty, false, "series: the page has its episodes")
         expect("series/drama/123-obrazec-2020.html".id, "123", "series: its number, by which the site is asked for episodes")

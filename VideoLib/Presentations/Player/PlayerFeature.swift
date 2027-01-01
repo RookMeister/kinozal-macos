@@ -99,8 +99,6 @@ struct PlayerFeature {
         var isPlaced = false
         /// ±10 s pressed before that: added to the saved place once it's read.
         var startSkip = 0.0
-        /// Another voice-over chosen before that: the place to read is still the first one's.
-        var resumeActing: String?
         /// The episode whose stream is being fetched: the buttons go on from it.
         var loadingTrack: Track?
         /// A voice-over chosen meanwhile: it follows once the episode is here.
@@ -758,7 +756,7 @@ struct PlayerFeature {
             case let .voiceSelected(acting):
                 let wake = noteActivity(&state)
 
-                guard acting.translatorId != state.voiceActing.translatorId else { return wake }
+                guard acting.variant != state.voiceActing.variant else { return wake }
 
                 state.hud = .notice(icon: "waveform", text: "Озвучка: \(acting.name)…")
                 state.isVoiceLoading = true
@@ -786,9 +784,6 @@ struct PlayerFeature {
 
                 let report = reportProgress(state)
                 let qualities = movie.getAvailableQualities()
-
-                // Not started yet: it still starts where the first voice-over was left, as a switch on the go would.
-                if !state.isPlaced, state.resumeActing == nil { state.resumeActing = state.voiceActing.translatorId }
 
                 state.voiceActing = acting
                 if let seasons, let season, let episode {

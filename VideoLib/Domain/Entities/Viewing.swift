@@ -64,9 +64,9 @@ extension Viewing: HistoryItem {
         !isDeleted && source != .site && (source == .place && endedAt == 0 ? forgotten[titleId] == nil : endedAt > forgotten[titleId] ?? 0)
     }
 
-    /// The last of each film and episode in this voice-over, by `itemKey`: each voice-over has its own places.
-    static func latest(_ viewings: [Viewing], acting: String) -> [String: Viewing] {
-        Dictionary(viewings.filter { $0.acting == acting }.map { ($0.itemKey, $0) }) { $0.endedAt >= $1.endedAt ? $0 : $1 }
+    /// The last of each film and episode, by `itemKey`, in whatever voice-over: where it was left is one for all of them.
+    static func latest(_ viewings: [Viewing]) -> [String: Viewing] {
+        Dictionary(viewings.map { ($0.itemKey, $0) }) { $0.endedAt >= $1.endedAt ? $0 : $1 }
     }
 
     var end: Date { Date(timeIntervalSince1970: endedAt) }

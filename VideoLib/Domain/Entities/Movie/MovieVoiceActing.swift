@@ -24,4 +24,10 @@ struct MovieVoiceActing: Identifiable, Hashable, Codable {
         self.url = url
         self.id = id
     }
+
+    /// Tells it from the title's others: the site may list one voice-over twice under one number, the usual and the
+    /// director's cut. An empty mark is the same as none.
+    var variant: String {
+        [translatorId, name, isCamrip == "1" ? "camrip" : "", isAds == "1" ? "ads" : "", isDirector == "1" ? "director" : ""].joined(separator: "|")
+    }
 }

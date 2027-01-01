@@ -68,13 +68,13 @@ struct PlayerSettingsMenu: View {
         Menu {
             if store.actings.count > 1 {
                 Picker("Озвучка", systemImage: "waveform", selection: Binding {
-                    store.voiceActing.translatorId
-                } set: { id in
-                    guard let acting = store.actings.first(where: { $0.translatorId == id }) else { return }
+                    store.voiceActing.variant
+                } set: { variant in
+                    guard let acting = store.actings.first(where: { $0.variant == variant }) else { return }
                     store.send(.voiceSelected(acting))
                 }) {
                     ForEach(store.actings) { acting in
-                        Text(verbatim: voiceLabel(acting)).tag(acting.translatorId)
+                        Text(verbatim: voiceLabel(acting)).tag(acting.variant)
                     }
                 }
                 .pickerStyle(.menu)

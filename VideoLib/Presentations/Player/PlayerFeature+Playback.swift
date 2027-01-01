@@ -55,11 +55,9 @@ extension PlayerFeature {
     func reload(_ state: inout State) -> Effect<Action> {
         let seek = state.isPlaced ? state.currentTime : state.pendingSeek
         let startSkip = state.startSkip
-        let resumeActing = state.resumeActing
 
         resetState(&state)
         state.startSkip = startSkip
-        state.resumeActing = resumeActing
         if let seek { state.currentTime = seek }
 
         return setup(&state, seek: seek, isPlaying: state.wantsPlay)
@@ -72,8 +70,8 @@ extension PlayerFeature {
             return start(at: seek, state)
         }
 
-        return .run { [voiceActing = state.voiceActing, acting = state.resumeActing, season = state.season, episode = state.episode] send in
-            let played = Viewing.latest(await ViewingLog.played(voiceActing.voiceId), acting: acting ?? voiceActing.translatorId)
+        return .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] send in
+            let played = Viewing.latest(await ViewingLog.played(voiceActing.voiceId))
 
             await send(.playbackPositionLoaded(played[Viewing.itemKey(season?.seasonId, episode?.episodeId)]?.place))
         }
@@ -85,7 +83,6 @@ extension PlayerFeature {
         state.pendingSeek = nil
         state.pendingResume = nil
         state.startSkip = 0
-        state.resumeActing = nil
         if let position { state.currentTime = position }
     }
 
@@ -239,7 +236,6 @@ extension PlayerFeature {
         state.isPlaced = false
         state.pendingSeek = nil
         state.startSkip = 0
-        state.resumeActing = nil
         state.loadingTrack = nil
         if !state.isPictureInPictureActive { state.isMaskShow = true }
         state.thumbnails = nil
