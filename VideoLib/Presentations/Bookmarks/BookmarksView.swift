@@ -39,7 +39,7 @@ struct BookmarksView: View {
                         CardView(movie: movie, draggable: true)
                             .equatable()
                             .contextMenu {
-                                Button("Убрать из закладок", role: .destructive) {
+                                Button("Убрать из закладок") {
                                     if let movieId = movie.movieId.id {
                                         store.send(.removeMovies([movieId]))
                                     }
@@ -95,11 +95,24 @@ struct BookmarksView: View {
             }
         }
         .alert($store.scope(state: \.alert, action: \.alert))
+        .alert(Text(verbatim: "Удалить папку «\(store.deletedFolder?.name ?? "")»?"), isPresented: isDeleting, presenting: store.deletedFolder) { bookmark in
+            Button { store.send(.deleteConfirmed(bookmark)) } label: { Text(verbatim: "Удалить") }
+            // Return keeps the folder: «Удалить» is an ordinary button and would take it.
+            Button(role: .cancel) {} label: { Text(verbatim: "Отменить") }
+                .keyboardShortcut(.defaultAction)
+        } message: { bookmark in
+            let holds = bookmark.count > 0 ? "В ней \(bookmark.count.counted("тайтл", "тайтла", "тайтлов")). " : ""
+            Text(verbatim: "\(holds)Папка удалится и на сайте, вернуть её нельзя.")
+        }
         .dialogSeverity(.critical)
         .sheet(item: $store.scope(state: \.destination?.folderName, action: \.destination.folderName)) { store in
             FolderNameSheet(store: store)
         }
         .kpScreenBackground()
+    }
+
+    private var isDeleting: Binding<Bool> {
+        Binding { store.deletedFolder != nil } set: { if !$0 { store.deletedFolder = nil } }
     }
 
     private var subtitle: String? {
@@ -171,7 +184,7 @@ private struct FolderPill: View {
         .kpHover($hover)
         .contextMenu {
             Button("Переименовать") { store.send(.renameTapped(bookmark)) }
-            Button("Удалить папку…", role: .destructive) { store.send(.deleteTapped(bookmark)) }
+            Button("Удалить папку…") { store.send(.deleteTapped(bookmark)) }
         }
         .dropDestination(for: MovieSimple.self) { movies, _ in
             guard !selected, !movies.compactMap(\.movieId.id).isEmpty else { return false }

@@ -24,6 +24,8 @@ struct BookmarksFeature {
         var filter = BookmarkFilters.added
 
         @Presents var alert: AlertState<Action.Alert>?
+        /// The folder «Удалить папку…» asks about.
+        var deletedFolder: Bookmark?
 
         fileprivate var page = 1
     }
@@ -41,6 +43,7 @@ struct BookmarksFeature {
         case moviesLoaded(isInitial: Bool, Result<[MovieSimple], any Error>)
         /// «Удалить папку…»: asks first, the site can't bring it back.
         case deleteTapped(Bookmark)
+        case deleteConfirmed(Bookmark)
         case bookmarkDeleted(Bookmark, Result<Bool, any Error>)
         case moveMovies([MovieSimple], to: Bookmark)
         case moviesMoved([MovieSimple], from: Int, to: Bookmark, Result<Int, any Error>)
@@ -48,9 +51,7 @@ struct BookmarksFeature {
         case moviesRemoved([String], from: Int, Result<Bool, any Error>)
         case alert(PresentationAction<Alert>)
 
-        enum Alert: Equatable {
-            case deleteConfirmed(Bookmark)
-        }
+        enum Alert: Equatable {}
     }
 
     private enum CancelID {
@@ -157,19 +158,11 @@ struct BookmarksFeature {
                 return .none
 
             case let .deleteTapped(bookmark):
-                let holds = bookmark.count > 0 ? "В ней \(bookmark.count.counted("тайтл", "тайтла", "тайтлов")). " : ""
-                state.alert = AlertState {
-                    TextState(verbatim: "Удалить папку «\(bookmark.name)»?")
-                } actions: {
-                    ButtonState(role: .destructive, action: .deleteConfirmed(bookmark)) { TextState(verbatim: "Удалить") }
-                    ButtonState(role: .cancel) { TextState(verbatim: "Отменить") }
-                } message: {
-                    TextState(verbatim: "\(holds)Папка удалится и на сайте, вернуть её нельзя.")
-                }
+                state.deletedFolder = bookmark
 
                 return .none
 
-            case let .alert(.presented(.deleteConfirmed(bookmark))):
+            case let .deleteConfirmed(bookmark):
                 return .run { send in
                     let result = await Result { try await accountRepository.deleteBookmarksCategory(id: bookmark.bookmarkId) }
 

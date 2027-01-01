@@ -244,11 +244,14 @@ struct ContentView: View {
             SignInSheetView(store: store)
         }
         .confirmationDialog("key.sign_out.label", isPresented: $store.isSignOutPresented) {
-            Button(role: .destructive) {
+            Button {
                 store.send(.signOutConfirmed)
             } label: {
                 Text("key.yes")
             }
+            // Return stays signed in: «Да» is an ordinary button and would take it.
+            Button("key.cancel", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
         } message: {
             Text("key.sign_out.q")
         }

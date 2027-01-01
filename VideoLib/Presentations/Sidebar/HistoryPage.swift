@@ -176,8 +176,10 @@ struct HistoryPage: View {
         .padding(.horizontal, KP.gutter)
         .sheet(item: $redated) { HistoryEditSheet(lines: $0.lines) }
         .alert(Text(verbatim: "Удалить из «Истории»?"), isPresented: $isDeleting, presenting: deleted) { chosen in
+            // Return keeps the lines: «Удалить» is an ordinary button and would take it.
             Button(role: .cancel) {} label: { Text(verbatim: "Отмена") }
-            Button(role: .destructive) {
+                .keyboardShortcut(.defaultAction)
+            Button {
                 var edits = Defaults[.historyEdits]
                 for line in chosen.lines { edits[line.key] = HistoryEdit.deleted(now: .now) }
                 Defaults[.historyEdits] = edits
@@ -285,7 +287,7 @@ private struct HistoryRow: View {
     private func actions(_ lines: [HistoryLine]) -> some View {
         let isOne = lines.count == 1
         Button { redate(lines) } label: { Label { Text(verbatim: isOne ? "Изменить дату…" : "Изменить дату всех серий за день…") } icon: { Image(systemName: "calendar") } }
-        Button(role: .destructive) { delete(lines) } label: { Label { Text(verbatim: isOne ? "Удалить из «Истории»…" : "Удалить серии за день из «Истории»…") } icon: { Image(systemName: "trash") } }
+        Button { delete(lines) } label: { Label { Text(verbatim: isOne ? "Удалить из «Истории»…" : "Удалить серии за день из «Истории»…") } icon: { Image(systemName: "trash") } }
     }
 }
 

@@ -76,7 +76,7 @@ struct MovieSelectionSheet<Header: View, Actions: View>: View {
         }
         .alert("key.ops", isPresented: $store.isErrorPresented) {
             if needsSignIn {
-                Button("key.sign_in", role: .destructive, action: signIn)
+                Button("key.sign_in", action: signIn)
             }
 
             Button("key.ok", role: .cancel) { dismiss() }

@@ -173,7 +173,7 @@ private struct WatchingMenu: ViewModifier {
                     }
                 }
             }
-            Button(role: .destructive) {
+            Button {
                 remove()
             } label: {
                 Label { Text(verbatim: "Убрать из списка") } icon: { Image(systemName: "trash") }
