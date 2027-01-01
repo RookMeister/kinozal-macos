@@ -42,6 +42,19 @@
 - Один pull request — одна задача. Перед отправкой убедитесь, что проект собирается без ошибок и новых предупреждений.
 - Меняете зависимости — обновите [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## Картинки для README и сайта
+
+Снимки экрана не делаем: картинки в `docs/media` рисует код, фильмы и люди на них выдуманы. Изменился экран в приложении — поправьте его в `scripts/media/screens.js` и перерисуйте:
+
+```bash
+cd scripts/media
+npm install
+node render.js              # все картинки
+node render.js home title   # только названные
+```
+
+Нужны Node.js и Playwright с Chromium (`npm install --no-save playwright && npx playwright install chromium`). Фильмы и постеры — в `scenes.js`, значки — в `icons.js`, размеры и цвета — в `style.css`, они взяты из `Presentations/Theme`. Настоящие названия, постеры и лица туда не добавляйте.
+
 ## Релизы
 
 Релиз собирает и публикует GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)):

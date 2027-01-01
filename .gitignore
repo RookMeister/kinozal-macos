@@ -50,3 +50,6 @@ xcuserdata/
 *.bak
 scratch/
 tmp/
+
+# Картинки для README: шрифт и Playwright (scripts/media).
+node_modules/
