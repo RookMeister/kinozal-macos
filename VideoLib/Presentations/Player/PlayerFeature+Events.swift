@@ -27,6 +27,7 @@ extension PlayerFeature {
             }
 
             state.ticksSinceReport += 1
+            state.playedTicks += 1
 
             guard state.ticksSinceReport >= 15 else { return .none }
             state.ticksSinceReport = 0
@@ -42,9 +43,6 @@ extension PlayerFeature {
 
             return .merge(
                 .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] _ in
-                    // Not waited for: with no connection it would hold up what follows.
-                    Task { await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode)) }
-
                     try? await database.write { db in
                         try SelectPosition
                             .upsert {
@@ -161,7 +159,7 @@ extension PlayerFeature {
 
         case .didPlayToEnd:
             let isPictureInPictureActive = state.isPictureInPictureActive
-            let advances: Bool = Defaults[.autoNextEpisode] && state.timer != -1 && state.hasNextEpisode
+            let advances: Bool = Defaults[.autoNextEpisode] && state.hasNextEpisode
             let report = reportProgress(state, position: state.duration, closesViewing: true)
 
             if let season = state.season, let episode = state.episode {

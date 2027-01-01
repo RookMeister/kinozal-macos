@@ -245,6 +245,7 @@ extension PlayerFeature {
         state.pauseReason = .user
         state.isNextDismissed = false
         state.ticksSinceReport = 0
+        state.playedTicks = 0
         state.pendingResume = nil
     }
 
@@ -256,22 +257,22 @@ extension PlayerFeature {
     func setPlaying(_ isPlaying: Bool, _ state: inout State) -> Effect<Action> {
         state.wantsPlay = isPlaying
 
-        let resetTimer = resetSleepTimer(&state)
+        updateNextTimer(&state)
 
         guard state.isPlaced else {
             state.isLoading = isPlaying || !state.isReady
-            return .merge(resetTimer, showCursor(), setMask(!state.isPictureInPictureActive, &state))
+            return .merge(showCursor(), setMask(!state.isPictureInPictureActive, &state))
         }
 
         if !isPlaying { state.isLoading = false }
 
-        return .merge(resetTimer, perform { [rate = state.rate] engine in
+        return perform { [rate = state.rate] engine in
             if isPlaying {
                 engine.play(rate: rate)
             } else {
                 engine.pause()
             }
-        })
+        }
     }
 
     /// To a place on the seek bar. It needs the length, so there's nothing to do before that's known.

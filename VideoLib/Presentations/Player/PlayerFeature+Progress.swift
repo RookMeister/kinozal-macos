@@ -27,6 +27,8 @@ extension PlayerFeature {
         // The credits count as watched, as the player itself treats them next time.
         let isWatched = Double(position) >= state.duration - ViewingRule.credits
         let duration = state.duration
+        // The site takes for watched whatever it hears of: not a video started by accident and closed at once.
+        let isForSite = isWatched || Double(state.playedTicks) >= ViewingRule.least
 
         // MyShows: the credits count as the end there too. Its own task: a newer report cancelling this one must not
         // cut a `/stop` short.
@@ -42,7 +44,7 @@ extension PlayerFeature {
             if closesViewing { ViewingLog.isPlaying(nil) }
             // On disk before anything is sent: the site may not answer before the app quits.
             if filmEnded { WatchLibrary.keepTick(viewed.titleId, true) }
-            await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode, position: position, total: total))
+            if isForSite { await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode, position: position, total: total)) }
             if filmEnded { _ = await SiteWatchedQueue.shared.run { await WatchLibrary.tick(viewed.titleId, true) } }
         }
 

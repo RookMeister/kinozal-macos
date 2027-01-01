@@ -135,7 +135,8 @@ private enum EpisodeSlot: Identifiable {
 }
 
 /// An episode: its number large, its name from the schedule (or «серия») under it; the chosen one (where you are)
-/// lit, the watched ones dimmed with a tick, the downloaded ones with an arrow, a thin bar for how far you got, a play mark under the pointer.
+/// lit, the watched ones dimmed with a tick, the started ones with a play mark, the downloaded ones with an arrow, a thin bar
+/// for how far you got, a play button under the pointer.
 private struct EpisodeTile: View {
     let episode: MovieEpisode
     let entry: EpisodeSchedule.Entry?
@@ -151,6 +152,8 @@ private struct EpisodeTile: View {
     @Environment(\.kpMetrics) private var metrics
 
     private var isNumber: Bool { episode.name.first?.isNumber == true }
+    /// Left partway.
+    private var started: Bool { !watched && progress != nil }
 
     /// «5 серия · «Пилот» · 12 октября», for the tooltip.
     private var fullTitle: String {
@@ -158,6 +161,7 @@ private struct EpisodeTile: View {
         if let name = entry?.name { parts.append("«\(name)»") }
         if let date = entry?.date, !date.isEmpty { parts.append(EpisodeSchedule.withoutYear(date)) }
         if watched { parts.append("просмотрена") }
+        if started { parts.append("начата") }
         if downloaded { parts.append("загружена") }
         return parts.joined(separator: " · ")
     }
@@ -198,10 +202,11 @@ private struct EpisodeTile: View {
                 }
                 .padding(inset)
 
-                if watched || downloaded {
+                if watched || started || downloaded {
                     HStack(spacing: 5) {
                         if downloaded { Image(systemName: "arrow.down.circle.fill") }
                         if watched { Image(systemName: "checkmark.circle.fill") }
+                        if started { Image(systemName: "play.circle.fill") }
                     }
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(KP.fg55)
