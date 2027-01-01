@@ -2,8 +2,7 @@ import Defaults
 import Dependencies
 import SwiftUI
 
-/// The banner's height: a set one, or (the home page and a title's page alike, as Apple TV's) a 16:9 picture across the
-/// page's width, so the wider the window, the taller the banner; never under `minimum`, so the text always fits.
+/// The banner's height: a set one, or (the home page, as Apple TV's) a 16:9 picture across the page's width, so the wider the window, the taller the banner; never under `minimum`, so the text always fits.
 struct KPHeroHeight: ViewModifier {
     let fixed: CGFloat?
     let minimum: CGFloat
@@ -23,6 +22,8 @@ extension EnvironmentValues {
     /// The page's width: the window's less what the sidebar covers. Unlike the width a page is offered, it's right from
     /// a page's first frame, so a banner sized from it never starts at another height. 0: unknown.
     @Entry var kpPageWidth: CGFloat = 0
+    /// Where a pushed page puts its title once it has scrolled out of sight: the window's bar shows it (nil: nothing).
+    @Entry var kpBarTitle: Binding<String?> = .constant(nil)
     /// Controls drawn over a picture (the banner's buttons): their backing is frosted glass, not a faint tint.
     @Entry var kpOnPicture = false
 }
@@ -45,7 +46,7 @@ struct KPWideFrame: Layout {
     }
 }
 
-/// The big picture at the top of Home and of a title's page, as on the TV: the site's large poster is tall, so
+/// The big picture at the top of Home, as on the TV: the site's large poster is tall, so
 /// it stands sharp at the right, fading into the rest, and a blurred copy of it washes the whole width. The
 /// title, facts, description and buttons sit over the dark left side. `art` is drawn twice (the copy and the
 /// sharp one): a resizable image.
@@ -56,31 +57,15 @@ struct KPHero<Art: View, Actions: View>: View {
     var facts: [String] = []
     var ratings: [(source: String, value: String)] = []
     var description: String?
-    /// 0: the page has its description elsewhere.
-    var descriptionLines = 3
     /// Why it's shown («Потому что вы смотрите «Мост»»): a quiet line under the facts.
     var reason: String?
-    /// A title's page (its banner is as tall as the home page's; `details` only tells the two apart).
-    var details = false
     var height: CGFloat?
-    /// The facts and the description are on their way: grey stand-ins in their places, so nothing jumps when they come.
-    var isPlaceholder = false
-    /// The text settles a little on appearing, as the page fade lifts (a title's page).
-    var entrance = false
-    /// The name the title's size is chosen by (a page keeps the card's name's size when the full name comes in, so
-    /// the font doesn't jump from 52 to 40 mid-page).
-    var titleSizeBasis: String?
-    /// Over the picture and under the shades: the banner's trailer.
-    var video: AnyView? = nil
     @ViewBuilder var art: () -> Art
     @ViewBuilder var actions: () -> Actions
 
     @State private var settled = false
-    @State private var entered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.kpMetrics) private var metrics
-
-    private var shown: Bool { !entrance || entered }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -116,12 +101,6 @@ struct KPHero<Art: View, Actions: View>: View {
                             // Eased, not linear: a straight ramp shows as an edge where the picture starts.
                             LinearGradient(stops: KP.easedStops(.black, from: 0, to: 1, start: 0, end: 0.62), startPoint: .leading, endPoint: .trailing)
                         }
-
-                    if let video {
-                        video
-                            .frame(width: w, height: h)
-                            .clipped()
-                    }
                 }
                 .frame(width: w, height: h)
                 .overlay {
@@ -151,82 +130,43 @@ struct KPHero<Art: View, Actions: View>: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: title)
-                        .font(KP.font((titleSizeBasis ?? title).count > 28 ? metrics.displayLong : metrics.display, .heavy))
+                        .font(KP.font(title.count > 28 ? metrics.displayLong : metrics.display, .heavy))
                         .tracking(metrics.compact ? -0.6 : -0.8)
                         .foregroundStyle(KP.fg)
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
                         .shadow(color: KP.bg.opacity(0.4), radius: 20)
-                    if isPlaceholder || original?.isEmpty == false {
-                        ZStack(alignment: .leading) {
-                            if isPlaceholder {
-                                KPSkeleton(width: 170, height: 14)
-                                    .padding(.vertical, 3.5)
-                                    .transition(.opacity)
-                            } else if let original {
-                                Text(verbatim: original)
-                                    .font(KP.font(metrics.original, .medium))
-                                    .foregroundStyle(KP.fg55)
-                                    .lineLimit(1)
-                                    .transition(.opacity)
-                            }
+                    if let original, !original.isEmpty {
+                        Text(verbatim: original)
+                            .font(KP.font(metrics.original, .medium))
+                            .foregroundStyle(KP.fg55)
+                            .lineLimit(1)
+                    }
+                }
+                if !facts.isEmpty || !ratings.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(Array(ratings.enumerated()), id: \.offset) { _, rating in
+                            KPRatingChip(source: rating.source, value: rating.value)
+                        }
+                        if !facts.isEmpty {
+                            Text(verbatim: facts.joined(separator: "  ·  "))
+                                .font(KP.font(metrics.facts, .medium))
+                                .foregroundStyle(KP.fg70)
+                                .lineLimit(1)
                         }
                     }
                 }
-                // Each late slot is a ZStack: the stand-in and the real line overlap while they cross-fade, instead
-                // of stacking up for a moment and pushing the title.
-                if isPlaceholder || !facts.isEmpty || !ratings.isEmpty {
-                    ZStack(alignment: .leading) {
-                        if isPlaceholder {
-                            HStack(spacing: 10) {
-                                KPSkeleton(width: 72, height: 24, radius: 6)
-                                KPSkeleton(width: 62, height: 24, radius: 6)
-                                KPSkeleton(width: 280, height: 13)
-                            }
-                            .transition(.opacity)
-                        } else {
-                            HStack(spacing: 10) {
-                                ForEach(Array(ratings.enumerated()), id: \.offset) { _, rating in
-                                    KPRatingChip(source: rating.source, value: rating.value)
-                                }
-                                if !facts.isEmpty {
-                                    Text(verbatim: facts.joined(separator: "  ·  "))
-                                        .font(KP.font(metrics.facts, .medium))
-                                        .foregroundStyle(KP.fg70)
-                                        .lineLimit(1)
-                                }
-                            }
-                            .transition(.opacity)
-                        }
-                    }
-                }
-                if let reason, !reason.isEmpty, !isPlaceholder {
+                if let reason, !reason.isEmpty {
                     KPReasonLine(text: reason, truncates: false)
                         .transition(.opacity)
                 }
-                if isPlaceholder ? descriptionLines > 0 : description?.isEmpty == false {
-                    ZStack(alignment: .topLeading) {
-                        if isPlaceholder {
-                            // As many bars as the description's lines, on its line pitch (the font's line is ~1.21 of its size,
-                            // plus the line spacing): a long description, the usual case, then takes exactly their place.
-                            let line = metrics.body * 1.21
-                            VStack(alignment: .leading, spacing: line + 3 - 11) {
-                                ForEach(0 ..< descriptionLines, id: \.self) { index in
-                                    KPSkeleton(width: index == descriptionLines - 1 ? 300 : [560, 540, 550, 520][index % 4] * (metrics.compact ? 0.9 : 1), height: 11)
-                                }
-                            }
-                            .padding(.vertical, (line - 11) / 2)
-                            .transition(.opacity)
-                        } else if let description {
-                            Text(verbatim: description)
-                                .font(KP.font(metrics.body))
-                                .lineSpacing(3)
-                                .foregroundStyle(KP.fg70)
-                                .lineLimit(descriptionLines)
-                                .frame(maxWidth: metrics.compact ? 540 : 600, alignment: .leading)
-                                .transition(.opacity)
-                        }
-                    }
+                if let description, !description.isEmpty {
+                    Text(verbatim: description)
+                        .font(KP.font(metrics.body))
+                        .lineSpacing(3)
+                        .foregroundStyle(KP.fg70)
+                        .lineLimit(3)
+                        .frame(maxWidth: metrics.compact ? 540 : 600, alignment: .leading)
                 }
                 // At its own width: the text column's 700 pt mustn't wrap a long «Смотреть · 1 сезон, 1 серия».
                 HStack(spacing: 12) {
@@ -241,7 +181,6 @@ struct KPHero<Art: View, Actions: View>: View {
             .frame(maxWidth: metrics.heroColumn, alignment: .leading)
             .padding(.horizontal, KP.gutter)
             .padding(.bottom, metrics.heroBottom)
-            .offset(y: shown || reduceMotion ? 0 : 12)
         }
         .modifier(KPHeroHeight(fixed: height, minimum: metrics.heroMin))
         .frame(maxWidth: .infinity)
@@ -250,9 +189,6 @@ struct KPHero<Art: View, Actions: View>: View {
         .clipped()
         .onAppear {
             withAnimation(.easeOut(duration: 2.4)) { settled = true }
-            if entrance, !entered {
-                withAnimation(.smooth(duration: 0.6)) { entered = true }
-            }
         }
     }
 }

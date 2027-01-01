@@ -2,12 +2,14 @@ import ComposableArchitecture
 import Defaults
 import SwiftUI
 
-/// The banner's watched button: a tick to press, or «Просмотрено 27 августа» once a film or a whole series is watched.
-/// A view of its own: the marks and this Mac's history change while something plays, and the banner isn't drawn again
-/// for them.
+/// The page's watched button: a tick to press, or «Просмотрено 27 августа» once a film or a whole series is watched.
+/// A view of its own: the marks and this Mac's history change while something plays, and the page's top isn't
+/// drawn again for them.
 struct WatchedButton: View {
     let store: StoreOf<MovieSelectionFeature>
     let isSeries: Bool
+    /// A line of «Ещё», not a button of the row.
+    var inMenu = false
 
     @Default(.titleMarks) private var titleMarks
     @Environment(\.kpWatchHistory) private var history
@@ -17,7 +19,12 @@ struct WatchedButton: View {
         // A series in the site's list: ticked there as a whole (its episodes are marked from their own menu).
         let wholeSeries = isSeries && store.siteWatched != nil
         Group {
-            if watched, !isSeries || wholeSeries {
+            if inMenu {
+                Button(action: toggle) {
+                    Label(shortHint(watched: watched, wholeSeries: wholeSeries), systemImage: watched ? "checkmark.circle.fill" : "checkmark.circle")
+                }
+                .labelStyle(.titleAndIcon)
+            } else if watched, !isSeries || wholeSeries {
                 Button(action: toggle) {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
@@ -25,21 +32,27 @@ struct WatchedButton: View {
                     }
                 }
                 .buttonStyle(KPSecondaryButtonStyle())
+                .kpHint(shortHint(watched: watched, wholeSeries: wholeSeries))
             } else {
                 Button(action: toggle) {
                     Image(systemName: watched ? "checkmark.circle.fill" : "checkmark.circle")
                 }
                 .buttonStyle(KPIconButtonStyle())
+                .kpHint(shortHint(watched: watched, wholeSeries: wholeSeries))
             }
         }
         .transition(.opacity)
-        .help(hint(watched: watched, wholeSeries: wholeSeries))
         // VoiceOver reads what the button does, not the name of its icon.
-        .accessibilityLabel(Text(verbatim: hint(watched: watched, wholeSeries: wholeSeries)))
+        .accessibilityLabel(Text(verbatim: inMenu ? shortHint(watched: watched, wholeSeries: wholeSeries) : hint(watched: watched, wholeSeries: wholeSeries)))
     }
 
     private func hint(watched: Bool, wholeSeries: Bool) -> String {
         watched ? "Просмотрено: снять отметку" : !isSeries ? "Отметить фильм просмотренным" : wholeSeries ? "Отметить сериал просмотренным" : "Отметить серию просмотренной"
+    }
+
+    /// What's seen, in the menu and under the button: the page says what it is, only an episode needs naming.
+    private func shortHint(watched: Bool, wholeSeries: Bool) -> String {
+        watched || (isSeries && !wholeSeries) ? hint(watched: watched, wholeSeries: wholeSeries) : "Отметить просмотренным"
     }
 
     /// A switch: pressed again, it takes the mark back.

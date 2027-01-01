@@ -28,14 +28,10 @@ expect(LayoutMath.seasonTitle(" 10 "), "Сезон 10", "trimmed")
 expect(LayoutMath.seasonTitle("Спецвыпуски"), "Спецвыпуски", "named")
 expect(LayoutMath.seasonTitle(""), "", "empty")
 
-// A banner's frame on screen (window content at x 100, y 50, 1000×800; SwiftUI's y runs down).
-let content = CGRect(x: 100, y: 50, width: 1000, height: 800)
-expect(LayoutMath.screenRect(CGRect(x: 220, y: 0, width: 780, height: 440), content: content),
-       CGRect(x: 320, y: 410, width: 780, height: 440), "banner at the top")
-expect(LayoutMath.screenRect(CGRect(x: 220, y: -200, width: 780, height: 440), content: content),
-       CGRect(x: 320, y: 610, width: 780, height: 240), "scrolled half away: only what's in the window")
-expect(LayoutMath.screenRect(CGRect(x: 220, y: -500, width: 780, height: 440), content: content), nil, "scrolled out")
-expect(LayoutMath.screenRect(.zero, content: content), nil, "not measured yet")
+// The poster on a title's page.
+expect(LayoutMath.titlePoster(page: 880, most: 320), 229, "narrow page: a quarter of it")
+expect(LayoutMath.titlePoster(page: 1470, most: 320), 320, "wide page: no wider than its size")
+expect(LayoutMath.titlePoster(page: 0, most: 320), 320, "page not measured yet")
 
 // Window frame on reopening.
 let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)

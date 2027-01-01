@@ -88,7 +88,7 @@ extension MovieSelectionFeature.State {
         return NextEpisodeNote(after: EpisodePlace(season: season.seasonId, episode: episode.episodeId), schedule: EpisodeSchedule(details.schedule).days, now: .now)
     }
 
-    /// КиноЗал: the banner's watched button — the title's tick on the site where it has one, else what's watched here:
+    /// КиноЗал: the page's watched button — the title's tick on the site where it has one, else what's watched here:
     /// the film, or a series' chosen episode.
     var isTitleWatched: Bool {
         details?.series != nil ? isSeriesWatched : isFilmWatched

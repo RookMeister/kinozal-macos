@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The banner's buttons while the page loads: their shapes, at the buttons' own height, where «Смотреть» and the
+/// The page's buttons while the page loads: their shapes, at the buttons' own height, where «Смотреть» and the
 /// rest will be, so the row doesn't jump when they come.
 struct DetailsActionsPlaceholder: View {
     @Environment(\.kpMetrics) private var metrics
@@ -8,28 +8,20 @@ struct DetailsActionsPlaceholder: View {
     var body: some View {
         let height = metrics.control
         let scale: CGFloat = metrics.compact ? 0.85 : 1
-        KPSkeleton(width: 168 * scale, height: height, fill: KP.fg.opacity(0.16))
-        KPSkeleton(width: 150 * scale, height: height)
-        KPSkeleton(width: 120 * scale, height: height)
-        KPSkeleton(width: 140 * scale, height: height)
-        KPSkeleton(width: 80 * scale, height: height)
-        KPSkeleton(width: height, height: height)
+        KPSkeleton(width: 200 * scale, height: height, fill: KP.fg.opacity(0.16))
+        KPSkeleton(width: 130 * scale, height: height)
+        ForEach(0 ..< 4, id: \.self) { _ in
+            KPSkeleton(width: height, height: height)
+        }
     }
 }
 
-/// Under the banner while the page loads: a block of text, then the cast row's shape (circles and names).
+/// Under the poster while the page loads: the cast row's shape (circles and names).
 struct DetailsSectionsPlaceholder: View {
     @Environment(\.kpMetrics) private var metrics
 
     var body: some View {
         VStack(alignment: .leading, spacing: metrics.sectionGap) {
-            VStack(alignment: .leading, spacing: metrics.stackGap + 4) {
-                KPSkeleton(width: 140, height: metrics.section, radius: 6)
-                ForEach([820, 780, 800, 420, 360, 440] as [CGFloat], id: \.self) { width in
-                    KPSkeleton(width: width, height: 13)
-                }
-            }
-
             VStack(alignment: .leading, spacing: metrics.stackGap) {
                 KPSkeleton(width: 120, height: metrics.section, radius: 6)
                 HStack(alignment: .top, spacing: metrics.compact ? 14 : 16) {
