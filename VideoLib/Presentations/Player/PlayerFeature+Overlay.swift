@@ -40,15 +40,12 @@ extension PlayerFeature {
         )
     }
 
-    /// The pause screen comes 6 s into a pause with nothing touched (2 s after the sleep timer: you've likely dozed
-    /// off). Sent without animation: the view has its own curves.
+    /// The pause screen comes 6 s into a pause with nothing touched. Sent without animation: the view has its own curves.
     func armPauseScreen(_ state: State) -> Effect<Action> {
         guard state.canShowPauseScreen else { return .cancel(id: CancelID.pauseScreen) }
 
-        let delay: Double = state.pauseReason == .sleepTimer ? 2 : 6
-
-        return .run { [delay] send in
-            try await clock.sleep(for: .seconds(delay))
+        return .run { send in
+            try await clock.sleep(for: .seconds(6))
 
             await send(.pauseScreenFired)
         }
@@ -63,19 +60,6 @@ extension PlayerFeature {
         return .merge(showCursor(), setMask(!state.isPictureInPictureActive, &state))
     }
 
-    func resetSleepTimer(_ state: inout State) -> Effect<Action> {
-        updateNextTimer(&state)
-
-        guard let timer = state.timer, timer > 0, state.wantsPlay else { return .cancel(id: CancelID.sleepTimer) }
-
-        return .run { send in
-            try await clock.sleep(for: .seconds(timer))
-
-            await send(.sleepTimerFired)
-        }
-        .cancellable(id: CancelID.sleepTimer, cancelInFlight: true)
-    }
-
     func updateNextTimer(_ state: inout State) {
         let remaining = (state.duration - state.currentTime) / 60
 
@@ -84,7 +68,7 @@ extension PlayerFeature {
             state.isNextDismissed = false
         }
 
-        if remaining > 0, remaining <= 1, Defaults[.autoNextEpisode], state.hasNextEpisode, state.timer != -1, !state.isPictureInPictureActive, !state.isNextDismissed {
+        if remaining > 0, remaining <= 1, Defaults[.autoNextEpisode], state.hasNextEpisode, !state.isPictureInPictureActive, !state.isNextDismissed {
             state.nextTimer = min(remaining, 1.0)
         } else if state.nextTimer != nil {
             state.nextTimer = nil

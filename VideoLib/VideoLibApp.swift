@@ -287,6 +287,10 @@ struct VideoLibApp: App {
             // Pictures too, when they are at the site's own address.
             .requestModifier(AnyModifier { SiteAccess.refusal(to: $0.url) == nil ? $0 : nil }),
         ]
+        // A full screen of posters doesn't open six connections at once.
+        let pictures = URLSessionConfiguration.ephemeral
+        pictures.httpMaximumConnectionsPerHost = SitePace.connections
+        ImageDownloader.default.sessionConfiguration = pictures
 
         // Posters stay in memory for a day (within ~400 MB), not the default 5 minutes: back on Home after an episode,
         // nothing is decoded again while scrolling.

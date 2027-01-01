@@ -42,10 +42,10 @@ struct PlayerPauseScreenView: View {
 
     // MARK: - Dim
 
-    /// Darkest at the left, under the text; the paused frame stays readable on the right. Deeper after the sleep
-    /// timer (the room is likely dark) and with Increase Contrast.
+    /// Darkest at the left, under the text; the paused frame stays readable on the right. Deeper with Increase
+    /// Contrast.
     private var dim: some View {
-        let deep = store.pauseReason == .sleepTimer || contrast == .increased
+        let deep = contrast == .increased
 
         return ZStack {
             Color.black.opacity(deep ? 0.55 : 0.4)

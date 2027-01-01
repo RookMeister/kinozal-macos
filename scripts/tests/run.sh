@@ -19,6 +19,7 @@ CORE=(
   SitePage.swift
   SiteBan.swift
   PremiumRule.swift
+  PaceLine.swift
   DownloadLine.swift
   DownloadPath.swift
   DownloadSearch.swift

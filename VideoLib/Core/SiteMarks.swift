@@ -8,7 +8,7 @@ struct SiteMark: Codable, Equatable, Sendable, Defaults.Serializable {
     let acting: MovieVoiceActing
     let season: MovieSeason?
     let episode: MovieEpisode?
-    /// nil: only that it's being watched (sent as it starts).
+    /// nil: only that it's being watched (from an earlier version).
     var position: Int?
     var total: Int?
     let date: Date

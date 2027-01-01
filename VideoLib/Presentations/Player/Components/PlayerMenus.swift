@@ -56,7 +56,7 @@ struct PlayerSubtitlesMenu: View {
     }
 }
 
-/// The voice-over, the quality, the speed, the sleep timer and the picture.
+/// The voice-over, the quality, the speed and the picture.
 struct PlayerSettingsMenu: View {
     @Environment(StoreOf<PlayerFeature>.self) private var store
 
@@ -96,19 +96,6 @@ struct PlayerSettingsMenu: View {
             PlayerRatePicker()
                 .pickerStyle(.menu)
 
-            Picker("Таймер сна", systemImage: "moon.zzz", selection: Binding {
-                store.timer
-            } set: {
-                store.send(.timerSelected($0))
-            }) {
-                Text(verbatim: "Выключен").tag(nil as Int?)
-
-                ForEach(store.times, id: \.self) { time in
-                    Text(verbatim: time == -1 ? "До конца серии" : time >= 3600 ? "1 час" : "\(time / 60) минут").tag(time as Int?)
-                }
-            }
-            .pickerStyle(.menu)
-
             Picker("Картинка", systemImage: "arrow.up.left.and.arrow.down.right.rectangle", selection: $videoGravity) {
                 ForEach(VideoGravity.allCases) { videoGravity in
                     Text(videoGravity.localizedKey).tag(videoGravity)
@@ -126,8 +113,8 @@ struct PlayerSettingsMenu: View {
         .menuIndicator(.hidden)
         .buttonStyle(KPGlassIconButtonStyle(onPress: store.lockWhilePressed))
         .fixedSize()
-        .help("Озвучка, качество, скорость, таймер сна")
-        .accessibilityLabel(Text(verbatim: "Озвучка, качество, скорость, таймер сна"))
+        .help("Озвучка, качество, скорость, картинка")
+        .accessibilityLabel(Text(verbatim: "Озвучка, качество, скорость, картинка"))
     }
 
     /// «Дубляж  ·  42% · с рекламой»: the share of the viewers and the site's marks, as on the title's page.
