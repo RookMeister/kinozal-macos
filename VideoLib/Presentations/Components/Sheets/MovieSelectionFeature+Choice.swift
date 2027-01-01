@@ -103,7 +103,7 @@ extension MovieSelectionFeature {
     func readPositions(_ acting: MovieVoiceActing) async -> SavedPlaces {
         let last = Viewing.latest(await ViewingLog.played(acting.voiceId))
         let watchedHere = (try? await database.read { db in
-            try LocalWatched.read(db, titleIds: [acting.voiceId])
+            try LocalWatched.read(db, titleId: acting.voiceId)
         }) ?? LocalWatched()
 
         return SavedPlaces(

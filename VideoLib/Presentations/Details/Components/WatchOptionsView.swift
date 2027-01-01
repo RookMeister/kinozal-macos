@@ -22,7 +22,7 @@ struct WatchOptionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: metrics.compact ? 12 : 14) {
             if store.details.map({ $0.series != nil }) ?? loading {
-                let schedule = EpisodeSchedule(store.details?.schedule)
+                let schedule = store.schedule
 
                 // «Сезон 2 ›» over the episodes, as on Apple TV: the title opens the other seasons (one season: just
                 // its title).
