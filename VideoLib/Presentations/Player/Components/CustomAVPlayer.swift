@@ -8,7 +8,8 @@ class CustomAVPlayer: AVPlayer {
     /// nil for a downloaded file, which plays as it is.
     private let loader: PlaylistResourceLoader?
 
-    init?(urls: [URL], subtitles: [MovieSubtitles]) {
+    /// - Parameter start: where the stream will start, by its length: it's then loaded from there at once.
+    init?(urls: [URL], subtitles: [MovieSubtitles], start: @escaping @Sendable (_ duration: Double) async -> Double) {
         if let file = urls.first, file.isFileURL {
             loader = nil
 
@@ -23,7 +24,7 @@ class CustomAVPlayer: AVPlayer {
             return nil
         }
 
-        let loader = PlaylistResourceLoader(urls: urls, subtitles: subtitles)
+        let loader = PlaylistResourceLoader(urls: urls, subtitles: subtitles, start: start)
         self.loader = loader
 
         super.init()
@@ -56,15 +57,17 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
 
     private let urls: [URL]
     private let subtitles: [MovieSubtitles]
+    private let start: @Sendable (_ duration: Double) async -> Double
 
     private var m3u8Data: Data?
     private var playlistDuration: Double = 0.0
 
     let queue = DispatchQueue(label: "resourceLoader")
 
-    init(urls: [URL], subtitles: [MovieSubtitles]) {
+    init(urls: [URL], subtitles: [MovieSubtitles], start: @escaping @Sendable (_ duration: Double) async -> Double) {
         self.urls = urls
         self.subtitles = subtitles
+        self.start = start
     }
 
     func resourceLoader(_: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
@@ -100,7 +103,11 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
                 }
 
                 processPlaylist(string, url)
-                finishRequestWithMainPlaylist(request)
+                let pending = Pending(request: request)
+                Task { [start, playlistDuration] in
+                    let place = await start(playlistDuration)
+                    self.queue.async { self.finishRequestWithMainPlaylist(pending.request, start: place) }
+                }
             }
 
         return true
@@ -159,8 +166,13 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
         return Double(parts[1].dropLast()) ?? 0.0
     }
 
-    private func finishRequestWithMainPlaylist(_ request: AVAssetResourceLoadingRequest) {
-        guard let data = createMainm3u8().data(using: .utf8) else {
+    /// Answered on `queue` alone.
+    private struct Pending: @unchecked Sendable {
+        let request: AVAssetResourceLoadingRequest
+    }
+
+    private func finishRequestWithMainPlaylist(_ request: AVAssetResourceLoadingRequest, start: Double) {
+        guard !request.isCancelled, let data = createMainm3u8(start: start).data(using: .utf8) else {
             return
         }
 
@@ -168,14 +180,18 @@ private final class PlaylistResourceLoader: NSObject, AVAssetResourceLoaderDeleg
         request.finishLoading()
     }
 
-    private func createMainm3u8() -> String {
-        """
+    private func createMainm3u8(start: Double) -> String {
+        // Else the player first loads the beginning, and only then where it goes on from.
+        let startLine = start > 0 ? String(format: "#EXT-X-START:TIME-OFFSET=%.1f,PRECISE=YES", locale: Locale(identifier: "en_US_POSIX"), start) : ""
+
+        return """
         #EXTM3U
         \(subtitles
             .map { "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"\($0.name)\",DEFAULT=NO,AUTOSELECT=NO,FORCED=NO,URI=\"subtitlesm3u8://\($0.lang)\",LANGUAGE=\"\($0.lang.replacingOccurrences(of: "ua", with: "uk"))\""
             }
             .joined(separator: "\n"))
         \(subtitles.isEmpty ? "#EXT-X-STREAM-INF:BANDWIDTH=1280000,CLOSED-CAPTIONS=NONE\nfragmentsm3u8://foo" : "#EXT-X-STREAM-INF:BANDWIDTH=1280000,SUBTITLES=\"subs\",CLOSED-CAPTIONS=NONE\nfragmentsm3u8://foo")
+        \(startLine)
         """
     }
 

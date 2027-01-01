@@ -42,7 +42,7 @@ extension PlayerFeature {
             updateNextTimer(&state)
 
             return .merge(
-                .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] _ in
+                .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode, subtitles = state.subtitles] _ in
                     try? await database.write { db in
                         try SelectPosition
                             .upsert {
@@ -50,7 +50,8 @@ extension PlayerFeature {
                                     id: voiceActing.voiceId,
                                     acting: voiceActing.translatorId,
                                     season: season?.seasonId,
-                                    episode: episode?.episodeId
+                                    episode: episode?.episodeId,
+                                    subtitles: subtitles
                                 )
                             }
                             .execute(db)

@@ -15,9 +15,10 @@ extension PlayerFeature {
         let configuration = PlayerEngine.Configuration(
             urls: urls,
             subtitles: state.movie.subtitles,
+            start: startPlace(state, seek: seek),
             title: state.name,
             album: state.voiceActing.name,
-            artist: state.season.flatMap { season in state.episode.map { "Season \(season.name) Episode \($0.name)" } },
+            artist: state.season.flatMap { season in state.episode.map { "\(HistoryText.numbered(season.name, "сезон")), \(HistoryText.numbered($0.name, "серия"))" } },
             poster: state.poster,
             videoGravity: state.videoGravity,
             ambientLight: state.isAmbientLightVisible,
@@ -27,6 +28,7 @@ extension PlayerFeature {
         )
 
         var effects: [Effect<Action>] = [
+            seek == nil ? awaitStart(state, state.season, state.episode) : .cancel(id: CancelID.awaitedStart),
             .run { [engine] send in
                 let events = await engine.load(configuration)
 
@@ -63,6 +65,35 @@ extension PlayerFeature {
         return setup(&state, seek: seek, isPlaying: state.wantsPlay)
     }
 
+    /// Where it was left, for the seek bar while the stream is on its way.
+    private func awaitStart(_ state: State, _ season: MovieSeason?, _ episode: MovieEpisode?) -> Effect<Action> {
+        .run { [voiceId = state.voiceActing.voiceId, startsOver = state.startsOver, key = Viewing.itemKey(season?.seasonId, episode?.episodeId)] send in
+            let viewing = Viewing.latest(await ViewingLog.played(voiceId))[key]
+            let place = startsOver ? 0 : viewing?.place ?? 0
+
+            // As in `resume`.
+            await send(.startAwaited(AwaitedStart(
+                seconds: place < ViewingRule.leastPlace || place >= ViewingRule.watched ? 0 : place,
+                duration: viewing.flatMap { $0.duration > 0 ? $0.duration : nil }
+            )))
+        }
+        .cancellable(id: CancelID.awaitedStart, cancelInFlight: true)
+    }
+
+    /// Where the stream will start, so that it's loaded from there at once. `startPlayback` has the last word: ±10 s or
+    /// the seek bar may still change it.
+    private func startPlace(_ state: State, seek: Double?) -> @Sendable (_ duration: Double) async -> Double {
+        if let seek { return { _ in seek } }
+        if state.startsOver { return { _ in 0 } }
+
+        return { [voiceId = state.voiceActing.voiceId, key = Viewing.itemKey(state.season?.seasonId, state.episode?.episodeId)] duration in
+            let place = Viewing.latest(await ViewingLog.played(voiceId))[key]?.place ?? 0
+
+            // As in `resume`: in the first seconds, in the credits or watched, from the start.
+            return place < ViewingRule.leastPlace || place > duration - ViewingRule.credits ? 0 : place
+        }
+    }
+
     func startPlayback(_ state: inout State) -> Effect<Action> {
         if let seek = state.pendingSeek {
             place(at: seek, &state)
@@ -89,9 +120,11 @@ extension PlayerFeature {
     /// Seeks first, so the picture doesn't flash the start.
     private func start(at position: Double?, _ state: State) -> Effect<Action> {
         perform { [rate = state.rate, isPlaying = state.wantsPlay] engine in
-            if let position {
+            // The stream may have been loaded from the saved place: the start needs a seek then too.
+            let target = position ?? 0
+            if !engine.isAt(target) {
                 let pauses = engine.pauses
-                let isComplete = await engine.seek(to: position)
+                let isComplete = await engine.seek(to: target)
 
                 // Paused meanwhile: it stays so. Cut short by another jump: that one plays on.
                 guard isComplete, engine.pauses == pauses else { return }
@@ -134,6 +167,7 @@ extension PlayerFeature {
         resetState(&state)
         state.wantsPlay = true
         state.loadingTrack = .init(season: season, episode: episode)
+        let awaited = awaitStart(state, season, episode)
 
         // Downloaded: from the file. The rest from the site, unless there's nothing but the files.
         let file = state.offline?.file(season, episode)
@@ -142,14 +176,14 @@ extension PlayerFeature {
         if file != nil || state.offline?.isOnlyFiles == true {
             let result: Result<MovieVideo, any Error> = file.map { .success($0.movie) } ?? .failure(CocoaError(.fileNoSuchFile))
 
-            return .merge(report, dropVoice, .cancel(id: CancelID.engine), .run { [engine] send in
+            return .merge(report, dropVoice, awaited, .cancel(id: CancelID.engine), .run { [engine] send in
                 await engine.reset()
                 await send(.trackLoaded(season, episode, result))
             }
             .cancellable(id: CancelID.track, cancelInFlight: true))
         }
 
-        return .merge(report, dropVoice, .cancel(id: CancelID.engine), .run { [engine, voiceActing = state.voiceActing, favs = state.favs] send in
+        return .merge(report, dropVoice, awaited, .cancel(id: CancelID.engine), .run { [engine, voiceActing = state.voiceActing, favs = state.favs] send in
             await engine.reset()
 
             let result = await Result { try await movieDetailsRepository.getMovieVideo(voiceActing: voiceActing, season: season, episode: episode, favs: favs) }
@@ -235,6 +269,7 @@ extension PlayerFeature {
         state.isPlaying = false
         state.isPlaced = false
         state.pendingSeek = nil
+        state.awaitedStart = nil
         state.startSkip = 0
         state.loadingTrack = nil
         if !state.isPictureInPictureActive { state.isMaskShow = true }

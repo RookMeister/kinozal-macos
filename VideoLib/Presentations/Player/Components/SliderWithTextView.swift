@@ -11,6 +11,8 @@ struct SliderWithTextView<T: BinaryFloatingPoint>: View {
     let emptyColor: Color
     let height: Double
     let thumbnails: WebVTT?
+    /// Not until the time is known.
+    let showsTime: Bool
     let onEditingChanged: (Bool) -> Void
 
     @State private var localRealProgress: T = 0
@@ -30,6 +32,7 @@ struct SliderWithTextView<T: BinaryFloatingPoint>: View {
         emptyColor: Color,
         height: Double,
         thumbnails: WebVTT?,
+        showsTime: Bool = true,
         onEditingChanged: @escaping (Bool) -> Void = { _ in },
     ) {
         _value = value
@@ -40,6 +43,7 @@ struct SliderWithTextView<T: BinaryFloatingPoint>: View {
         self.emptyColor = emptyColor
         self.height = height
         self.thumbnails = thumbnails
+        self.showsTime = showsTime
         self.onEditingChanged = onEditingChanged
     }
 
@@ -149,6 +153,7 @@ struct SliderWithTextView<T: BinaryFloatingPoint>: View {
                 }
                 .font(KP.font(12, .semibold).monospacedDigit())
                 .foregroundColor(isActive ? KP.fg : KP.fg70)
+                .opacity(showsTime ? 1 : 0)
             }
         }
         .frame(maxWidth: .infinity)
@@ -160,12 +165,16 @@ struct SliderWithTextView<T: BinaryFloatingPoint>: View {
             localRealProgress = getPrgPercentage(value)
             progressDuration = inRange.upperBound * localRealProgress
         }
-        .onChange(of: value) {
-            if !isActive {
-                localRealProgress = getPrgPercentage(value)
-                progressDuration = inRange.upperBound * localRealProgress
-            }
-        }
+        .onChange(of: value) { follow() }
+        // The length comes in after the place: the bar would stay empty until it plays.
+        .onChange(of: inRange) { follow() }
+    }
+
+    private func follow() {
+        guard !isActive else { return }
+
+        localRealProgress = getPrgPercentage(value)
+        progressDuration = inRange.upperBound * localRealProgress
     }
 
     private func getPrgPercentage(_ value: T) -> T {
