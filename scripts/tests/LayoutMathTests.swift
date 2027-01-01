@@ -1128,6 +1128,10 @@ expect((0 ..< 3).map { _ in paceLine.wait(gap: 0.5, now: 10) }, [0, 0.5, 1], "pa
 expect(paceLine.wait(gap: 0.5, now: 20), 0, "pace: at once after a while")
 var quietLine = PaceLine()
 expect([quietLine.wait(gap: 2, now: 10, isAfterNow: true), quietLine.wait(gap: 3, now: 10, isAfterNow: true)], [2, 5], "pace: in the background, a gap before the first too")
+expect(Relaunch.isRecent(today.addingTimeInterval(-60), for: Relaunch.shelf, now: today), true, "relaunch: a minute ago")
+expect(Relaunch.isRecent(today.addingTimeInterval(-3600), for: Relaunch.shelf, now: today), false, "relaunch: an hour ago")
+expect(Relaunch.isRecent(today.addingTimeInterval(60), for: Relaunch.shelf, now: today), false, "relaunch: the clock was set back")
+expect(Relaunch.isRecent(nil, for: Relaunch.shelf, now: today), false, "relaunch: never")
 
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)

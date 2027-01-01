@@ -53,7 +53,7 @@ struct HomeView: View {
                     .transition(.opacity)
                 }
 
-                if let categories = store.categories.data {
+                if let categories = store.rows {
                     ForEach(categories) { category in
                         KPRow(title: category.title, items: category.movies, seeAll: {
                             store.send(.delegate(.push(.category(category.category, category.movies))))
@@ -72,7 +72,7 @@ struct HomeView: View {
                                 .frame(height: 500)
                                 .onScrollVisibilityChange(threshold: 0.01) { endIsNear = $0 }
                         }
-                        .onChange(of: endIsNear && store.paginationState == .idle, initial: true) { _, wantsMore in
+                        .onChange(of: endIsNear && store.paginationState == .idle && store.categories.data != nil, initial: true) { _, wantsMore in
                             if wantsMore { store.send(.loadMore()) }
                         }
                 }

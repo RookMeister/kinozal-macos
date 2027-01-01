@@ -12,3 +12,15 @@ struct PaceLine: Equatable, Sendable {
         return turn - now
     }
 }
+
+/// What was asked of the site a moment before the app was closed isn't asked again when it's opened.
+enum Relaunch {
+    /// Home's first shelf.
+    static let shelf: TimeInterval = 30 * 60
+
+    /// One from the future: the clock was set back since.
+    static func isRecent(_ came: Date?, for lifetime: TimeInterval, now: Date) -> Bool {
+        guard let came else { return false }
+        return came <= now && now.timeIntervalSince(came) < lifetime
+    }
+}
