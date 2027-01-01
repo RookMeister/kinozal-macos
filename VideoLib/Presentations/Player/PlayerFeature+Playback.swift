@@ -28,6 +28,7 @@ extension PlayerFeature {
         )
 
         var effects: [Effect<Action>] = [
+            seek == nil ? awaitStart(state, state.season, state.episode) : .cancel(id: CancelID.awaitedStart),
             .run { [engine] send in
                 let events = await engine.load(configuration)
 
@@ -62,6 +63,21 @@ extension PlayerFeature {
         if let seek { state.currentTime = seek }
 
         return setup(&state, seek: seek, isPlaying: state.wantsPlay)
+    }
+
+    /// Where it was left, for the seek bar while the stream is on its way.
+    private func awaitStart(_ state: State, _ season: MovieSeason?, _ episode: MovieEpisode?) -> Effect<Action> {
+        .run { [voiceId = state.voiceActing.voiceId, startsOver = state.startsOver, key = Viewing.itemKey(season?.seasonId, episode?.episodeId)] send in
+            let viewing = Viewing.latest(await ViewingLog.played(voiceId))[key]
+            let place = startsOver ? 0 : viewing?.place ?? 0
+
+            // As in `resume`.
+            await send(.startAwaited(AwaitedStart(
+                seconds: place < ViewingRule.leastPlace || place >= ViewingRule.watched ? 0 : place,
+                duration: viewing.flatMap { $0.duration > 0 ? $0.duration : nil }
+            )))
+        }
+        .cancellable(id: CancelID.awaitedStart, cancelInFlight: true)
     }
 
     /// Where the stream will start, so that it's loaded from there at once. `startPlayback` has the last word: ±10 s or
@@ -151,6 +167,7 @@ extension PlayerFeature {
         resetState(&state)
         state.wantsPlay = true
         state.loadingTrack = .init(season: season, episode: episode)
+        let awaited = awaitStart(state, season, episode)
 
         // Downloaded: from the file. The rest from the site, unless there's nothing but the files.
         let file = state.offline?.file(season, episode)
@@ -159,14 +176,14 @@ extension PlayerFeature {
         if file != nil || state.offline?.isOnlyFiles == true {
             let result: Result<MovieVideo, any Error> = file.map { .success($0.movie) } ?? .failure(CocoaError(.fileNoSuchFile))
 
-            return .merge(report, dropVoice, .cancel(id: CancelID.engine), .run { [engine] send in
+            return .merge(report, dropVoice, awaited, .cancel(id: CancelID.engine), .run { [engine] send in
                 await engine.reset()
                 await send(.trackLoaded(season, episode, result))
             }
             .cancellable(id: CancelID.track, cancelInFlight: true))
         }
 
-        return .merge(report, dropVoice, .cancel(id: CancelID.engine), .run { [engine, voiceActing = state.voiceActing, favs = state.favs] send in
+        return .merge(report, dropVoice, awaited, .cancel(id: CancelID.engine), .run { [engine, voiceActing = state.voiceActing, favs = state.favs] send in
             await engine.reset()
 
             let result = await Result { try await movieDetailsRepository.getMovieVideo(voiceActing: voiceActing, season: season, episode: episode, favs: favs) }
@@ -252,6 +269,7 @@ extension PlayerFeature {
         state.isPlaying = false
         state.isPlaced = false
         state.pendingSeek = nil
+        state.awaitedStart = nil
         state.startSkip = 0
         state.loadingTrack = nil
         if !state.isPictureInPictureActive { state.isMaskShow = true }

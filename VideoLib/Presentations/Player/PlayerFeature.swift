@@ -4,6 +4,12 @@ import Defaults
 import SQLiteData
 import SwiftUI
 
+/// Where the stream is going to start, and how long it was last time.
+struct AwaitedStart: Equatable, Sendable {
+    let seconds: Double
+    let duration: Double?
+}
+
 @Reducer
 struct PlayerFeature {
     @ObservableState
@@ -101,6 +107,17 @@ struct PlayerFeature {
         var isPlaced = false
         /// ±10 s pressed before that: added to the saved place once it's read.
         var startSkip = 0.0
+        /// Read from the journal while the stream loads: the seek bar shows it until the start is settled, not 00:00.
+        var awaitedStart: AwaitedStart?
+        /// For the seek bar; nil while it isn't known yet where it starts.
+        var shownTime: Double? {
+            if isPlaced { return currentTime }
+            return pendingSeek ?? awaitedStart.map { max($0.seconds + startSkip, 0) }
+        }
+
+        /// For the seek bar: last time's length until the stream tells its own.
+        var shownDuration: Double { knownDuration ?? awaitedStart?.duration ?? duration }
+
         /// The episode whose stream is being fetched: the buttons go on from it.
         var loadingTrack: Track?
         /// A voice-over chosen meanwhile: it follows once the episode is here.
@@ -333,6 +350,7 @@ struct PlayerFeature {
         case subtitleFilesFound([SubtitleFile])
         case subtitleCuesLoaded(SubtitleCues?)
         case playbackPositionLoaded(Double?)
+        case startAwaited(AwaitedStart)
         /// The stream's length never came (a few seconds after the saved position): it resumes without it.
         case durationWaitExpired
         case defaultsChanged(DefaultsChange)
@@ -404,6 +422,7 @@ struct PlayerFeature {
         case voice
         /// The wait for the stream's length before resuming.
         case resume
+        case awaitedStart
         /// One report in flight per episode: a newer one replaces it.
         case report(String)
     }
@@ -465,6 +484,7 @@ struct PlayerFeature {
                     .cancel(id: CancelID.pauseScreen),
                     .cancel(id: CancelID.voice),
                     .cancel(id: CancelID.resume),
+                    .cancel(id: CancelID.awaitedStart),
                     perform { $0.reset() }
                 )
 
@@ -525,6 +545,11 @@ struct PlayerFeature {
                 }
 
                 return resume(from: position, &state)
+
+            case let .startAwaited(start):
+                state.awaitedStart = start
+
+                return .none
 
             case .durationWaitExpired:
                 guard let saved = state.pendingResume else { return .none }
