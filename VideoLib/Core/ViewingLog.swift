@@ -186,6 +186,7 @@ enum ViewingLog {
         let names = Defaults[.actingNames]
         try? await database.write { db in
             guard try SiteAccount.active(db) == account else { return }
+            let ahead = WatchLibrary.ahead()
             var known: Set<[String]> = []
             var lastHere: [String: Date] = [:]
             var unnamed: [String: Viewing] = [:]
@@ -216,7 +217,7 @@ enum ViewingLog {
                 let (season, episode) = (place.map { "\($0.season)" } ?? "", place.map { "\($0.episode)" } ?? "")
                 guard known.insert([titleId, season, episode]).inserted else { continue }
                 // Watched elsewhere later the same day: after what was watched here.
-                let after = lastHere[titleId].flatMap { $0 > day && Calendar.current.isDate($0, inSameDayAs: day) && !WatchLibrary.isAhead(titleId) ? $0 : nil }
+                let after = lastHere[titleId].flatMap { $0 > day && Calendar.current.isDate($0, inSameDayAs: day) && !ahead.contains(titleId) ? $0 : nil }
                 try save(Viewing(
                     id: UUID().uuidString, titleId: titleId, path: movie.watchLaterId, name: movie.name, poster: movie.cover,
                     acting: "", voice: movie.voice ?? "", season: season, episode: episode, startedAt: nil, endedAt: after.map { $0.timeIntervalSince1970 + 1 } ?? day.timeIntervalSince1970,

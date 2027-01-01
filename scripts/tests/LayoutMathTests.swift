@@ -78,6 +78,11 @@ expect(try? JSONDecoder().decode(SeasonAiring.self, from: Data(#"{"season":2,"ep
 // «N сезон M серия».
 expect(EpisodePlace("1 сезон 7 серия (Дубляж)"), EpisodePlace(season: 1, episode: 7), "a card's line")
 expect(EpisodePlace("Дубляж"), nil, "a film's line")
+expect(EpisodePlace("2020: 12СЕЗОН\u{A0} 105Серия"), EpisodePlace(season: 12, episode: 105), "another number before, any case and spaces")
+expect(EpisodePlace("2 сезон"), nil, "no episode")
+expect(EpisodePlace("2 сезон 5 эпизод"), nil, "another word")
+expect(EpisodePlace(""), nil, "an empty line")
+expect(EpisodePlace(season: "1", episode: "Спецвыпуск"), nil, "no number in one of them")
 expect(EpisodePlace(season: "(2 сезон)", episode: "05 серия"), EpisodePlace(season: 2, episode: 5), "a text for each")
 expect(EpisodePlace(season: 1, episode: 12) < EpisodePlace(season: 2, episode: 1), true, "a later season comes after")
 expect(EpisodePlace(season: 2, episode: 3) < EpisodePlace(season: 2, episode: 10), true, "by number, not by letters")
@@ -110,6 +115,10 @@ let dates = utc
 let december = ReleaseDay.parse("12 декабря 2026 года", calendar: dates)!
 expect(dates.dateComponents([.year, .month, .day], from: december), DateComponents(year: 2026, month: 12, day: 12), "the site's date")
 expect(ReleaseDay.parse("2026", calendar: dates), nil, "only a year")
+expect(ReleaseDay.parse("Выйдет 12  Декабря 2026г.", calendar: dates), december, "a day inside a line")
+expect(ReleaseDay.parse("декабря 2026", calendar: dates), nil, "no day")
+expect(ReleaseDay.parse("12 брюмера 2026", calendar: dates), nil, "not a month")
+expect(ReleaseDay.parse("", calendar: dates), nil, "no date")
 func later(_ days: Int) -> Date { dates.date(byAdding: .day, value: days, to: december)! }
 expect([0, 1, 4, 24].map { ReleaseDay.title(later($0), now: december, calendar: dates) }, ["Сегодня", "Завтра", "Среда, 16 декабря", "5 января 2027"], "days in words")
 expect([0, 1, 2, 5, 11, 21].map { ReleaseDay.countdown(later($0), now: december, calendar: dates) }, [nil, nil, "через 2 дня", "через 5 дней", "через 11 дней", "через 21 день"], "days left")

@@ -10,6 +10,8 @@ struct MovieSelectionFeature {
         let id: String
 
         var details: MovieDetailed?
+        /// Its release schedule, read once: a long series has hundreds of lines.
+        var schedule = EpisodeSchedule(nil)
         var seasons: [MovieSeason]?
         var selectedActing: MovieVoiceActing?
         var selectedSeason: MovieSeason?
@@ -208,6 +210,7 @@ struct MovieSelectionFeature {
 
             case let .detailsLoaded(.success((details, selectPosition, lastStop))):
                 state.details = details
+                state.schedule = EpisodeSchedule(details.schedule)
                 state.preloaded = nil
                 state.selectPosition = selectPosition
                 state.lastStop = lastStop

@@ -454,7 +454,7 @@ struct PlayerFeature {
                     },
                     .run { [voiceId = state.voiceActing.voiceId] send in
                         let watched = (try? await database.read { db in
-                            try LocalWatched.read(db, titleIds: [voiceId])
+                            try LocalWatched.read(db, titleId: voiceId)
                         }) ?? LocalWatched()
 
                         await send(.watchedHereLoaded(watched))

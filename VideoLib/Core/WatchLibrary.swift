@@ -30,9 +30,10 @@ enum WatchLibrary {
     static let onlyHere = "journal"
     private static let mostTries = 3
 
-    /// This Mac knows better than the kept list: a place of the title is on its way to the site, or got there since.
-    static func isAhead(_ id: String) -> Bool {
-        Defaults[.sentMarks][id] != nil || Defaults[.waitingSiteMarks].contains { $0.acting.voiceId == id }
+    /// The titles this Mac knows better than the kept list: a place of theirs is on its way to the site, or got there
+    /// since. Read from the settings each time: once for a whole list, not for each of its titles.
+    static func ahead() -> Set<String> {
+        Set(Defaults[.sentMarks].keys).union(Defaults[.waitingSiteMarks].map(\.acting.voiceId))
     }
 
     /// The site's list has just come (`asked`: when it was asked for): kept, and the journal takes from it what it
@@ -51,17 +52,19 @@ enum WatchLibrary {
 
         let ids = Set(list.compactMap(\.watchLaterId.id))
         let before = Defaults[.siteList]
+        let ahead = ahead()
         // Taken off there (on the TV, say): off here. The journal keeps it, and back in the list it's back here.
-        for id in before.compactMap(\.watchLaterId.id) where !ids.contains(id) && !isAhead(id) { remove(id, now: now) }
+        for id in before.compactMap(\.watchLaterId.id) where !ids.contains(id) && !ahead.contains(id) { remove(id, now: now) }
         Defaults[.removedTitles] = Defaults[.removedTitles].filter { !ids.contains($0.key) }
 
         // «Просмотрен» taken back there.
         let ticked = Set(before.filter(\.watched).compactMap(\.watchLaterId.id))
+        let unticked = Defaults[.untickedFilms]
         for movie in list where !movie.isSeries {
             guard let id = movie.watchLaterId.id else { continue }
             if movie.watched {
-                if Defaults[.untickedFilms][id] != nil { Defaults[.untickedFilms][id] = nil }
-            } else if ticked.contains(id), Defaults[.waitingTicks][id] == nil, !isAhead(id) {
+                if unticked[id] != nil { Defaults[.untickedFilms][id] = nil }
+            } else if ticked.contains(id), Defaults[.waitingTicks][id] == nil, !ahead.contains(id) {
                 Defaults[.untickedFilms][id] = asked.timeIntervalSince1970
                 ViewingLog.forgetPlaces(id, now: now)
             }
@@ -80,7 +83,7 @@ enum WatchLibrary {
         let isLoggedIn = Defaults[.isLoggedIn]
         let list = merged(
             site: isLoggedIn ? Defaults[.siteList] : [], viewings: viewings, ticks: isLoggedIn ? Defaults[.waitingTicks] : [:], removed: Defaults[.removedTitles],
-            unticked: Defaults[.untickedFilms], isAhead: isAhead, now: now
+            unticked: Defaults[.untickedFilms], ahead: ahead(), now: now
         )
         TitleMark.save(list, now: now)
         return list
@@ -88,11 +91,11 @@ enum WatchLibrary {
 
     private static func merged(
         site: [MovieWatchLater], viewings: [Viewing], ticks: [String: Bool], removed: [String: Double],
-        unticked: [String: Double], isAhead: (String) -> Bool, now: Date
+        unticked: [String: Double], ahead: Set<String>, now: Date
     ) -> [MovieWatchLater] {
         let own = Dictionary(grouping: viewings.filter { $0.source != .site && $0.source != .place }, by: \.titleId)
         func line(_ card: MovieWatchLater?, _ id: String) -> (movie: MovieWatchLater, at: Double) {
-            self.line(card, own: own[id] ?? [], tick: ticks[id], unticked: unticked[id] ?? 0, isAhead: isAhead(id), now: now)
+            self.line(card, own: own[id] ?? [], tick: ticks[id], unticked: unticked[id] ?? 0, isAhead: ahead.contains(id), now: now)
         }
         var lines: [(movie: MovieWatchLater, at: Double)] = []
         var seen: Set<String> = []

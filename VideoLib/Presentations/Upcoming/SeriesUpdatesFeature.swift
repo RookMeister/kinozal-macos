@@ -19,10 +19,12 @@ struct SeriesUpdatesFeature {
         var watchingIds: Set<String> = []
         /// Watched on this Mac (see `LocalWatched`).
         var watchedHere = LocalWatched()
+        /// Read with it, not for each line of the feed.
+        var actingNames = Defaults[.actingNames]
 
         /// Ticked and dimmed: this very release (the episode in this voice-over) is watched, by the one rule.
         func isWatched(_ item: SeriesUpdateItem) -> Bool {
-            watchedHere.isWatched(item.seriesId.id, item.place, voice: .name(item.chosenVoiceActing))
+            watchedHere.isWatched(item.seriesId.id, item.place, voice: .name(item.chosenVoiceActing), names: actingNames)
         }
 
         func isMine(_ item: SeriesUpdateItem) -> Bool {
@@ -61,6 +63,7 @@ struct SeriesUpdatesFeature {
 
             case let .watchedHereLoaded(watched):
                 state.watchedHere = watched
+                state.actingNames = Defaults[.actingNames]
 
                 return .none
 

@@ -24,11 +24,11 @@ extension LocalWatched {
         if names != Defaults[.actingNames] { Defaults[.actingNames] = names }
     }
 
-    /// `titleIds`: only these titles (all, when nil).
-    static func read(_ db: Database, titleIds: Set<String>? = nil) throws -> LocalWatched {
+    /// `titleId`: only this title (all, when nil).
+    static func read(_ db: Database, titleId: String? = nil) throws -> LocalWatched {
         let forgotten = Defaults[.placesForgottenAt]
-        let viewings = try Viewing.fetchAll(db).filter { (!$0.isDeleted || $0.isUntick) && titleIds?.contains($0.titleId) ?? true }
-        return from(viewings.map { Line($0, forgotten: forgotten) })
+        let viewings = if let titleId { try Viewing.where { $0.titleId.eq(titleId) }.fetchAll(db) } else { try Viewing.fetchAll(db) }
+        return from(viewings.filter { !$0.isDeleted || $0.isUntick }.map { Line($0, forgotten: forgotten) })
     }
 }
 

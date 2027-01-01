@@ -135,11 +135,17 @@ enum ReleaseDay {
 
     /// «26 ноября 2025» → that day; nil for anything else.
     static func parse(_ text: String, calendar: Calendar = .current) -> Date? {
-        guard let match = text.firstMatch(of: #/(\d{1,2})\s+([а-яё]+)\s+(\d{4})/#.ignoresCase()),
-              let month = months.firstIndex(of: match.2.lowercased()),
-              let day = Int(match.1), let year = Int(match.3)
-        else { return nil }
-        return calendar.date(from: DateComponents(year: year, month: month + 1, day: day))
+        // By hand, as in `EpisodePlace`: a schedule has hundreds of them.
+        let words = text.split(whereSeparator: \.isWhitespace)
+        for index in words.indices.dropLast(2) {
+            let (day, year) = (words[index].suffix(2), words[index + 2].prefix(4))
+            guard let month = months.firstIndex(of: words[index + 1].lowercased()),
+                  let day = Int(day.allSatisfy(\.isDigit) ? day : day.suffix(1)),
+                  year.count == 4, year.allSatisfy(\.isDigit), let year = Int(year)
+            else { continue }
+            return calendar.date(from: DateComponents(year: year, month: month + 1, day: day))
+        }
+        return nil
     }
 
     /// «Сегодня», «Завтра», «Среда, 16 декабря», «5 января 2027» in another year.

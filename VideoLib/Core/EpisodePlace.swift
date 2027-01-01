@@ -11,12 +11,22 @@ struct EpisodePlace: Hashable, Comparable, Sendable {
         self.episode = episode
     }
 
+    // Read by hand, not by a regular expression: the library and a title's page read hundreds of these in a row, on the
+    // main thread.
+
     /// From a line with both in it: «1 сезон 7 серия (Дубляж)».
     init?(_ text: String) {
-        guard let match = text.firstMatch(of: #/(\d+)\s*сезон\s*(\d+)\s*серия/#.ignoresCase()),
-              let season = Int(match.1), let episode = Int(match.2)
-        else { return nil }
-        self.init(season: season, episode: episode)
+        var rest = text[...]
+        while let start = rest.firstIndex(where: \.isDigit) {
+            rest = rest[start...]
+            var line = rest
+            if let season = Self.takeNumber(&line), Self.takeWord("сезон", &line), let episode = Self.takeNumber(&line), Self.takeWord("серия", &line) {
+                self.init(season: season, episode: episode)
+                return
+            }
+            rest = rest.drop(while: \.isDigit)
+        }
+        return nil
     }
 
     /// From a text for each: «(2 сезон)», «5 серия»; the first number of each counts.
@@ -30,6 +40,26 @@ struct EpisodePlace: Hashable, Comparable, Sendable {
     }
 
     private static func firstNumber(_ text: String) -> Int? {
-        text.firstMatch(of: #/\d+/#).flatMap { Int($0.output) }
+        Int(text.drop { !$0.isDigit }.prefix(while: \.isDigit))
     }
+
+    /// The number the line begins with, and the spaces after it.
+    private static func takeNumber(_ line: inout Substring) -> Int? {
+        let digits = line.prefix(while: \.isDigit)
+        line = line[digits.endIndex...].drop(while: \.isWhitespace)
+        return Int(digits)
+    }
+
+    /// The same with a word, whatever its case.
+    private static func takeWord(_ word: String, _ line: inout Substring) -> Bool {
+        let start = line.prefix(word.count)
+        guard start.lowercased() == word else { return false }
+        line = line[start.endIndex...].drop(while: \.isWhitespace)
+        return true
+    }
+}
+
+extension Character {
+    /// 0–9.
+    var isDigit: Bool { isASCII && isNumber }
 }

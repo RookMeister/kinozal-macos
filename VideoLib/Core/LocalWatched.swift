@@ -28,15 +28,16 @@ struct LocalWatched: Equatable, Sendable {
     /// end or marked here, or one after it played here (unless its tick was taken off), in that voice-over. Where this
     /// Mac doesn't know the names of the voice-overs it played the title in (played before they were kept), a name matches
     /// any.
-    /// `names`: the voice-overs' names by their number.
-    func isWatched(_ titleId: String?, _ place: EpisodePlace?, voice: WatchVoice, names: [String: String]) -> Bool {
+    /// `names`: the voice-overs' names by their number; read only when asked about one of them.
+    func isWatched(_ titleId: String?, _ place: EpisodePlace?, voice: WatchVoice, names: @autoclosure () -> [String: String]) -> Bool {
         guard let titleId, let place else { return false }
-        let nameKey: (Mark) -> String? = { $0.acting.isEmpty ? Self.voiceKey($0.voice) : names[$0.acting].map(Self.voiceKey) }
         let inVoice: (Mark) -> Bool
         switch voice {
         case .any:
             inVoice = { _ in true }
         case let .name(name):
+            let names = names()
+            let nameKey: (Mark) -> String? = { $0.acting.isEmpty ? Self.voiceKey($0.voice) : names[$0.acting].map(Self.voiceKey) }
             let marks = (episodes[titleId] ?? []).union(lastPlayed[titleId].map { [$0] } ?? [])
             let key = Self.voiceKey(name)
             inVoice = marks.contains(where: { nameKey($0) != nil })

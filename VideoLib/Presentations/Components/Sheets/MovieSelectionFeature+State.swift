@@ -85,7 +85,7 @@ extension MovieSelectionFeature.State {
               let season = seasons?.last(where: { !$0.episodes.isEmpty }), let episode = season.episodes.last,
               isWatched(season, episode)
         else { return nil }
-        return NextEpisodeNote(after: EpisodePlace(season: season.seasonId, episode: episode.episodeId), schedule: EpisodeSchedule(details.schedule).days, now: .now)
+        return NextEpisodeNote(after: EpisodePlace(season: season.seasonId, episode: episode.episodeId), schedule: schedule.days, now: .now)
     }
 
     /// КиноЗал: the page's watched button — the title's tick on the site where it has one, else what's watched here:
