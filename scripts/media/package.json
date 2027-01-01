@@ -1,0 +1,7 @@
+{
+  "name": "kinozal-media",
+  "private": true,
+  "description": "Рисует картинки для README и сайта: docs/media",
+  "scripts": { "draw": "node render.js" },
+  "dependencies": { "@fontsource-variable/inter": "5.2.8" }
+}
