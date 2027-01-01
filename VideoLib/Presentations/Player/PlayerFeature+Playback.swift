@@ -15,9 +15,10 @@ extension PlayerFeature {
         let configuration = PlayerEngine.Configuration(
             urls: urls,
             subtitles: state.movie.subtitles,
+            start: startPlace(state, seek: seek),
             title: state.name,
             album: state.voiceActing.name,
-            artist: state.season.flatMap { season in state.episode.map { "Season \(season.name) Episode \($0.name)" } },
+            artist: state.season.flatMap { season in state.episode.map { "\(HistoryText.numbered(season.name, "сезон")), \(HistoryText.numbered($0.name, "серия"))" } },
             poster: state.poster,
             videoGravity: state.videoGravity,
             ambientLight: state.isAmbientLightVisible,
@@ -63,6 +64,20 @@ extension PlayerFeature {
         return setup(&state, seek: seek, isPlaying: state.wantsPlay)
     }
 
+    /// Where the stream will start, so that it's loaded from there at once. `startPlayback` has the last word: ±10 s or
+    /// the seek bar may still change it.
+    private func startPlace(_ state: State, seek: Double?) -> @Sendable (_ duration: Double) async -> Double {
+        if let seek { return { _ in seek } }
+        if state.startsOver { return { _ in 0 } }
+
+        return { [voiceId = state.voiceActing.voiceId, key = Viewing.itemKey(state.season?.seasonId, state.episode?.episodeId)] duration in
+            let place = Viewing.latest(await ViewingLog.played(voiceId))[key]?.place ?? 0
+
+            // As in `resume`: in the first seconds, in the credits or watched, from the start.
+            return place < ViewingRule.leastPlace || place > duration - ViewingRule.credits ? 0 : place
+        }
+    }
+
     func startPlayback(_ state: inout State) -> Effect<Action> {
         if let seek = state.pendingSeek {
             place(at: seek, &state)
@@ -89,9 +104,11 @@ extension PlayerFeature {
     /// Seeks first, so the picture doesn't flash the start.
     private func start(at position: Double?, _ state: State) -> Effect<Action> {
         perform { [rate = state.rate, isPlaying = state.wantsPlay] engine in
-            if let position {
+            // The stream may have been loaded from the saved place: the start needs a seek then too.
+            let target = position ?? 0
+            if !engine.isAt(target) {
                 let pauses = engine.pauses
-                let isComplete = await engine.seek(to: position)
+                let isComplete = await engine.seek(to: target)
 
                 // Paused meanwhile: it stays so. Cut short by another jump: that one plays on.
                 guard isComplete, engine.pauses == pauses else { return }

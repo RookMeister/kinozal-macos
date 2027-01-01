@@ -41,7 +41,7 @@ extension PlayerFeature {
             updateNextTimer(&state)
 
             return .merge(
-                .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode] _ in
+                .run { [voiceActing = state.voiceActing, season = state.season, episode = state.episode, subtitles = state.subtitles] _ in
                     // Not waited for: with no connection it would hold up what follows.
                     Task { await SiteMarks.shared.report(SiteMark(acting: voiceActing, season: season, episode: episode)) }
 
@@ -52,7 +52,8 @@ extension PlayerFeature {
                                     id: voiceActing.voiceId,
                                     acting: voiceActing.translatorId,
                                     season: season?.seasonId,
-                                    episode: episode?.episodeId
+                                    episode: episode?.episodeId,
+                                    subtitles: subtitles
                                 )
                             }
                             .execute(db)

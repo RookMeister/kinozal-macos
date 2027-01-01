@@ -49,6 +49,8 @@ final class PlayerEngine {
     struct Configuration: Sendable {
         let urls: [URL]
         let subtitles: [MovieSubtitles]
+        /// Where the stream will start, by its length.
+        let start: @Sendable (_ duration: Double) async -> Double
         let title: String
         let album: String
         let artist: String?
@@ -97,7 +99,7 @@ final class PlayerEngine {
 
         let (stream, continuation) = AsyncStream.makeStream(of: PlayerEvent.self)
 
-        guard let player = CustomAVPlayer(urls: configuration.urls, subtitles: configuration.subtitles),
+        guard let player = CustomAVPlayer(urls: configuration.urls, subtitles: configuration.subtitles, start: configuration.start),
               let currentItem = player.currentItem
         else {
             continuation.finish()
@@ -298,6 +300,13 @@ final class PlayerEngine {
     func pause() {
         pauses += 1
         player?.pause()
+    }
+
+    /// Already there: a seek would only load it again.
+    func isAt(_ seconds: Double) -> Bool {
+        guard let player else { return false }
+
+        return abs(player.currentTime().seconds - seconds) <= 1
     }
 
     func seek(to seconds: Double) async -> Bool {

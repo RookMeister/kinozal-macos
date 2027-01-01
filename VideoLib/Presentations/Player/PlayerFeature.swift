@@ -59,6 +59,8 @@ struct PlayerFeature {
         var error: EquatableError?
         var subtitles: String?
         var subtitlesOptions: [SubtitleOption] = []
+        /// The ones on here: what was chosen is remembered for the title, but this episode or voice-over may not have them.
+        var shownSubtitles: String? { subtitlesOptions.first { $0.tag == subtitles }?.tag }
         var thumbnails: WebVTT?
         var routesDetected = false
         var isPictureInPictureActive = false

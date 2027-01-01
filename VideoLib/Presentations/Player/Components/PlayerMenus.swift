@@ -11,7 +11,7 @@ struct PlayerSubtitlesPicker: View {
 
     var body: some View {
         Picker("Субтитры", selection: Binding {
-            store.subtitles
+            store.shownSubtitles
         } set: { subtitles in
             store.send(.subtitlesSelected(subtitles))
         }) {
@@ -45,7 +45,7 @@ struct PlayerSubtitlesMenu: View {
             PlayerSubtitlesPicker(store: store)
                 .pickerStyle(.inline)
         } label: {
-            Image(systemName: store.subtitles == nil ? "captions.bubble" : "captions.bubble.fill")
+            Image(systemName: store.shownSubtitles == nil ? "captions.bubble" : "captions.bubble.fill")
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
