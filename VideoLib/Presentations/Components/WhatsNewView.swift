@@ -185,7 +185,6 @@ private struct WhatsNewPicture: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(KP.surfaceHigh.opacity(0.9), in: .capsule)
-                    .overlay(Capsule().stroke(KP.line, lineWidth: 1))
                     .offset(place)
             }
         }
