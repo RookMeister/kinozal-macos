@@ -4,7 +4,9 @@ import SwiftUI
 import AppKit
 
 /// КиноЗал's look, after the Apple TV app: the system font, the system accent for the main action, light or dark with
-/// the system. The colours below follow the appearance they're drawn in (a banner forces dark over its picture).
+/// the system. The palette is Kinopoisk's (kinopoisk.ru/special/branding): orange #FF5500 for what matters, white and
+/// black for the rest, black behind everything in the dark. The colours below follow the appearance they're drawn in
+/// (a banner forces dark over its picture).
 enum KP {
     /// A colour that is `light` in a light appearance and `dark` in a dark one.
     static func adaptive(light: NSColor, dark: NSColor) -> Color {
@@ -17,23 +19,23 @@ enum KP {
         NSColor(white: white, alpha: alpha)
     }
 
-    static let bg = adaptive(light: .white, dark: NSColor(red: 22 / 255, green: 22 / 255, blue: 24 / 255, alpha: 1))
-    static let fg = adaptive(light: gray(0.1), dark: NSColor(red: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 1))
+    static let bg = adaptive(light: .white, dark: gray(0))
+    static let fg = adaptive(light: gray(0), dark: gray(1))
     static let fg80 = fg.opacity(0.8)
     static let fg70 = fg.opacity(0.7)
     /// The two quiet greys, for captions and notes: at least 4.5:1 on `bg` and `surface`, in both appearances (their
     /// numbers were the opacity before that).
-    static let fg55 = adaptive(light: gray(0.1, 0.68), dark: NSColor(red: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 0.6))
-    static let fg38 = adaptive(light: gray(0.1, 0.61), dark: NSColor(red: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 0.48))
+    static let fg55 = adaptive(light: gray(0, 0.68), dark: gray(1, 0.6))
+    static let fg38 = adaptive(light: gray(0, 0.61), dark: gray(1, 0.48))
     /// Text on a `fg` fill (a chosen pill): the other end of the scale.
-    static let ink = adaptive(light: .white, dark: NSColor(red: 17 / 255, green: 17 / 255, blue: 19 / 255, alpha: 1))
-    static let surface = adaptive(light: gray(0.955), dark: NSColor(red: 30 / 255, green: 30 / 255, blue: 33 / 255, alpha: 1))
-    static let surfaceHigh = adaptive(light: gray(0.91), dark: NSColor(red: 40 / 255, green: 40 / 255, blue: 44 / 255, alpha: 1))
+    static let ink = adaptive(light: .white, dark: gray(0))
+    static let surface = adaptive(light: gray(0.955), dark: gray(0.1))
+    static let surfaceHigh = adaptive(light: gray(0.91), dark: gray(0.15))
     static let line = adaptive(light: gray(0, 0.09), dark: gray(1, 0.08))
     static let chip = adaptive(light: gray(0, 0.06), dark: gray(1, 0.1))
     static let chipStrong = adaptive(light: gray(0, 0.12), dark: gray(1, 0.2))
     /// The sidebar's backdrop.
-    static let sidebar = adaptive(light: gray(0.965), dark: NSColor(red: 28 / 255, green: 28 / 255, blue: 31 / 255, alpha: 1))
+    static let sidebar = adaptive(light: gray(0.965), dark: gray(0.07))
     static let good = Color(nsColor: .systemGreen)
     static let bad = Color(nsColor: .systemRed)
     /// The system accent: the main action, the progress bars, what's chosen.
@@ -42,7 +44,7 @@ enum KP {
     /// white on the rest, the app's own orange too.
     static let onAccent = Color(nsColor: NSColor(name: nil) { appearance in
         guard let accent = accentParts(in: appearance) else { return .white }
-        return contrastWithWhite(accent) < 3 ? NSColor(red: 17 / 255, green: 17 / 255, blue: 19 / 255, alpha: 1) : .white
+        return contrastWithWhite(accent) < 3 ? gray(0) : .white
     })
     /// The chosen row of a sidebar, under white semibold text and icons, as in Apple's apps: the accent, deepened if
     /// they wouldn't read on it (Apple asks at least 3:1 for bold text).
@@ -73,6 +75,13 @@ enum KP {
     /// The app's orange, #FF5500, whatever accent is set in System Settings: the marks and icons. The app's own accent
     /// (AccentColor in the assets) is the same.
     static let sun = Color(red: 1, green: 85 / 255, blue: 0)
+    /// Kinopoisk's «living colour», #FF5500 to #BBFF00, orange for the first half as in their logo: only for what moves.
+    static let living = LinearGradient(
+        stops: [.init(color: sun, location: 0.5), .init(color: Color(red: 187 / 255, green: 1, blue: 0), location: 1)],
+        startPoint: .leading,
+        endPoint: .trailing
+    )
+    /// «Зал» in the app's own name.
     static let sunGradient = LinearGradient(
         colors: [Color(red: 1, green: 0.42, blue: 0), Color(red: 1, green: 0.8, blue: 0.12)],
         startPoint: .leading,

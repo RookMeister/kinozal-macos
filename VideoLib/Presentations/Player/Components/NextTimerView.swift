@@ -70,7 +70,7 @@ struct NextTimerView: View {
                     Circle().stroke(KP.fg.opacity(0.18), lineWidth: 3.5)
                     Circle()
                         .trim(from: 0, to: nextTimer)
-                        .stroke(KP.sunGradient, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                        .stroke(KP.living, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Image(systemName: "play.fill")
                         .font(.system(size: 13, weight: .bold))
