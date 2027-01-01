@@ -5,6 +5,8 @@ import SwiftUI
 /// Beside «Смотреть»: the chosen voice-over, and a window with the others. Nothing where there's no choice.
 struct VoiceButton: View {
     @Bindable var store: StoreOf<MovieSelectionFeature>
+    /// Without it only the icon and the arrow: the name doesn't fit.
+    var showsName = true
 
     @State private var isOpen = false
 
@@ -15,16 +17,18 @@ struct VoiceButton: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "waveform")
-                    Text(verbatim: selected.name)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: 150)
+                    if showsName {
+                        Text(verbatim: selected.name)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: 150)
+                    }
                     Image(systemName: "chevron.down")
                         .font(.system(size: 11, weight: .bold))
                         .padding(.leading, 4)
                 }
             }
             .buttonStyle(KPSecondaryButtonStyle())
-            .help("Озвучка: \(selected.name)")
+            .kpHint("Озвучка: \(selected.name)")
             .accessibilityLabel(Text(verbatim: "Озвучка: \(selected.name)"))
             .popover(isPresented: $isOpen, arrowEdge: .bottom) {
                 VoiceList(store: store, actings: actings, popularity: details.voiceActingRating ?? []) { acting in

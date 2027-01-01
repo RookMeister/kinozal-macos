@@ -40,6 +40,8 @@ struct ContentView: View {
     private var isNarrow: Bool { windowWidth > 0 && windowWidth < Self.narrowestWithSidebar }
     /// What the sidebar covers now.
     private var cover: CGFloat { isSidebarHidden ? 0 : sidebarCover }
+    /// What's left for the page (see kpPageWidth).
+    private var pageWidth: CGFloat { windowWidth > 0 && (isSidebarHidden || cover > 0) ? windowWidth - cover : 0 }
 
     private func toggleSidebar() {
         withAnimation { columns = isSidebarHidden ? .all : .detailOnly }
@@ -68,7 +70,7 @@ struct ContentView: View {
             KPSidebar(store: store)
         } detail: {
             detail
-                .environment(\.kpPageWidth, windowWidth > 0 && (isSidebarHidden || cover > 0) ? windowWidth - cover : 0)
+                .environment(\.kpPageWidth, pageWidth)
                 // The page takes whatever width is left: it never pushes the sidebar out.
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .overlay(alignment: .bottom) {
@@ -147,11 +149,9 @@ struct ContentView: View {
                     // title's page (the franchise, the cast) open nothing.
                     .environment(\.kpNavigate, navigate)
                     .environment(\.kpWatchHistory, history)
+                    .environment(\.kpPageWidth, pageWidth)
                     .kpScreenChrome()
-                    .toolbar {
-                        // In the window's own bar, as Apple TV's: on the traffic lights' line, the system's glass circle.
-                        ToolbarItem(placement: .navigation) { backButton }
-                    }
+                    .modifier(PushedPageBar(back: backButton))
             }
             .environment(\.kpNavigate, navigate)
             .onChange(of: store.pendingRoute) { _, pending in
@@ -378,5 +378,43 @@ private extension ToolbarItem {
         } else {
             self
         }
+    }
+}
+
+/// A pushed page's part of the window's bar, as Apple TV's: the back button on the traffic lights' line (the system's
+/// glass circle) and, once the page's own title has scrolled away, that title over a plain strip.
+private struct PushedPageBar<Back: View>: ViewModifier {
+    let back: Back
+
+    @State private var title: String?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.kpBarTitle, $title)
+            .overlay(alignment: .top) {
+                if title != nil {
+                    KP.bg.opacity(0.97)
+                        .overlay(alignment: .bottom) { KP.line.frame(height: 1) }
+                        .frame(height: KP.topBarHeight)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .navigation) { back }
+                if let title {
+                    ToolbarItem(placement: .navigation) {
+                        Text(verbatim: title)
+                            .font(KP.font(15, .semibold))
+                            .foregroundStyle(KP.fg)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: 480, alignment: .leading)
+                    }
+                    .kpHiddenToolbarBackground()
+                }
+            }
     }
 }

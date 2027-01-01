@@ -54,7 +54,7 @@ struct DetailsFeature {
             self.autoWatch = autoWatch
         }
 
-        /// Everything the banner's buttons say is known: what «Смотреть» starts, the trailer, the folders.
+        /// Everything the page's buttons say is known: what «Смотреть» starts, the trailer, the folders.
         var actionsReady: Bool {
             details.data != nil && !trailerSearching && bookmarksReady && (selection?.isSettled ?? true)
         }
@@ -126,7 +126,7 @@ struct DetailsFeature {
                 state.trailerSearching = true
                 state.bookmarksReady = !Defaults[.isLoggedIn]
 
-                // The page, the trailer and the folders at once: the banner's buttons come together.
+                // The page, the trailer and the folders at once: the page's buttons come together.
                 return .merge(
                     .run { [id = state.id] send in
                         let result = await Result { try await getMovieDetailsUseCase(movieId: id) }

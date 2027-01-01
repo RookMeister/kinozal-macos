@@ -2,7 +2,7 @@ import ComposableArchitecture
 import Defaults
 import SwiftUI
 
-/// Under a series' banner: its seasons and episodes, chosen right on the page (the voice-over is in the banner, see
+/// A series' seasons and episodes, chosen right on the page (the voice-over is beside «Смотреть», see
 /// `VoiceButton`).
 /// An episode's tile starts it at once (its stream is fetched as soon as it's chosen).
 struct WatchOptionsView: View {

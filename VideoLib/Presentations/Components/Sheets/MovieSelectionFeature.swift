@@ -31,7 +31,7 @@ struct MovieSelectionFeature {
         /// Watched on this Mac in any voice-over (see `LocalWatched`): for a series played here, the only source of ticks.
         var watchedHere = LocalWatched()
         /// КиноЗал: the title's «Просмотрен» tick as the site has it (nil: not signed in, or the title isn't in the
-        /// site's list): the watched button on the banner shows this before this Mac's own marks.
+        /// site's list): the watched button on the page shows this before this Mac's own marks.
         var siteWatched: Bool?
         /// The season's last episode, when the site has you on it with nothing more to offer: watched, as the library has
         /// it (see TitleMark).
@@ -108,7 +108,7 @@ struct MovieSelectionFeature {
         /// КиноЗал: marks an episode (nil, nil: the film) watched without playing it, or takes the mark back — on this
         /// Mac and on the site.
         case setWatched(Bool, MovieSeason?, MovieEpisode?)
-        /// The banner's button (see isTitleWatched): a film as setWatched; a series in the site's list only ticked
+        /// The page's watched button (see isTitleWatched): a film as setWatched; a series in the site's list only ticked
         /// there, as a whole; one that isn't, by the chosen episode.
         case setTitleWatched(Bool)
         /// The title's tick on the site, read when the page opens and after each press.

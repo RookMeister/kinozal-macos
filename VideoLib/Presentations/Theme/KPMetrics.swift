@@ -56,6 +56,8 @@ struct KPMetrics: Equatable, Sendable {
     var pillPaddingV: CGFloat
 
     // Title page
+    /// The poster's width at most; its height is half as much again.
+    var titlePoster: CGFloat
     var episodeTile: CGSize
     var episodeNumber: CGFloat
     var personPhoto: CGFloat
@@ -74,7 +76,7 @@ struct KPMetrics: Equatable, Sendable {
         heroMin: 500, heroColumn: 660, heroBottom: 12, heroSpacing: 14,
         card: 168, cardGap: 16, captionHeight: 51, cardTitle: 13.5, cardSubtitle: 12, stackGap: 12, sectionGap: 36, screenBottom: 44,
         control: 38, controlFont: 14, controlPadding: 20, controlSmall: 30, topBarControl: 28, tabFont: 13.5, pillFont: 13, pillPaddingH: 14, pillPaddingV: 7,
-        episodeTile: CGSize(width: 224, height: 126), episodeNumber: 34, personPhoto: 84, personColumn: 100,
+        titlePoster: 380, episodeTile: CGSize(width: 224, height: 126), episodeNumber: 34, personPhoto: 84, personColumn: 100,
         playerMain: 76, playerSkip: 52, playerTransport: 38, playerTitle: 28, playerSubtitle: 14
     )
 
@@ -84,7 +86,7 @@ struct KPMetrics: Equatable, Sendable {
         heroMin: 440, heroColumn: 640, heroBottom: 12, heroSpacing: 12,
         card: 148, cardGap: 14, captionHeight: 49, cardTitle: 13, cardSubtitle: 11.5, stackGap: 10, sectionGap: 28, screenBottom: 36,
         control: 32, controlFont: 13, controlPadding: 16, controlSmall: 28, topBarControl: 28, tabFont: 13, pillFont: 13, pillPaddingH: 12, pillPaddingV: 6,
-        episodeTile: CGSize(width: 192, height: 108), episodeNumber: 30, personPhoto: 72, personColumn: 88,
+        titlePoster: 320, episodeTile: CGSize(width: 192, height: 108), episodeNumber: 30, personPhoto: 72, personColumn: 88,
         playerMain: 64, playerSkip: 44, playerTransport: 34, playerTitle: 24, playerSubtitle: 13
     )
 

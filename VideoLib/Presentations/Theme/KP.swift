@@ -284,6 +284,50 @@ struct KPHoverable<Content: View>: View {
     }
 }
 
+/// What a button without a name does, under it as soon as the pointer is there (the system's tooltip keeps one waiting).
+/// What's below on the page has to be drawn before it (zIndex).
+private struct KPHint: ViewModifier {
+    let text: String
+
+    @State private var hover = false
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { hover = $0 }
+            .overlay(alignment: .bottom) {
+                if hover {
+                    Text(verbatim: text)
+                        .font(KP.font(12.5, .semibold))
+                        .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: .textColor)))
+                        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+                        .fixedSize()
+                        // 8 points under the button, and moved left where the page's right edge would cut it.
+                        .visualEffect { hint, proxy in
+                            let edge = proxy.bounds(of: .scrollView)?.maxX ?? .infinity
+                            return hint.offset(x: min(0, edge - 12 - proxy.size.width), y: proxy.size.height + 8)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.12), value: hover)
+            // The button's menu or list opens in the same place.
+            .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in hover = false }
+            .onReceive(NotificationCenter.default.publisher(for: NSPopover.willShowNotification)) { _ in hover = false }
+            .accessibilityHint(Text(verbatim: text))
+    }
+}
+
+extension View {
+    /// A name that shows at once under the pointer, for a button that is only an icon.
+    func kpHint(_ text: String) -> some View { modifier(KPHint(text: text)) }
+}
+
 // MARK: - Small pieces
 
 /// A small rounded label over a poster or in a line of facts («IMDb 7.8», «16+», «Сериал»).

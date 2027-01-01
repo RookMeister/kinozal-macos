@@ -16,13 +16,10 @@ enum LayoutMath {
         return name.first?.isNumber == true ? "Сезон \(name)" : name
     }
 
-    /// A view's frame in its window (SwiftUI's global space: from the content's top-left, y down) on the screen
-    /// (y up), cut to what's inside the window's content. nil: nothing of it is inside.
-    static func screenRect(_ rect: CGRect, content: CGRect) -> CGRect? {
-        guard !rect.isEmpty else { return nil }
-        let visible = rect.intersection(CGRect(origin: .zero, size: content.size))
-        guard !visible.isEmpty else { return nil }
-        return CGRect(x: content.minX + visible.minX, y: content.maxY - visible.maxY, width: visible.width, height: visible.height)
+    /// The poster's width on a title's page: a bit over a quarter of the page, so the text beside it always has room.
+    /// `page` 0: not known yet.
+    static func titlePoster(page: CGFloat, most: CGFloat) -> CGFloat {
+        page > 0 ? Swift.min(most, (page * 0.26).rounded()) : most
     }
 
     /// Where a saved window frame goes back: as it was when it's still on one of the screens; otherwise centred on the

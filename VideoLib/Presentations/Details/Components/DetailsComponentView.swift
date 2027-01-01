@@ -2,10 +2,9 @@ import ComposableArchitecture
 import Defaults
 import SwiftUI
 
-/// A title's page: the banner (its large poster, name, facts, what to do), then what it's about and the facts with
-/// links, the voice-overs and episodes, the directors and the cast, the franchise, the release schedule, similar
-/// titles and the reviews.
-/// Until the page is in (details nil) it is already laid out: the card's name and picture in the banner, grey
+/// A title's page: the poster with the name, what to do, what it's about and the facts beside it, then the episodes,
+/// the cast, the franchise, the release schedule, similar titles and the reviews.
+/// Until the page is in (details nil) it is already laid out: the card's name and picture at the top, grey
 /// stand-ins for the rest, which the real content then takes over in place.
 struct DetailsComponentView: View {
     private let details: MovieDetailed?
@@ -33,87 +32,38 @@ struct DetailsComponentView: View {
     @State private var pendingPlay = false
     /// …and it was «С начала».
     @State private var pendingStartOver = false
-    /// The banner's buttons, all at once; they stay from then on.
+    /// The page's buttons, all at once; they stay from then on.
     @State private var showsActions = false
-    /// The trailer playing in the banner (see BannerTrailer).
-    @State private var bannerTrailer: BannerTrailer?
-    /// The banner has no room for every button's name: «С начала» and «Трейлер» are icons then.
-    @State private var isNarrow = false
-    /// Where the banner is in the window: the trailer's own window opens from there.
-    /// (A box: it changes with every step of a scroll, and nothing on the page is drawn from it.)
-    @State private var bannerFrame = FrameBox()
-    @Default(.bannerTrailers) private var bannerTrailers
     @Default(.releaseReminders) private var reminders
 
     var body: some View {
         @Bindable var store = store
 
         VStack(alignment: .leading, spacing: metrics.sectionGap) {
-            KPHero(
+            TitleHeader(
                 kicker: kindTitle,
-                title: details?.nameRussian ?? previewTitle,
-                original: details?.nameOriginal,
-                facts: details.map(heroFacts) ?? [],
-                ratings: details?.heroRatings ?? [],
-                descriptionLines: 0,
-                details: true,
-                isPlaceholder: details == nil,
-                entrance: true,
-                titleSizeBasis: previewTitle.isEmpty ? nil : previewTitle,
-                video: bannerTrailer.map { trailer in
-                    AnyView(
-                        BannerTrailerVideo(player: trailer.player)
-                            // Not 0: WebKit stops a video nobody could see.
-                            .opacity(trailer.isShowing && bannerTrailers ? 1 : 0.01)
-                    )
-                }
+                details: details,
+                previewTitle: previewTitle,
+                previewPoster: previewPoster,
+                canRate: isLoggedIn,
+                rate: { store.send(.rate($0)) }
             ) {
-                // The card's picture (decoded at the card's size, so straight from memory, in the first frame) stays
-                // underneath; the large one fades in over it, so the picture only sharpens, never dims.
-                ZStack {
-                    if let poster = previewPoster ?? details?.poster {
-                        KPRemoteImage(url: poster, downsample: previewPoster == nil ? nil : KP.cardPosterPixels(), immediate: true)
-                    }
-                    // The full-size picture over it: the large poster, or the page's own one when there's none (left out
-                    // when it is the very picture already underneath).
-                    if let details {
-                        let large = details.hposter.isEmpty ? details.poster : details.hposter
-                        if !large.isEmpty, previewPoster != nil || large != details.poster {
-                            KPRemoteImage(url: large, clearPlaceholder: true)
-                                .transition(.identity)
-                        }
-                    }
-                }
-            } actions: {
                 // One slot: the stand-ins and the buttons overlap while they cross-fade, instead of standing side by
                 // side in the row for a moment.
                 ZStack(alignment: .leading) {
                     if let details, showsActions {
-                        HStack(spacing: 12) { actions(details) }
+                        // Always one row, the fullest that fits beside the poster.
+                        ViewThatFits(in: .horizontal) {
+                            ForEach(ActionsRow.allCases, id: \.self) { row in
+                                HStack(spacing: 8) { actions(details, in: row) }
+                            }
+                        }
                             .animation(.smooth(duration: 0.3), value: store.selection?.resumePosition != nil)
                             .animation(.smooth(duration: 0.3), value: store.isBookmarked)
                             .transition(.opacity)
                     } else {
-                        HStack(spacing: 12) { DetailsActionsPlaceholder() }
+                        HStack(spacing: 8) { DetailsActionsPlaceholder() }
                             .transition(.opacity)
-                    }
-                }
-            }
-
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [bannerFrame] in bannerFrame.rect = $0 }
-            .onGeometryChange(for: Bool.self) { $0.size.width < Self.roomyBanner } action: { isNarrow = $0 }
-            .onScrollVisibilityChange(threshold: 0.35) { visible in
-                bannerTrailer?.hold("scroll", !visible)
-            }
-            .toolbar {
-                // In the window's bar, as Apple TV's: one glass capsule with the sound and full screen, fixed at the top.
-                if let trailer = bannerTrailer, trailer.isShowing, bannerTrailers {
-                    // Pushed to the bar's right edge, as Apple TV's.
-                    if #available(macOS 26.0, *) {
-                        ToolbarSpacer(.flexible)
-                    }
-                    ToolbarItemGroup(placement: .automatic) {
-                        trailerControls(trailer)
                     }
                 }
             }
@@ -146,25 +96,11 @@ struct DetailsComponentView: View {
         .onChange(of: controlActiveState) { _, state in
             // The window is in front again, the player closed: «Продолжить с …» and the ticks catch up.
             if state == .key { refreshPositions() }
-            // The banner's trailer holds while the window is behind (a sheet, the player, another app).
-            bannerTrailer?.hold("window", state != .key)
         }
         // The player's last report may come just after that.
         .modifier(PlayedHere(id: store.selection?.id.id) {
             if controlActiveState == .key { refreshPositions() }
         })
-        .onChange(of: store.trailer, initial: true) { _, id in
-            guard bannerTrailer == nil, let id, bannerTrailers else { return }
-            let trailer = BannerTrailer(id: id)
-            trailer.hold("window", controlActiveState != .key)
-            bannerTrailer = trailer
-            trailer.begin()
-        }
-        .onChange(of: bannerTrailers) { _, on in
-            bannerTrailer?.hold("setting", !on)
-        }
-        .onAppear { bannerTrailer?.hold("page", false) }
-        .onDisappear { bannerTrailer?.hold("page", true) }
         .onChange(of: readiness, initial: true) {
             guard pendingPlay || store.autoWatch else { return }
             if let data = store.selection?.playerData(startOver: pendingStartOver) {
@@ -187,32 +123,6 @@ struct DetailsComponentView: View {
         }
     }
 
-    /// The banner trailer's buttons (in the window's bar): sound on or off, and full screen.
-    @ViewBuilder
-    private func trailerControls(_ trailer: BannerTrailer) -> some View {
-        Button {
-            trailer.toggleMute()
-        } label: {
-            Image(systemName: trailer.isMuted ? "speaker.slash" : "speaker.wave.2")
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .help(trailer.isMuted ? "Включить звук" : "Выключить звук")
-        .accessibilityLabel(trailer.isMuted ? "Включить звук" : "Выключить звук")
-
-        Button {
-            expandTrailer(trailer)
-        } label: {
-            Image(systemName: "arrow.up.left.and.arrow.down.right")
-        }
-        .help("Трейлер на весь экран")
-        .accessibilityLabel("Трейлер на весь экран")
-    }
-
-    /// The banner's trailer out of the banner into full screen, from the banner's place on screen.
-    private func expandTrailer(_ trailer: BannerTrailer) {
-        trailer.expand(from: bannerFrame.rect, in: NSApp.keyWindow, title: details?.nameRussian ?? previewTitle)
-    }
-
     /// «Фильм · 18+», «Аниме · сериал · 16+»: what it is from the site's section in the title's address, known from
     /// the first frame (so the line is there at once), then whether it has episodes and the age once the page is in.
     private var kindTitle: String? {
@@ -228,18 +138,6 @@ struct DetailsComponentView: View {
         }
         let parts = [kind, details?.ageRestriction].compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    /// «2024 · США, Великобритания · 2 ч 4 мин · Драма, Триллер». The age is in the kicker.
-    private func heroFacts(_ details: MovieDetailed) -> [String] {
-        var facts: [String] = []
-        if let year = details.displayYear { facts.append(year) }
-        if let countries = details.countries, !countries.isEmpty { facts.append(countries.prefix(2).map(\.name).joined(separator: ", ")) }
-        if let duration = details.duration, duration > 0 {
-            facts.append(duration >= 60 ? "\(duration / 60) ч \(duration % 60) мин" : "\(duration) мин")
-        }
-        if let genres = details.genres, !genres.isEmpty { facts.append(genres.prefix(2).map(\.name).joined(separator: ", ")) }
-        return facts
     }
 
     // MARK: - Playing
@@ -299,17 +197,27 @@ struct DetailsComponentView: View {
         store.send(.selection(.refreshPositions))
     }
 
-    /// «Смотреть · 1 сезон, 4 серия» for a series, so it's clear what starts; «Продолжить · 1 сезон, 5 серия с
-    /// 12:34» («Продолжить с 1:02:34» for a film) when it was left partway.
+    /// «Смотреть · 1 сезон, 4 серия» for a series, so it's clear what starts; «1 сезон, 5 серия · 12:34» («Продолжить с
+    /// 1:02:34» for a film) when it was left partway.
     private var playTitle: String {
+        guard let resume = store.selection?.resumePosition else { return chosenEpisode.map { "Смотреть · \($0)" } ?? "Смотреть" }
+        return chosenEpisode.map { "\($0) · \(Self.clock(resume))" } ?? "Продолжить с \(Self.clock(resume))"
+    }
+
+    /// The same in full, for the tooltip and VoiceOver: «Продолжить · 1 сезон, 5 серия с 12:34».
+    private var playHint: String {
+        guard let resume = store.selection?.resumePosition, let chosenEpisode else { return playTitle }
+        return "Продолжить · \(chosenEpisode) с \(Self.clock(resume))"
+    }
+
+    /// «1 сезон, 5 серия»; nil for a film.
+    private var chosenEpisode: String? {
         let selection = store.selection
-        let what: String? = if let season = selection?.selectedSeason, let episode = selection?.selectedEpisode {
+        return if let season = selection?.selectedSeason, let episode = selection?.selectedEpisode {
             "\(season.name.first?.isNumber == true ? "\(season.name) сезон" : season.name), \(episode.name.first?.isNumber == true ? "\(episode.name) серия" : episode.name)"
         } else {
             nil
         }
-        guard let resume = selection?.resumePosition else { return what.map { "Смотреть · \($0)" } ?? "Смотреть" }
-        return what.map { "Продолжить · \($0) с \(Self.clock(resume))" } ?? "Продолжить с \(Self.clock(resume))"
     }
 
     /// «12:34», «1:02:34».
@@ -320,11 +228,13 @@ struct DetailsComponentView: View {
 
     // MARK: - Buttons
 
-    /// The banner's width with room for all the buttons by name.
-    private static let roomyBanner: CGFloat = 1180
+    /// The row's buttons by the room there is: all of them; the rare ones in «Ещё»; and the voice-over without its name.
+    private enum ActionsRow: CaseIterable {
+        case full, more, tight
+    }
 
     @ViewBuilder
-    private func actions(_ details: MovieDetailed) -> some View {
+    private func actions(_ details: MovieDetailed, in row: ActionsRow) -> some View {
         if details.available, let next = store.selection?.nextEpisodeNote {
             // The last episode out is watched: nothing to press until the next one, its cards still play.
             inactiveAction(next.text, icon: "clock")
@@ -347,12 +257,14 @@ struct DetailsComponentView: View {
             }
             .buttonStyle(KPPrimaryButtonStyle())
             .keyboardShortcut(.defaultAction)
+            .help(playHint)
+            .accessibilityLabel(Text(verbatim: playHint))
             .animation(.snappy, value: playTitle)
         }
 
         // Beside «Смотреть», and beside what stands in its place: another voice-over may have the next episode.
         if details.available, let selection = store.scope(state: \.selection, action: \.selection) {
-            VoiceButton(store: selection)
+            VoiceButton(store: selection, showsName: row != .tight)
         }
 
         if details.available, store.selection?.nextEpisodeNote == nil {
@@ -361,19 +273,16 @@ struct DetailsComponentView: View {
                 Button {
                     play(startOver: true)
                 } label: {
-                    HStack(spacing: 8) {
-                        ZStack {
-                            Image(systemName: "arrow.counterclockwise").opacity(pendingPlay && pendingStartOver ? 0 : 1)
-                            if pendingPlay, pendingStartOver {
-                                ProgressView().controlSize(.mini)
-                            }
+                    ZStack {
+                        Image(systemName: "arrow.counterclockwise").opacity(pendingPlay && pendingStartOver ? 0 : 1)
+                        if pendingPlay, pendingStartOver {
+                            ProgressView().controlSize(.mini)
                         }
-                        if !isNarrow { Text(verbatim: "С начала") }
                     }
                 }
-                .buttonStyle(KPSecondaryButtonStyle())
+                .buttonStyle(KPIconButtonStyle())
                 .accessibilityLabel(Text(verbatim: "С начала"))
-                .help("Смотреть с самого начала")
+                .kpHint("Смотреть с самого начала")
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
             }
         } else if !details.available {
@@ -399,55 +308,94 @@ struct DetailsComponentView: View {
             }
         }
 
-        if store.trailer != nil || store.trailerSearching {
-            Button {
-                // The banner's own trailer when there is one (from where it is, with sound), else a window of its own.
-                if let bannerTrailer, bannerTrailers {
-                    expandTrailer(bannerTrailer)
-                } else if let id = store.trailer {
-                    TrailerWindow.present(id: id, from: nil, title: details.nameRussian)
-                }
+        if row == .full { trailerButton(details) }
+
+        if isLoggedIn {
+            bookmarksMenu
+        }
+
+        if row == .full {
+            watchedButton(details)
+            downloadButton(details)
+        } else if hasTrailer || canMark(details) || canDownload(details) {
+            Menu {
+                trailerButton(details, inMenu: true)
+                watchedButton(details, inMenu: true)
+                downloadButton(details, inMenu: true)
             } label: {
-                HStack(spacing: 8) {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.button)
+            .buttonStyle(KPIconButtonStyle())
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .kpHint("Ещё")
+            .accessibilityLabel(Text(verbatim: "Ещё"))
+        }
+    }
+
+    private var hasTrailer: Bool { store.trailer != nil || store.trailerSearching }
+
+    private func canMark(_ details: MovieDetailed) -> Bool {
+        guard details.available, let selection = store.selection, selection.details != nil else { return false }
+        return details.series == nil || selection.selectedEpisode != nil
+    }
+
+    private func canDownload(_ details: MovieDetailed) -> Bool { details.available && downloader.isRunning }
+
+    @ViewBuilder
+    private func trailerButton(_ details: MovieDetailed, inMenu: Bool = false) -> some View {
+        if hasTrailer {
+            let open: () -> Void = { if let id = store.trailer { TrailerWindow.present(id: id, title: details.nameRussian) } }
+            if inMenu {
+                Button(action: open) { Label("Трейлер", systemImage: "film") }
+                    // macOS 27 shows a menu's icons only when asked to.
+                    .labelStyle(.titleAndIcon)
+                    .disabled(store.trailer == nil)
+            } else {
+                Button(action: open) {
                     ZStack {
                         Image(systemName: "film").opacity(store.trailer == nil ? 0 : 1)
                         if store.trailer == nil {
                             ProgressView().controlSize(.mini)
                         }
                     }
-                    if !isNarrow { Text(verbatim: "Трейлер") }
                 }
+                .buttonStyle(KPIconButtonStyle())
+                .accessibilityLabel(Text(verbatim: "Трейлер"))
+                .disabled(store.trailer == nil)
+                .opacity(store.trailer == nil ? 0.5 : 1)
+                .kpHint(store.trailer == nil ? "Ищем трейлер…" : "Трейлер")
+                .transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
             }
-            .buttonStyle(KPSecondaryButtonStyle())
-            .accessibilityLabel(Text(verbatim: "Трейлер"))
-            .disabled(store.trailer == nil)
-            .opacity(store.trailer == nil ? 0.5 : 1)
-            .help(store.trailer == nil ? "Ищем трейлер…" : "Трейлер")
-            .transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
         }
+    }
 
-        if isLoggedIn {
-            bookmarksMenu
+    /// КиноЗал: отметить выбранную серию (или фильм) просмотренной без просмотра — здесь и на сайте.
+    @ViewBuilder
+    private func watchedButton(_ details: MovieDetailed, inMenu: Bool = false) -> some View {
+        if canMark(details), let selection = store.scope(state: \.selection, action: \.selection) {
+            WatchedButton(store: selection, isSeries: details.series != nil, inMenu: inMenu)
         }
+    }
 
-        // КиноЗал: отметить выбранную серию (или фильм) просмотренной без просмотра — здесь и на сайте.
-        if details.available, let selection = store.scope(state: \.selection, action: \.selection), selection.details != nil,
-           details.series == nil || selection.selectedEpisode != nil
-        {
-            WatchedButton(store: selection, isSeries: details.series != nil)
-        }
-
-        if details.available, downloader.isRunning {
-            Button {
-                store.send(.downloadTapped)
-            } label: {
-                Image(systemName: "arrow.down.circle")
+    @ViewBuilder
+    private func downloadButton(_ details: MovieDetailed, inMenu: Bool = false) -> some View {
+        if canDownload(details) {
+            if inMenu {
+                Button { store.send(.downloadTapped) } label: { Label("Скачать", systemImage: "arrow.down.circle") }
+                    .labelStyle(.titleAndIcon)
+            } else {
+                Button {
+                    store.send(.downloadTapped)
+                } label: {
+                    Image(systemName: "arrow.down.circle")
+                }
+                .buttonStyle(KPIconButtonStyle())
+                .kpHint("Скачать")
+                .accessibilityLabel(Text(verbatim: "Скачать"))
             }
-            .buttonStyle(KPIconButtonStyle())
-            .help("Скачать")
-            .accessibilityLabel(Text(verbatim: "Скачать"))
         }
-
     }
 
     /// In «Смотреть»'s place when there's nothing to press: a dim capsule of the same size that says why.
@@ -479,28 +427,18 @@ struct DetailsComponentView: View {
             Divider()
             Button("Новая папка…") { store.send(.newFolderTapped) }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: store.isBookmarked ? "bookmark.fill" : "bookmark")
-                Text(verbatim: store.isBookmarked ? "В закладках" : "В закладки")
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .bold))
-                    .padding(.leading, 4)
-            }
+            Image(systemName: store.isBookmarked ? "bookmark.fill" : "bookmark")
         }
         .menuStyle(.button)
-        .buttonStyle(KPSecondaryButtonStyle())
+        .buttonStyle(KPIconButtonStyle())
         .menuIndicator(.hidden)
         .fixedSize()
-        // One control for VoiceOver, «В закладки», not its icon and arrow apart.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: store.isBookmarked ? "В закладках" : "В закладки"))
         .accessibilityAddTraits(.isButton)
+        .kpHint(store.isBookmarked ? "В закладках" : "В закладки")
     }
 
-}
-
-private final class FrameBox {
-    var rect: CGRect = .zero
 }
 
 /// Says when the title's last viewing here changes. Reads the history itself, so the page isn't drawn again with it.
