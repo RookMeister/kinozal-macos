@@ -459,6 +459,13 @@ struct VideoLibApp: App {
 
         CommandGroup(replacing: .help) {
             Button {
+                showMainWindow()
+                AppUI.shared.isWhatsNewPresented = true
+            } label: {
+                Text(verbatim: "Что нового")
+            }
+
+            Button {
                 openWindow(id: Windows.shortcuts.id)
             } label: {
                 Text(verbatim: "Сочетания клавиш")
@@ -491,23 +498,22 @@ struct VideoLibApp: App {
             }
 
             Button {
-                showDisclaimer()
+                showMainWindow()
+                AppUI.shared.isDisclaimerPresented = true
             } label: {
                 Text("key.disclaimer")
             }
         }
     }
 
-    /// Help → «Отказ от ответственности»: the text over the main window (opened first if it was closed).
-    private func showDisclaimer() {
+    /// For what Help shows over the main window: opened first if it was closed.
+    private func showMainWindow() {
         if Windows.videolib.window == nil {
             openWindow(id: Windows.videolib.id)
         }
 
         NSApp.activate()
         Windows.videolib.window?.makeKeyAndOrderFront(nil)
-
-        AppUI.shared.isDisclaimerPresented = true
     }
 
     @CommandsBuilder

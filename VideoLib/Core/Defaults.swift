@@ -31,6 +31,9 @@ extension Defaults.Keys {
     /// Until when its premium is paid, as the site last said.
     static let premiumPaidUntil = Key<Date?>("premium_paid_until", default: nil)
 
+    /// The version «Что нового» was last shown for.
+    static let whatsNewSeen = Key<String?>("whats_new_seen", default: nil)
+
     /// The next episode starts on its own when one ends (the last minute counts down to it).
     static let autoNextEpisode = Key<Bool>("auto_next_episode", default: true)
     /// A title's page plays its trailer in the banner, without sound, as Apple TV does.

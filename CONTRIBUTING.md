@@ -46,7 +46,7 @@
 
 Релиз собирает и публикует GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)):
 
-1. Мейнтейнер пишет `release-notes/ВЕРСИЯ.md` и коммитит его.
+1. Мейнтейнер пишет `release-notes/ВЕРСИЯ.md` и коммитит его. Если в версии есть что показать, он обновляет и окно «Что нового»: `WhatsNew.latest` в `VideoLib/Core/WhatsNew.swift`. Оно само открывается один раз после обновления.
 2. `scripts/prepare-release.sh ВЕРСИЯ` ставит версию и следующий номер сборки, коммитит «КиноЗал ВЕРСИЯ» и ставит метку `vВЕРСИЯ`.
 3. `git push origin main vВЕРСИЯ`: метка запускает сборку на GitHub. Получаются universal-приложение, DMG, подписанный архив обновления, лента Sparkle и исходники aria2, всё это публикуется релизом.
 

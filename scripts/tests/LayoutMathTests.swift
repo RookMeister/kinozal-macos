@@ -1133,5 +1133,12 @@ expect(Relaunch.isRecent(today.addingTimeInterval(-3600), for: Relaunch.shelf, n
 expect(Relaunch.isRecent(today.addingTimeInterval(60), for: Relaunch.shelf, now: today), false, "relaunch: the clock was set back")
 expect(Relaunch.isRecent(nil, for: Relaunch.shelf, now: today), false, "relaunch: never")
 
+// «Что нового»: once after the update, whichever version it came with.
+let news = WhatsNew(version: "1.9.0", title: "", summary: "", symbol: "", tags: [], points: [], fixes: [])
+expect(news.isDue(seen: nil, appVersion: "1.9.0"), true, "what's new: updated to it")
+expect(news.isDue(seen: "1.8.0", appVersion: "1.10.0"), true, "what's new: updated past it")
+expect(news.isDue(seen: "1.9.0", appVersion: "1.9.1"), false, "what's new: shown already")
+expect(news.isDue(seen: nil, appVersion: "1.8.2"), false, "what's new: not out yet")
+
 print(failures == 0 ? "✓ \(checks) checks passed" : "\(failures) of \(checks) checks failed")
 exit(failures == 0 ? 0 : 1)
